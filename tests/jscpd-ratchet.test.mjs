@@ -42,6 +42,30 @@ test('runRatchet reads the baseline, runs jscpd, parses the report, and cleans u
   assert.equal(calls.at(-1)[1], '/tmp/jscpd-fake');
 });
 
+// The npx fetch must name an exact version, not the mutable package name:
+// `npx --yes jscpd` resolves whatever the registry serves as latest and runs
+// it in the PR quality gate (issue #1084). This fails if the version suffix
+// is dropped or JSCPD_VERSION stops matching an exact x.y.z.
+test('runRatchet fetches jscpd at an exact pinned version, never a mutable name', () => {
+  const spawnArgs = [];
+  runRatchet({
+    mkdtempSync: () => '/tmp/jscpd-pin-check',
+    spawnSync: (cmd, args, opts) => {
+      spawnArgs.push(args);
+      return { error: undefined };
+    },
+    readFileSync: (path) => {
+      if (path === 'jscpd-baseline.json') return JSON.stringify({ clones: 10 });
+      return JSON.stringify({ statistics: { total: { clones: 10 } } });
+    },
+    rmSync: () => {},
+  });
+
+  assert.equal(spawnArgs.length, 1);
+  const packageSpec = spawnArgs[0][1]; // args: ['--yes', '<spec>', ...]
+  assert.match(packageSpec, /^jscpd@\d+\.\d+\.\d+$/, `expected an exact jscpd@x.y.z pin, got ${packageSpec}`);
+});
+
 test('runRatchet re-throws the spawnSync error and still cleans up the temp dir', () => {
   const rmCalls = [];
   assert.throws(
