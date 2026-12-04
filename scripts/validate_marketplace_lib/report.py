@@ -9,10 +9,27 @@ from .ts_parsing import find_json_files, get_all_console_card_types, load_json
 from .checks_schema import get_all_marketplace_card_types, get_registry_entries
 
 
-def check_registry_staleness(base, results):
-    """Check that registry.json updatedAt is within 30 days."""
+def check_registry_staleness(base, results, *, pin_matches_tree=None):
+    """Check that registry.json updatedAt is within 30 days.
+
+    The warning exists to remind a maintainer to re-pin the registry's
+    downloadUrl SHAs, but ``updatedAt`` is a hand-edited field no
+    consumer reads: seven timestamp-only refreshes silenced it while
+    the pin never moved (see issue #1070). When the pinned content
+    still matches the working tree there is nothing to refresh, so a
+    passing integrity check (``pin_matches_tree=True``, recorded by
+    ``check_pinned_content``) now counts as fresh regardless of the
+    timestamp. The warning therefore only fires when there is actually
+    something to re-pin.
+    """
     data, err = load_json(os.path.join(base, "registry.json"))
     if err:
+        return
+
+    if pin_matches_tree:
+        results.ok("staleness",
+                   "pinned downloadUrls still match the working tree — "
+                   "nothing to re-pin")
         return
 
     updated_at = data.get("updatedAt", "")

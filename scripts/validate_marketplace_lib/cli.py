@@ -40,7 +40,10 @@ from .checks_console import (
     check_i18n_keys as _check_i18n_keys,
     check_cors_proxy as _check_cors_proxy,
 )
-from .url_safety import check_download_urls as _check_download_urls
+from .url_safety import (
+    check_download_urls as _check_download_urls,
+    check_pinned_content as _check_pinned_content,
+)
 from .checks_duplication import check_duplication as _check_duplication
 from .report import (
     check_registry_staleness as _check_registry_staleness,
@@ -80,6 +83,7 @@ def main(
     check_i18n_keys=_check_i18n_keys,
     check_cors_proxy=_check_cors_proxy,
     check_download_urls=_check_download_urls,
+    check_pinned_content=_check_pinned_content,
     check_duplication=_check_duplication,
     check_registry_staleness=_check_registry_staleness,
     check_theme_consistency=_check_theme_consistency,
@@ -121,7 +125,18 @@ def main(
     check_naming_conventions(base, results)
     check_registry_consistency(base, results)
     check_duplication(base, results)
+    # Content-integrity gate for the SHA-pinned downloadUrls (issue
+    # #1070): runs after the file-existence checks it depends on. The
+    # verdict also feeds check_registry_staleness below — a pin that
+    # still matches the tree means there is nothing to re-pin, so the
+    # 30-day warning only fires when a refresh is actually needed.
+    check_pinned_content(base, results)
     results.record_timing("static", time.perf_counter() - _t0)
+    pin_matches_tree = not any(
+        cat == "pinned-content" for cat, _ in results.errors
+    ) and any(
+        cat == "pinned-content" for cat, _ in results.passes
+    )
 
     # ── Cross-repo checks ──
     known_types = set()
@@ -141,7 +156,7 @@ def main(
         log("\n=== Nightly Checks ===")
         _t0 = time.perf_counter()
         check_download_urls(base, results)
-        check_registry_staleness(base, results)
+        check_registry_staleness(base, results, pin_matches_tree=pin_matches_tree)
         check_theme_consistency(base, results)
         if console_path:
             check_cncf_coverage(base, console_path, results)
