@@ -14,15 +14,22 @@ original gaps `workflow-failure-issue.yml` was built to close.
 
 ## Current Status
 
-**Fix applied.** [#969](https://github.com/kubestellar/console-marketplace/issues/969)
-merged the two-part fix from [#941](https://github.com/kubestellar/console-marketplace/issues/941):
+**Gap open.** The two-part fix from [#941](https://github.com/kubestellar/console-marketplace/issues/941)
+was applied by [#970](https://github.com/kubestellar/console-marketplace/pull/970)
+(merged 2026-10-13) and then **reverted** by [#981](https://github.com/kubestellar/console-marketplace/pull/981)
+(merged 2026-10-16): GitHub rejects a `workflow_run` workflow that lists its
+own name, so the self-reference made the file invalid and every push (including
+to `main`) created a `startup_failure` run with zero jobs. The revert removed
+the watch-list entry and the `if:` branch, and left a `NOTE` comment in the
+workflow forbidding the self-reference.
 
-1. Added `"Open Issue on Workflow Failure"` to the `workflow_run.workflows` list.
-2. Added `github.event.workflow_run.name == 'Open Issue on Workflow Failure'` as
-   an additional `||` branch in the job's `if:` guard, enabling self-triggered
-   runs to be monitored.
+The two-part diff in #941 must **not** be re-applied as written: the
+`workflow_run` self-reference it depends on is not possible on GitHub Actions.
+SLO 11 needs a different mechanism (for example a second, separate watcher
+workflow, or a scheduled self-check step); that decision is tracked in
+[the runbook-currency issue](https://github.com/kubestellar/console-marketplace/issues/1073).
 
-## Detecting a Failure Manually (until the fix lands)
+## Detecting a Failure Manually (the only mechanism while the gap is open)
 
 1. Go to the [Actions tab](https://github.com/kubestellar/console-marketplace/actions/workflows/workflow-failure-issue.yml)
    and filter to the `Open Issue on Workflow Failure` workflow.
@@ -32,8 +39,16 @@ merged the two-part fix from [#941](https://github.com/kubestellar/console-marke
    not, file one manually following the same template `workflow-failure-issue.yml`
    uses (see the "Open new issue" step in the workflow source for the format).
 
+Also check for `startup_failure` runs named by the workflow file path, not just
+red ✗ runs: that was the signature of the #970 regression, and it is how this
+workflow would fail if a future edit reintroduced an invalid `workflow_run`
+self-reference.
+
 ## Recovery
 
-Once [issue #941](https://github.com/kubestellar/console-marketplace/issues/941)'s
-diff is applied and merged, this runbook's "Current Status" should be updated to
-RESOLVED, citing the merging PR and run number.
+This runbook's "Current Status" should be updated whenever the gap's state
+changes on `main`: cite the merging PR and, if the mechanism fired, the run
+number. Do not mark it RESOLVED by re-applying #941's diff; a valid closure
+needs a mechanism that does not rely on a `workflow_run` self-reference
+(see the decision tracked in
+[the runbook-currency issue](https://github.com/kubestellar/console-marketplace/issues/1073)).
