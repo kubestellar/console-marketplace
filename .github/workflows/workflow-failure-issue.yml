@@ -1,9 +1,12 @@
 name: Open Issue on Workflow Failure
 
-# Closes the scheduled-scan alert gap tracked in issue #573 and #607, and the
-# main-push CI failure gap tracked in issue #890: fuzz.yml, codeql.yml,
-# scorecard.yml (weekly), stale.yml (daily), Marketplace Auto-QA, and
-# python-unit-tests.yml / ts-unit-tests.yml (push-to-main) had no failure
+# Closes the scheduled-scan alert gap tracked in issue #573 and #607, the
+# main-push CI failure gap tracked in issue #890, and the unwatched daily
+# cross-repo checks gap tracked in issue #1086 (which was collateral-closed
+# by a closing-reference while this half was pending): fuzz.yml, codeql.yml,
+# scorecard.yml (weekly), stale.yml (daily), Marketplace Auto-QA,
+# python-unit-tests.yml / ts-unit-tests.yml (push-to-main),
+# console-render-smoke.yml, and console-registry-drift.yml had no failure
 # notification of any kind, so a red run was only visible by manually checking
 # the Actions tab. See runbooks/scheduled-scan-alert-gap.md and
 # runbooks/main-push-ci-failure-gap.md for the triage and recovery procedures
@@ -18,6 +21,8 @@ on:
       - "Marketplace Auto-QA"
       - "Python Unit Tests"
       - "TypeScript Unit Tests"
+      - "Console Render Smoke Test"
+      - "Console Registry Drift Check"
     # NOTE: this workflow must NOT list itself here — GitHub rejects a
     # workflow_run self-reference as an invalid workflow file, which made
     # every push create a startup_failure run (see #970 regression).

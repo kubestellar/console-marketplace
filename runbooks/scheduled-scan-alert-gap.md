@@ -5,7 +5,7 @@
 `.github/workflows/scorecard.yml` (weekly), and `.github/workflows/stale.yml` (daily);
 plus the unalerted `console-render-smoke.yml` and `console-registry-drift.yml`
 (both daily — see
-[Unwatched daily cross-repo checks](#unwatched-daily-cross-repo-checks-console-render-smoke-and-console-registry-drift))
+[Daily cross-repo checks](#daily-cross-repo-checks-console-render-smoke-and-console-registry-drift))
 and the unalerted `pull_request_target` `startup_failure` burst class documented in
 [its own section](#incident-class-correlated-startup_failure-bursts-across-all-pull_request_target-workflows)
 
@@ -22,7 +22,7 @@ any kind today: the three weekly scans (SLI/SLO 5) plus the daily `stale.yml` ru
 content incidents. See [`SLO.md`](./SLO.md#slis-and-slos) for SLI/SLO 5 and 6.
 
 Two further daily workflows with the same gap are covered in
-[their own section](#unwatched-daily-cross-repo-checks-console-render-smoke-and-console-registry-drift)
+[their own section](#daily-cross-repo-checks-console-render-smoke-and-console-registry-drift)
 below: `console-render-smoke.yml` and `console-registry-drift.yml` (SLI/SLO 13 and
 14). Their gap differs in one way from the others in this runbook: they were never
 on the alert's watch list at all, rather than being added to it by a later PR.
@@ -178,15 +178,19 @@ run's log, identify the cause (usually a reusable-workflow break or a permission
 change), fix it, and confirm the next scheduled or `workflow_dispatch`-triggered run is
 green.
 
-## Unwatched daily cross-repo checks: `console-render-smoke` and `console-registry-drift`
+## Daily cross-repo checks: `console-render-smoke` and `console-registry-drift`
 
-**Not covered by any alert in this repository.** `workflow-failure-issue.yml`'s watch
-list names seven workflows (`JSON Fuzzing`, `CodeQL Analysis`, `OpenSSF Scorecard`,
-`Stale Issues`, `Marketplace Auto-QA`, `Python Unit Tests`, `TypeScript Unit Tests`);
-neither of these two is on it, and neither has a runbook section or SLO row. They are
-tracked by [issue #1086](https://github.com/kubestellar/console-marketplace/issues/1086),
-which carries the exact watch-list replacement text for the workflows-permission lane
-or a human to apply (this lane's token cannot push `.github/workflows/` files).
+**Watched since 2026-12-04.** `workflow-failure-issue.yml`'s watch list now names
+nine workflows (`JSON Fuzzing`, `CodeQL Analysis`, `OpenSSF Scorecard`,
+`Stale Issues`, `Marketplace Auto-QA`, `Python Unit Tests`, `TypeScript Unit Tests`,
+`Console Render Smoke Test`, `Console Registry Drift Check`). Until 2026-12-04
+neither of these two was on it, and neither had a runbook section or SLO row; the
+gap was tracked by [issue #1086](https://github.com/kubestellar/console-marketplace/issues/1086),
+which was collateral-closed by a closing-reference created for the docs-half PR
+[#1088](https://github.com/kubestellar/console-marketplace/pull/1088) while this
+workflow half was still pending (the same mechanism recorded for the docs
+repository's freshness trackers). The watch-list addition landed from the
+workflows-permission lane; the historical record below is preserved unchanged.
 
 | Workflow | Schedule (UTC) | Also runs on | What a red run means |
 |---|---|---|---|
@@ -216,7 +220,7 @@ runbook, and no `workflow-failure` issue:
 This is the same incident shape that motivated SLO 10 (commit `27b7773` broke
 `main` for ~2h40m on 2026-10-03, caught only manually), with a longer window.
 
-### Detecting a failure manually (until the watch-list edit lands)
+### Detecting a failure manually (historical fallback; the alert now covers both)
 
 ```bash
 gh run list --repo kubestellar/console-marketplace --workflow=console-render-smoke.yml \
