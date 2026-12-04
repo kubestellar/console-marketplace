@@ -417,6 +417,35 @@ class TestGetAllConsoleCardTypes:
         assert "legacy_card" in result
         assert any("cardTypes" in m for _, m in r.warnings)
 
+    def test_manifest_degradation_paths_work_without_results_tracker(self, tmp_path):
+        # The three degradation arms (unreadable, wrong schemaVersion,
+        # malformed cardTypes) must not require a Results instance: callers
+        # that don't track findings (e.g. the drift-check workflow calling
+        # parsers directly) pass results=None, and the guards have to skip
+        # the warning rather than raise.
+        (tmp_path / "cardRegistry.ts").write_text(
+            "const RAW_CARD_COMPONENTS = Object.assign({\n"
+            "  legacy_card: X,\n"
+            "}, {})\n"
+        )
+        cards_dir = str(tmp_path)
+        manifest = tmp_path / "card-registry-manifest.json"
+
+        # Unreadable manifest, results=None.
+        manifest.write_text("{ not json")
+        result = vm.get_all_console_card_types(cards_dir, results=None)
+        assert "legacy_card" in result
+
+        # Wrong schemaVersion, results=None.
+        manifest.write_text(json.dumps({"schemaVersion": 2, "cardTypes": ["x"]}))
+        result = vm.get_all_console_card_types(cards_dir, results=None)
+        assert "legacy_card" in result
+
+        # Malformed cardTypes (non-string entry), results=None.
+        manifest.write_text(json.dumps({"schemaVersion": 1, "cardTypes": [42]}))
+        result = vm.get_all_console_card_types(cards_dir, results=None)
+        assert "legacy_card" in result
+
     def test_empty_manifest_is_valid_and_authoritative(self, tmp_path):
         # schemaVersion 1 + an empty cardTypes list is a well-formed manifest
         # (a console ref with zero cards). It must return an empty set, not
