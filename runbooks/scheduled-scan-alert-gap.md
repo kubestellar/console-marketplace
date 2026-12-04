@@ -3,7 +3,10 @@
 **Repository:** `kubestellar/console-marketplace`
 **Applies to:** `.github/workflows/fuzz.yml`, `.github/workflows/codeql.yml`,
 `.github/workflows/scorecard.yml` (weekly), and `.github/workflows/stale.yml` (daily);
-plus the unalerted `pull_request_target` `startup_failure` burst class documented in
+plus the unalerted `console-render-smoke.yml` and `console-registry-drift.yml`
+(both daily — see
+[Unwatched daily cross-repo checks](#unwatched-daily-cross-repo-checks-console-render-smoke-and-console-registry-drift))
+and the unalerted `pull_request_target` `startup_failure` burst class documented in
 [its own section](#incident-class-correlated-startup_failure-bursts-across-all-pull_request_target-workflows)
 
 ---
@@ -17,6 +20,12 @@ any kind today: the three weekly scans (SLI/SLO 5) plus the daily `stale.yml` ru
 *nightly* `marketplace-auto-qa.yml` scan, and from
 [`registry-incident-response.md`](./registry-incident-response.md), which covers
 content incidents. See [`SLO.md`](./SLO.md#slis-and-slos) for SLI/SLO 5 and 6.
+
+Two further daily workflows with the same gap are covered in
+[their own section](#unwatched-daily-cross-repo-checks-console-render-smoke-and-console-registry-drift)
+below: `console-render-smoke.yml` and `console-registry-drift.yml` (SLI/SLO 13 and
+14). Their gap differs in one way from the others in this runbook: they were never
+on the alert's watch list at all, rather than being added to it by a later PR.
 
 ## Current Status
 
@@ -168,6 +177,90 @@ recovery follow the same pattern as `codeql.yml`/`scorecard.yml` above: open the
 run's log, identify the cause (usually a reusable-workflow break or a permissions
 change), fix it, and confirm the next scheduled or `workflow_dispatch`-triggered run is
 green.
+
+## Unwatched daily cross-repo checks: `console-render-smoke` and `console-registry-drift`
+
+**Not covered by any alert in this repository.** `workflow-failure-issue.yml`'s watch
+list names seven workflows (`JSON Fuzzing`, `CodeQL Analysis`, `OpenSSF Scorecard`,
+`Stale Issues`, `Marketplace Auto-QA`, `Python Unit Tests`, `TypeScript Unit Tests`);
+neither of these two is on it, and neither has a runbook section or SLO row. They are
+tracked by [issue #1086](https://github.com/kubestellar/console-marketplace/issues/1086),
+which carries the exact watch-list replacement text for the workflows-permission lane
+or a human to apply (this lane's token cannot push `.github/workflows/` files).
+
+| Workflow | Schedule (UTC) | Also runs on | What a red run means |
+|---|---|---|---|
+| `Console Render Smoke Test` (`console-render-smoke.yml`, added by [#1000](https://github.com/kubestellar/console-marketplace/pull/1000), 2026-10-19) | Daily 08:00 | `push`/`pull_request` on `main` touching `registry.json`, `dashboards/**`, `card-presets/**`, `themes/**`, `e2e/console-render-smoke/**`, the pinned-console action, or the workflow itself | The only automated check that a `registry.json` entry actually renders in Console is failing: either the sample entry is broken (content incident — see [`registry-incident-response.md`](./registry-incident-response.md)), or the pinned console build/behavior changed under the marketplace (cross-repo incident) |
+| `Console Registry Drift Check` (`console-registry-drift.yml`, added by [#974](https://github.com/kubestellar/console-marketplace/pull/974), 2026-10-15) | Daily 07:00 | `workflow_dispatch` only | `scripts/validate_marketplace_lib/ts_parsing.py`'s regex parse of console's `cardRegistry.ts`/`cardDescriptors.registry.ts` no longer matches console `main`: the static cross-repo validation (including `card_type`-existence checks) is computing against a stale or empty parse — the #953/#1077 regex-drift class |
+
+### Confirmed missed-detection window (2026-10-19/20)
+
+`console-render-smoke.yml` was red on `main` for **24 hours** with no alert, no
+runbook, and no `workflow-failure` issue:
+
+- Run [39235675266](https://github.com/kubestellar/console-marketplace/actions/runs/39235675266)
+  (`push`, `main`, head `055d885` — the workflow's own introduction commit) failed
+  2026-10-19T10:11:39Z. Root cause: the custom-title precedence defect documented in
+  [#1001](https://github.com/kubestellar/console-marketplace/issues/1001). Detected
+  55 minutes later only because an agent happened to be auditing the Actions tab;
+  no alert fired because the workflow was not on the watch list (it still is not).
+- Run [39402141800](https://github.com/kubestellar/console-marketplace/actions/runs/39402141800)
+  (`push`, `main`, head `89f214a` = the [#1007](https://github.com/kubestellar/console-marketplace/pull/1007)
+  merge) failed again 2026-10-20T09:38:19Z, three seconds after the merge landed.
+- `main` stayed red until run [39406227817](https://github.com/kubestellar/console-marketplace/actions/runs/39406227817)
+  passed at 2026-10-20T10:12:01Z (head `e0091dd` = the [#1008](https://github.com/kubestellar/console-marketplace/pull/1008)
+  revert). The daily scheduled leg at 08:10 that day had run green on pre-#1007
+  `main`, so the schedule neither detected nor reported the regression.
+- No `workflow-failure`-labeled issue exists for either run to this day.
+
+This is the same incident shape that motivated SLO 10 (commit `27b7773` broke
+`main` for ~2h40m on 2026-10-03, caught only manually), with a longer window.
+
+### Detecting a failure manually (until the watch-list edit lands)
+
+```bash
+gh run list --repo kubestellar/console-marketplace --workflow=console-render-smoke.yml \
+  --json conclusion,createdAt,event,headBranch \
+  --jq '.[] | select(.conclusion=="failure")'
+gh run list --repo kubestellar/console-marketplace --workflow=console-registry-drift.yml \
+  --json conclusion,createdAt,event \
+  --jq '.[] | select(.conclusion=="failure")'
+```
+
+For `console-render-smoke.yml`, red `push`-to-`main` runs are the signal that
+matters most (a PR that broke its own checks was usually caught before merge; a
+red `main` push means a merge landed broken). Scheduled runs failing in isolation
+usually mean the pinned console commit drifted or a runner image changed, not a
+content regression.
+
+### Triage
+
+1. Open the failed run and read the Playwright report artifact
+   (`console-render-smoke-report-<run_id>`) and the preview-server log step.
+2. If the failing assertion names a specific registry entry (dashboard, card-preset,
+   theme), treat it as a content incident and follow
+   [`registry-incident-response.md`](./registry-incident-response.md); roll the entry
+   back with a revert PR rather than editing it in place if users are affected.
+3. If the failing step is `Build console frontend`, `Install console dependencies`,
+   or `Install Playwright Chromium`, the pinned console commit or the runner image
+   changed under the marketplace: re-dispatch the workflow first (transient), then
+   re-pin the console commit in `.github/actions/checkout-console-pin` if it
+   reproduces.
+4. For `console-registry-drift.yml`, the run's own output names which parse count
+   shrank or went empty. That means `ts_parsing.py` needs realigning with console's
+   current `cardRegistry.ts`/`cardDescriptors.registry.ts` (see
+   [#1077](https://github.com/kubestellar/console-marketplace/issues/1077) for the
+   durable fix — consuming console's published `card-registry-manifest.json` instead
+   of regexes). Until then, treat every cross-repo validation result computed while
+   the check is red as untrustworthy.
+
+### Recovery
+
+Apply the fix implied by the triage, then confirm the next run on the same trigger
+is green. File an Incident Report (see
+[Recording the Incident](#recording-the-incident)) if the red run persisted past the
+workflow's next scheduled run without recovering, exactly as for the watched
+workflows above.
 
 ## Incident class: correlated `startup_failure` bursts across all `pull_request_target` workflows
 

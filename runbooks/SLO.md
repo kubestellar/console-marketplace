@@ -26,6 +26,8 @@ should be detected and resolved, not any request-latency/availability target.
 | 10 | Time from a `push`-to-`main` CI failure on `python-unit-tests.yml` / `ts-unit-tests.yml` / `codeql.yml` / `scorecard.yml` to an alert | Within one `workflow_run` `completed` event of the failing run (near-immediate) | `workflow-failure-issue.yml`'s `workflows:` watch list now includes `Python Unit Tests` and `TypeScript Unit Tests`, and its `if:` guard allows `push` events on `head_branch == 'main'` (in addition to `schedule`/`workflow_dispatch`), merged in [PR #892](https://github.com/kubestellar/console-marketplace/pull/892) | [`main-push-ci-failure-gap.md`](./main-push-ci-failure-gap.md) — **met**: originally confirmed by a real undetected incident (commit `27b7773` broke `main` for ~2h40m on 2026-10-03, caught only by manual follow-up in [issue #884](https://github.com/kubestellar/console-marketplace/issues/884)); closed [issue #890](https://github.com/kubestellar/console-marketplace/issues/890) |
 | 11 | Time from `workflow-failure-issue.yml` (the alert mechanism for SLOs 5, 6, and 10) itself failing, to an alert | Within one `workflow_run` `completed` event of the failing run (near-immediate) | Not implemented: the workflow cannot watch its own name — a `workflow_run` self-reference is invalid YAML on GitHub Actions ([#970](https://github.com/kubestellar/console-marketplace/pull/970) applied it, [#981](https://github.com/kubestellar/console-marketplace/pull/981) reverted it as a regression). Manual detection only, until a different mechanism (second watcher workflow or scheduled self-check) is chosen | [`workflow-failure-issue-self-monitoring-gap.md`](./workflow-failure-issue-self-monitoring-gap.md) — **not met**: gap confirmed in [issue #941](https://github.com/kubestellar/console-marketplace/issues/941); #941's exact two-part YAML diff is known un-appliable (see #981) and must not be re-applied; replacement-mechanism decision tracked in [issue #1073](https://github.com/kubestellar/console-marketplace/issues/1073) |
 | 12 | Time from a correlated `pull_request_target` `startup_failure` burst (all `pull_request_target` workflows rejected with zero jobs at once) to a tracked issue | Same-day (manual detection via the runbook's command until an alert exists) | None today: `workflow-failure-issue.yml` gates on `conclusion == 'failure'` only and watches no `pull_request_target` workflow; `startup_failure` runs are invisible to it | [`scheduled-scan-alert-gap.md` incident-class section](./scheduled-scan-alert-gap.md#incident-class-correlated-startup_failure-bursts-across-all-pull_request_target-workflows); **not met**: observed 2026-12-04 04:12:39-04:40:01Z on PRs [#1071](https://github.com/kubestellar/console-marketplace/pull/1071)/[#1072](https://github.com/kubestellar/console-marketplace/pull/1072) (7 runs, zero jobs, 404 logs), part of a ~2h multi-repo window; no issue auto-filed; deliberately not proposing an alert edit per burst, because the observed class is external and cross-repo (see the runbook's response guidance) |
+| 13 | Time from `console-render-smoke.yml` failing (daily scheduled or `push`-to-`main` leg) to an alert | Within one `workflow_run` `completed` event of the failing run (near-immediate) | **Not implemented:** `workflow-failure-issue.yml` does not watch `Console Render Smoke Test`; no other alert exists | [`scheduled-scan-alert-gap.md` unwatched-checks section](./scheduled-scan-alert-gap.md#unwatched-daily-cross-repo-checks-console-render-smoke-and-console-registry-drift); **not met**: the workflow was red on `main` for 24h on 2026-10-19/20 (runs [39235675266](https://github.com/kubestellar/console-marketplace/actions/runs/39235675266)/[39402141800](https://github.com/kubestellar/console-marketplace/actions/runs/39402141800)) with zero alerts and zero `workflow-failure` issues; watch-list replacement text in [issue #1086](https://github.com/kubestellar/console-marketplace/issues/1086) |
+| 14 | Time from `console-registry-drift.yml` failing (daily scheduled leg) to an alert | Within one `workflow_run` `completed` event of the failing run (near-immediate) | **Not implemented:** `workflow-failure-issue.yml` does not watch `Console Registry Drift Check`; no other alert exists | [`scheduled-scan-alert-gap.md` unwatched-checks section](./scheduled-scan-alert-gap.md#unwatched-daily-cross-repo-checks-console-render-smoke-and-console-registry-drift); **not met**: no failure has been observed yet (all 51 runs since 2026-10-15 green), but nothing would fire if one did; watch-list replacement text in [issue #1086](https://github.com/kubestellar/console-marketplace/issues/1086) |
 
 ## SLO Status Notes
 
@@ -131,14 +133,39 @@ aspirational, already-healthy state:
   processing; the runbook's response section names the exact escalation criterion
   (a burst with siblings clean at that time).
 
+- **SLO 13 and SLO 14** are not met and, unlike SLO 12, are not a judgement call:
+  the two workflows simply have no detection of any kind. They postdate the last
+  watch-list expansion (#850, 2026-09-29; #892, 2026-10-04), and the "Reviewing
+  These SLOs" rule below ("a new scheduled workflow is added that can affect
+  content reaching users") was not applied when either landed (#974 on 2026-10-15,
+  #1000 on 2026-10-19). SLO 13 already has a real missed-detection window on the
+  books: `console-render-smoke.yml` was red on `main` for 24 hours on 2026-10-19/20
+  with zero alerts (runs [39235675266](https://github.com/kubestellar/console-marketplace/actions/runs/39235675266)
+  and [39402141800](https://github.com/kubestellar/console-marketplace/actions/runs/39402141800),
+  root cause [#1001](https://github.com/kubestellar/console-marketplace/issues/1001),
+  detected 55 minutes in only because an agent happened to be auditing the Actions
+  tab). The fix is a two-line watch-list addition to `workflow-failure-issue.yml`
+  whose exact replacement text is in [issue #1086](https://github.com/kubestellar/console-marketplace/issues/1086);
+  it needs the `workflows` permission to land, which this repo's doc lanes do not
+  carry. Until it lands, the manual detection commands in the
+  [unwatched-checks section](./scheduled-scan-alert-gap.md#unwatched-daily-cross-repo-checks-console-render-smoke-and-console-registry-drift)
+  are the only fallback.
+
 ## Reviewing These SLOs
 
 Re-check this table whenever:
 - `marketplace-auto-qa.yml` or its scan step (`scripts/validate_marketplace.py`) changes.
 - Branch protection settings on `main` change.
 - A new scheduled workflow is added that can affect content reaching users.
+  (This rule was missed for `console-registry-drift.yml` (#974) and
+  `console-render-smoke.yml` (#1000) in October 2026, which is why SLO 13/14 and
+  [issue #1086](https://github.com/kubestellar/console-marketplace/issues/1086)
+  exist: apply the rule on the adding PR, not in a later audit.)
 - A `pull_request_target` workflow is added, renamed, or made self-contained
   (changes the SLO 12 burst signature), or a `startup_failure` burst recurs.
+- `workflow-failure-issue.yml`'s watch list changes: a name added or removed there
+  flips the corresponding SLO row's detection mechanism (currently SLO 5, 6, 10,
+  13, 14).
 
 SLO 2 is marked met above because a maintainer applied and verified the live branch
 protection setting directly (see [issue #935](https://github.com/kubestellar/console-marketplace/issues/935)) —
