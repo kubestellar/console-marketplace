@@ -1,18 +1,24 @@
 """Console cross-repo consistency checks for the marketplace quality gate.
 
 Extracted from scripts/validate_marketplace.py (see issue #670).
+
+The ``check_demo_data`` / ``check_is_demo_data_wiring`` /
+``check_consecutive_failures`` trio and its ``_load_registry_maps`` /
+``_check_component_wiring`` helpers were removed per the maintainer
+decision on issue #1077 (Option B, 2026-12-04): all three gated every
+card type on ``parse_card_type_to_component``/``parse_lazy_imports``,
+which parse a ``RAW_CARD_COMPONENTS``/``lazy()`` registry format
+console deleted before 2026-10-01, so the checks emitted zero findings
+while appearing green for two months. Their invariants are re-homed
+console-side, against console's own registry and manifest, rather than
+kept as a cross-repo regex parse of console source.
 """
 import glob
 import os
 import re
 
 from .checks_schema import get_all_marketplace_card_types
-from .ts_parsing import (
-    get_all_console_card_types,
-    load_json,
-    parse_card_type_to_component,
-    parse_lazy_imports,
-)
+from .ts_parsing import get_all_console_card_types, load_json
 
 
 def check_card_type_existence(base, console_path, results):
@@ -43,177 +49,6 @@ def check_card_type_existence(base, console_path, results):
                          f"`{ct}` not found in console registry (not a recognized card type)")
 
     return known
-
-
-def _load_registry_maps(registry_ts, category, results):
-    """Load the component/import maps from cardRegistry.ts, guarded.
-
-    `check_card_type_existence` already degrades to a recorded error (not a
-    crash) when `cardRegistry.ts` is missing, but each of the three checks
-    below used to call `parse_card_type_to_component`/`parse_lazy_imports`
-    unconditionally — re-opening the very same file with no guard. With an
-    empty `known_types` (the result of that degraded path) the per-type
-    loop never runs, but the unguarded open above it still raised,
-    defeating the degrade-not-crash fix before the loop was ever reached.
-    Returns `(None, None)` when the file is missing or unreadable, after
-    recording a warning; callers should skip their check in that case.
-    `results` is required here — unlike the optional `results=None`
-    convention in `ts_parsing.py`, every caller of this helper already
-    has a `Results` instance in hand.
-    """
-    if not os.path.isfile(registry_ts):
-        results.warn(category,
-                    f"could not read console card registry at "
-                    f"`{registry_ts}` — skipping this check")
-        return None, None
-    try:
-        return parse_card_type_to_component(registry_ts), parse_lazy_imports(registry_ts)
-    except OSError as e:
-        results.warn(category,
-                    f"could not read console card registry at "
-                    f"`{registry_ts}`: {e} — skipping this check")
-        return None, None
-
-
-def check_demo_data(base, console_path, known_types, results):
-    """Check that each known card_type has a demoData.ts file in console."""
-    registry_ts = os.path.join(console_path, "web/src/components/cards/cardRegistry.ts")
-    type_to_comp, lazy_imports = _load_registry_maps(registry_ts, "demo-data", results)
-    if type_to_comp is None:
-        return
-    cards_dir = os.path.join(console_path, "web/src/components/cards")
-
-    for ct in sorted(known_types):
-        comp_name = type_to_comp.get(ct)
-        if not comp_name:
-            continue  # CNCF dynamic cards won't have a mapping
-
-        import_path = lazy_imports.get(comp_name)
-        if not import_path:
-            continue
-
-        # Check for demoData.ts in the component directory
-        # import_path could be "./PodIssues" or "./deploy-bundle"
-        comp_dir = os.path.join(cards_dir, import_path)
-        demo_files = [
-            os.path.join(comp_dir, "demoData.ts"),
-            os.path.join(comp_dir, "demoData.tsx"),
-        ]
-
-        if os.path.isdir(comp_dir):
-            if any(os.path.isfile(df) for df in demo_files):
-                results.ok("demo-data", f"`{ct}` has demoData.ts")
-            else:
-                results.warn("demo-data", f"`{ct}` ({comp_name}) missing demoData.ts "
-                            f"in {os.path.relpath(comp_dir, console_path)}")
-            continue
-
-        # Single-file component (e.g. "./PodIssues" -> PodIssues.tsx): there
-        # is no component directory to hold a demoData.ts sidecar, so record
-        # an explicit non-gating skip instead of emitting nothing.
-        single_file = next(
-            (comp_dir + ext for ext in (".tsx", ".ts") if os.path.isfile(comp_dir + ext)),
-            None,
-        )
-        if single_file:
-            results.note("demo-data", f"`{ct}` ({comp_name}) is a single-file component "
-                        f"({os.path.relpath(single_file, console_path)}); no demoData.ts "
-                        f"sidecar to check — skipped")
-
-
-def _check_component_wiring(base, console_path, known_types, results, *,
-                            category, trigger, satisfies, message):
-    """Shared skeleton for "does this card component wire hook output X
-    through to prop Y" checks.
-
-    `check_is_demo_data_wiring` and `check_consecutive_failures` used to
-    each re-implement this file-scanning loop independently (jscpd flagged
-    a 17-line exact clone between them). Both now delegate here, supplying
-    only what differs: the warning `category`, a `trigger(content) -> bool`
-    predicate for "this file uses the hook at all", a
-    `satisfies(content) -> bool` predicate for "the required wiring is
-    present", and a `message(card_type, comp_name) -> str` builder for the
-    warning text emitted when `trigger` is true and `satisfies` is false.
-    """
-    registry_ts = os.path.join(console_path, "web/src/components/cards/cardRegistry.ts")
-    type_to_comp, lazy_imports = _load_registry_maps(registry_ts, category, results)
-    if type_to_comp is None:
-        return
-    cards_dir = os.path.join(console_path, "web/src/components/cards")
-
-    for ct in sorted(known_types):
-        comp_name = type_to_comp.get(ct)
-        if not comp_name:
-            continue
-
-        import_path = lazy_imports.get(comp_name)
-        if not import_path:
-            continue
-
-        comp_dir = os.path.join(cards_dir, import_path)
-        if not os.path.isdir(comp_dir):
-            continue
-
-        # Read the main component file (index.ts/tsx or ComponentName.tsx)
-        main_files = glob.glob(os.path.join(comp_dir, "*.tsx")) + \
-                     glob.glob(os.path.join(comp_dir, "*.ts"))
-
-        triggered = False
-        satisfied = False
-
-        for mf in main_files:
-            if mf.endswith(".test.tsx") or mf.endswith(".test.ts"):
-                continue
-            if "demoData" in os.path.basename(mf):
-                continue
-            try:
-                with open(mf) as f:
-                    content = f.read()
-            except Exception as e:
-                results.warn(category,
-                            f"could not read `{os.path.relpath(mf, console_path)}`: {e}")
-                continue
-
-            if trigger(content):
-                triggered = True
-            if satisfies(content):
-                satisfied = True
-
-        if triggered and not satisfied:
-            results.warn(category, message(ct, comp_name))
-
-
-def check_is_demo_data_wiring(base, console_path, known_types, results):
-    """Check that card components wire isDemoData through useCardLoadingState."""
-    _check_component_wiring(
-        base, console_path, known_types, results,
-        category="isDemoData",
-        trigger=lambda content: "useCardLoadingState" in content,
-        # Check if isDemoData is passed to useCardLoadingState, or to the
-        # useReportCardDataState pattern.
-        satisfies=lambda content: bool(
-            re.search(r"useCardLoadingState\([^)]*isDemoData", content) or
-            re.search(r"useReportCardDataState\([^)]*isDemoData", content)
-        ),
-        message=lambda ct, comp_name: (
-            f"`{ct}` ({comp_name}) calls useCardLoadingState but "
-            f"does not pass isDemoData"
-        ),
-    )
-
-
-def check_consecutive_failures(base, console_path, known_types, results):
-    """Check that card components forward consecutiveFailures."""
-    _check_component_wiring(
-        base, console_path, known_types, results,
-        category="consecutiveFailures",
-        trigger=lambda content: bool(re.search(r"useCached\w+", content)),
-        satisfies=lambda content: "consecutiveFailures" in content,
-        message=lambda ct, comp_name: (
-            f"`{ct}` ({comp_name}) uses useCached* hook but does not "
-            f"reference consecutiveFailures"
-        ),
-    )
 
 
 def check_i18n_keys(base, console_path, known_types, results):

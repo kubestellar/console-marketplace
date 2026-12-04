@@ -96,7 +96,6 @@ class TestMain:
 
     def test_full_mode_writes_github_summary(self, monkeypatch, tmp_path):
         console = _make_console(tmp_path, card_types=["cluster_health"],
-                                 demo_components=["cluster_health"],
                                  i18n_keys={"cluster_health": {"title": "x"}})
         base = _make_marketplace(
             tmp_path,

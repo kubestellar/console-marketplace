@@ -34,9 +34,6 @@ from .checks_schema import (
 )
 from .checks_console import (
     check_card_type_existence as _check_card_type_existence,
-    check_demo_data as _check_demo_data,
-    check_is_demo_data_wiring as _check_is_demo_data_wiring,
-    check_consecutive_failures as _check_consecutive_failures,
     check_i18n_keys as _check_i18n_keys,
     check_cors_proxy as _check_cors_proxy,
 )
@@ -77,9 +74,6 @@ def main(
     check_naming_conventions=_check_naming_conventions,
     check_registry_consistency=_check_registry_consistency,
     check_card_type_existence=_check_card_type_existence,
-    check_demo_data=_check_demo_data,
-    check_is_demo_data_wiring=_check_is_demo_data_wiring,
-    check_consecutive_failures=_check_consecutive_failures,
     check_i18n_keys=_check_i18n_keys,
     check_cors_proxy=_check_cors_proxy,
     check_download_urls=_check_download_urls,
@@ -144,9 +138,6 @@ def main(
         log("\n=== Cross-Repo Quality Checks ===")
         _t0 = time.perf_counter()
         known_types = check_card_type_existence(base, console_path, results)
-        check_demo_data(base, console_path, known_types, results)
-        check_is_demo_data_wiring(base, console_path, known_types, results)
-        check_consecutive_failures(base, console_path, known_types, results)
         check_i18n_keys(base, console_path, known_types, results)
         check_cors_proxy(base, console_path, known_types, results)
         results.record_timing("cross-repo", time.perf_counter() - _t0)

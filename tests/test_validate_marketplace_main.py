@@ -254,9 +254,12 @@ class TestGenerateQualityTable(unittest.TestCase):
                 self.assertIn("Card Quality Matrix", out)
                 self.assertIn("`events`", out)
 
-    def test_n_marking_for_demo_data_warning(self):
-        """When results carries a demo-data warning mentioning a card type,
-        the demo_data column shows 'N'."""
+    def test_n_marking_for_i18n_warning(self):
+        """When results carries an i18n warning mentioning a card type,
+        the i18n column shows 'N' (the demo_data/isDemoData/failures
+        columns were removed with the retired dead-trio checks, issue
+        #1077 Option B; this pins the same N-marking mechanism on the one
+        remaining warning-fed column)."""
         import tempfile
         import json
         with tempfile.TemporaryDirectory() as base:
@@ -271,9 +274,9 @@ class TestGenerateQualityTable(unittest.TestCase):
                     json.dump(registry, f)
 
                 results = Results_dns()
-                results.warn("demo-data", "events card type is missing demo-data")
+                results.warn("i18n", "events card type is missing translation keys")
                 out = generate_quality_table(base, console_path, {"events"}, results)
-                # The demo column for 'events' should be 'N' due to the warning
+                # The i18n column for 'events' should be 'N' due to the warning
                 self.assertIn("N", out)
 
 

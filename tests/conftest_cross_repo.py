@@ -42,71 +42,39 @@ def _messages(records):
     return [m for _, m in records]
 
 
-def _make_console(tmp_path, card_types=None, lazy_imports=None,
-                  demo_components=None, i18n_keys=None, extra_component_bodies=None):
+def _make_console(tmp_path, card_types=None, i18n_keys=None):
     """Create a minimal console checkout with a cardRegistry.ts.
 
-    ``card_types``      — list of card_type strings to put in RAW_CARD_COMPONENTS.
-    ``lazy_imports``    — dict card_type -> import path (defaults to CamelCase name
-                          matching card_type).
-    ``demo_components`` — list of card_types that should get a ``demoData.ts``.
-    ``i18n_keys``       — dict for the console ``cards.json`` (skipped if None).
-    ``extra_component_bodies`` — dict card_type -> extra source appended to the
-                          per-card ``.tsx`` file (used to inject
-                          ``useCardLoadingState`` etc.).
+    ``card_types``: list of card_type strings to put in
+                     ``_UNIFIED_ONLY_TYPES`` (what ``parse_card_registry``
+                     reads today).
+    ``i18n_keys``:  dict for the console ``cards.json`` (skipped if None).
+
+    The fixture previously also emitted a ``RAW_CARD_COMPONENTS`` map plus
+    ``lazy()`` import lines and built per-card component directories with
+    ``demoData.ts`` sidecars and injected hook bodies. Those existed only to
+    exercise ``parse_card_type_to_component`` / ``parse_lazy_imports`` and
+    the ``check_demo_data`` / ``check_is_demo_data_wiring`` /
+    ``check_consecutive_failures`` trio, which read a console registry
+    format console deleted before 2026-10-01 and were retired per the
+    maintainer decision on issue #1077 (Option B, 2026-12-04). The
+    ``lazy_imports`` / ``demo_components`` / ``extra_component_bodies``
+    parameters went with them: no remaining check reads component maps.
     """
     console = tmp_path / "console"
     cards_dir = console / "web/src/components/cards"
     cards_dir.mkdir(parents=True)
 
     card_types = card_types or []
-    lazy_imports = lazy_imports or {}
-    demo_components = set(demo_components or [])
-    extra_component_bodies = extra_component_bodies or {}
 
-    # Build a cardRegistry.ts that both parsers understand.
-    def _comp_name(ct):
-        return "".join(part.capitalize() for part in ct.split("_"))
-
-    lazy_lines = []
-    raw_lines = []
-    for ct in card_types:
-        comp = _comp_name(ct)
-        path = lazy_imports.get(ct, comp)
-        lazy_lines.append(f"const {comp} = lazy(() => import('./{path}'));")
-        raw_lines.append(f"  {ct}: {comp},")
-
-    # ``parse_card_registry`` picks types up from ``_UNIFIED_ONLY_TYPES`` while
-    # ``parse_card_type_to_component`` reads ``RAW_CARD_COMPONENTS``; we emit
-    # both so the same fake registry works for both parsers.
+    # ``parse_card_registry`` picks types up from ``_UNIFIED_ONLY_TYPES``.
     unified_line = ("const _UNIFIED_ONLY_TYPES = [" +
                     ", ".join(f"'{ct}'" for ct in card_types) + "];")
     registry_src = "\n".join([
-        "import { lazy } from 'react';",
-        *lazy_lines,
-        "",
         unified_line,
-        "",
-        "export const RAW_CARD_COMPONENTS = {",
-        *raw_lines,
-        "}",
         "",
     ])
     (cards_dir / "cardRegistry.ts").write_text(registry_src)
-
-    # Build each component directory with the matching entry file.  For cards
-    # in ``demo_components`` we add a ``demoData.ts``.  ``extra_component_bodies``
-    # lets each test inject ``useCardLoadingState`` / ``useCached*`` patterns
-    # into the main ``<Comp>.tsx`` file.
-    for ct in card_types:
-        comp = _comp_name(ct)
-        path = lazy_imports.get(ct, comp)
-        comp_dir = cards_dir / path
-        comp_dir.mkdir(parents=True, exist_ok=True)
-        body = extra_component_bodies.get(ct, "// placeholder\n")
-        (comp_dir / f"{comp}.tsx").write_text(body)
-        if ct in demo_components:
-            (comp_dir / "demoData.ts").write_text("export const demo = {};\n")
 
     if i18n_keys is not None:
         cards_json = console / "web/src/locales/en/cards.json"

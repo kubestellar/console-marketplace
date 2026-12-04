@@ -58,8 +58,6 @@ from validate_marketplace_lib.ts_parsing import (
     parse_sub_registry_categories,
     get_all_console_card_types,
     load_card_registry_manifest,
-    parse_lazy_imports,
-    parse_card_type_to_component,
 )
 from validate_marketplace_lib.checks_schema import (
     check_json_syntax,
@@ -73,9 +71,6 @@ from validate_marketplace_lib.checks_schema import (
 )
 from validate_marketplace_lib.checks_console import (
     check_card_type_existence,
-    check_demo_data,
-    check_is_demo_data_wiring,
-    check_consecutive_failures,
     check_i18n_keys,
     check_cors_proxy,
 )
@@ -115,9 +110,6 @@ def main():
         check_naming_conventions=check_naming_conventions,
         check_registry_consistency=check_registry_consistency,
         check_card_type_existence=check_card_type_existence,
-        check_demo_data=check_demo_data,
-        check_is_demo_data_wiring=check_is_demo_data_wiring,
-        check_consecutive_failures=check_consecutive_failures,
         check_i18n_keys=check_i18n_keys,
         check_cors_proxy=check_cors_proxy,
         check_download_urls=check_download_urls,

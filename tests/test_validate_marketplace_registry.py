@@ -1,9 +1,10 @@
 """Registry and card-descriptor parsing in ``scripts/validate_marketplace.py``.
 
 Covers ``parse_card_descriptors``, ``parse_card_registry``,
-``parse_raw_card_components``, ``parse_sub_registry_categories``,
-``parse_card_type_to_component``, ``parse_lazy_imports``,
-``get_all_console_card_types`` and the registry checkers
+``parse_sub_registry_categories``, ``get_all_console_card_types`` and
+the registry checkers. The ``parse_card_type_to_component`` /
+``parse_lazy_imports`` coverage was removed with the retired dead-trio
+checks (issue #1077, Option B)
 (naming conventions, entry shape, console/registry consistency,
 id path-traversal guard and staleness).
 """
@@ -53,52 +54,6 @@ _mod_gaps = load_validate_marketplace()
 _mod_more = load_validate_marketplace()
 
 Results_more = _mod_more.Results
-
-def _make_console_with_orphan_mapping(tmp_path, orphan_ct="orphan_card",
-                                      orphan_missing_dir=False,
-                                      valid_ct=None):
-    """Build a console tree whose ``RAW_CARD_COMPONENTS`` names a component
-    that is NOT declared via ``const X = lazy(() => import('./X'))``.
-
-    This targets the ``if not import_path: continue`` branch when
-    ``orphan_missing_dir`` is False, and the ``if not os.path.isdir(comp_dir)``
-    branch when it is True (the orphan gets a lazy() import but no directory).
-    """
-    console = tmp_path / "console"
-    cards_dir = console / "web/src/components/cards"
-    cards_dir.mkdir(parents=True)
-
-    lines = ["import { lazy } from 'react';"]
-    raw_lines = []
-
-    if orphan_missing_dir:
-        lines.append("const Orphan = lazy(() => import('./OrphanDir'));")
-        raw_lines.append(f"  {orphan_ct}: Orphan,")
-    else:
-        raw_lines.append(f"  {orphan_ct}: Orphan,")
-
-    if valid_ct is not None:
-        lines.append("const Valid = lazy(() => import('./Valid'));")
-        raw_lines.append(f"  {valid_ct}: Valid,")
-        (cards_dir / "Valid").mkdir()
-        (cards_dir / "Valid" / "Valid.tsx").write_text("// placeholder\n")
-
-    lines.append("")
-    lines.append("const _UNIFIED_ONLY_TYPES = [" +
-                 ", ".join(f"'{c}'" for c in ([orphan_ct] +
-                                              ([valid_ct] if valid_ct else []))) +
-                 "];")
-    lines.append("")
-    lines.append("export const RAW_CARD_COMPONENTS = {")
-    lines.extend(raw_lines)
-    lines.append("}")
-    lines.append("")
-    (cards_dir / "cardRegistry.ts").write_text("\n".join(lines))
-    return console
-
-
-# ── helpers from test_validate_remaining_partials.py ──
-_mod_partials = load_validate_marketplace()
 
 
 # ── helpers from test_validate_registry_consistency_branches.py ──
@@ -564,66 +519,6 @@ class TestParseCardRegistry:
         assert "should_not_appear" not in types
 
 
-class TestParseCardTypeToComponent:
-    def test_maps_card_type_to_component(self, tmp_path):
-        registry = tmp_path / "cardRegistry.ts"
-        registry.write_text(textwrap.dedent("""
-            export const RAW_CARD_COMPONENTS = {
-                cluster_health: ClusterHealth,
-                // pod_status is commented out
-                node_status: NodeStatus,
-            }
-        """))
-        mapping = _mod.parse_card_type_to_component(str(registry))
-        assert mapping.get("cluster_health") == "ClusterHealth"
-        assert mapping.get("node_status") == "NodeStatus"
-        # comment stripping: entries starting with // must be skipped
-        assert "pod_status" not in mapping
-
-    def test_empty_when_no_block(self, tmp_path):
-        registry = tmp_path / "cardRegistry.ts"
-        registry.write_text("// nothing to see\nexport const X = 1;\n")
-        assert _mod.parse_card_type_to_component(str(registry)) == {}
-
-
-class TestParseLazyImports:
-    def test_direct_lazy_imports(self, tmp_path):
-        registry = tmp_path / "cardRegistry.ts"
-        registry.write_text(textwrap.dedent("""
-            const ClusterHealth = lazy(() => import('./ClusterHealthCard'));
-            const PodStatus = lazy(() => import('./pod/PodStatusCard'));
-        """))
-        imports = _mod.parse_lazy_imports(str(registry))
-        assert imports["ClusterHealth"] == "ClusterHealthCard"
-        assert imports["PodStatus"] == "pod/PodStatusCard"
-
-    def test_bundle_indirection_current_behavior(self, tmp_path):
-        # Documents current parse_lazy_imports behavior for bundle-style
-        # lazy() calls. The function strips a "Bundle" suffix from the
-        # captured bundle variable name before looking it up, so the
-        # bundle *declaration* variable must NOT itself end in "Bundle"
-        # for the mapping to resolve.
-        #
-        # Working shape: `const _deploy = import('./deploy-bundle')`
-        # combined with `lazy(() => _deployBundle.then(...))` would
-        # match; without a matching key the component is silently
-        # omitted from the returned mapping.
-        registry = tmp_path / "cardRegistry.ts"
-        registry.write_text(textwrap.dedent("""
-            const _deploy = import('./deploy-bundle');
-            const DeployCard = lazy(() => _deployBundle.then(m => m.DeployCard));
-        """))
-        imports = _mod.parse_lazy_imports(str(registry))
-        # "deploy" is in bundles, bundle_key strips "Bundle" from
-        # "deployBundle" -> "deploy" -> resolves.
-        assert imports.get("DeployCard") == "deploy-bundle"
-
-    def test_empty_registry(self, tmp_path):
-        registry = tmp_path / "cardRegistry.ts"
-        registry.write_text("// no lazy imports here\n")
-        assert _mod.parse_lazy_imports(str(registry)) == {}
-
-
 class TestParseSubRegistryCategoriesExtra:
     def test_extracts_snake_case_keys(self, tmp_path):
         # cardRegistry.ts must be skipped by this function
@@ -960,71 +855,6 @@ class ParseSubRegistrySkipsRootTest(unittest.TestCase):
         # BEFORE open() was called on it, so its garbage content never
         # entered the parser.
         self.assertEqual(result, {"cluster_health", "node_status"})
-
-
-class TestOrphanRawComponentBranches(unittest.TestCase):
-    """RAW_CARD_COMPONENTS names a component with no ``lazy()`` import.
-
-    Exercises the ``if not import_path: continue`` branch in
-    ``check_demo_data`` / ``check_is_demo_data_wiring`` /
-    ``check_consecutive_failures``.
-    """
-
-    def _run_all_three(self, console, known):
-        for fn in (_mod_more.check_demo_data,
-                   _mod_more.check_is_demo_data_wiring,
-                   _mod_more.check_consecutive_failures):
-            r = Results_more()
-            fn("base-ignored", str(console), known, r)
-            # The orphan should be silently skipped: no ok/warn/error mentioning it.
-            for bucket in (r.passes, r.warnings, r.errors):
-                for _, msg in bucket:
-                    self.assertNotIn("orphan_card", msg,
-                                     f"{fn.__name__} unexpectedly reported orphan_card: {msg}")
-
-    def test_orphan_without_lazy_import_is_skipped(self):
-        import tempfile
-        with tempfile.TemporaryDirectory() as td:
-            import pathlib
-            tp = pathlib.Path(td)
-            console = _make_console_with_orphan_mapping(tp,
-                                                        orphan_missing_dir=False,
-                                                        valid_ct=None)
-            self._run_all_three(console, {"orphan_card"})
-
-    def test_orphan_with_lazy_but_missing_directory_is_skipped(self):
-        """RAW_CARD_COMPONENTS + lazy() point at ``./OrphanDir`` but that
-        directory does not exist on disk.  The wiring/consecutive checks must
-        take the ``if not os.path.isdir(comp_dir): continue`` fallthrough.
-        """
-        import tempfile
-        import pathlib
-        with tempfile.TemporaryDirectory() as td:
-            tp = pathlib.Path(td)
-            console = _make_console_with_orphan_mapping(tp,
-                                                        orphan_missing_dir=True)
-            # Only wiring + consecutive have the isdir guard on comp_dir.
-            for fn in (_mod_more.check_is_demo_data_wiring,
-                       _mod_more.check_consecutive_failures):
-                r = Results_more()
-                fn("base-ignored", str(console), {"orphan_card"}, r)
-                for bucket in (r.passes, r.warnings, r.errors):
-                    for _, msg in bucket:
-                        self.assertNotIn("orphan_card", msg)
-
-
-def test_parse_lazy_imports_skips_unknown_bundle(tmp_path):
-    registry_ts = tmp_path / "cardRegistry.ts"
-    registry_ts.write_text(
-        # Real bundle import + lazy that references it (mapped).
-        "const _deploy = import('./deploy-bundle')\n"
-        "const KnownCard = lazy(() => _deployBundle.then(m => m.KnownCard))\n"
-        # Lazy that references a bundle var never declared — unknown key.
-        "const OrphanCard = lazy(() => _ghostBundle.then(m => m.OrphanCard))\n"
-    )
-    imports = _mod_partials.parse_lazy_imports(str(registry_ts))
-    assert imports == {"KnownCard": "deploy-bundle"}
-    assert "OrphanCard" not in imports
 
 
 class TestNamingConventions:
