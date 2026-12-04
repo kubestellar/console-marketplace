@@ -18,6 +18,15 @@ from tests.conftest import load_validate_marketplace
 
 _mod = load_validate_marketplace()
 
+# Private helpers (_fetch_pinned_bytes, _git_cat_file, _network_available)
+# are not re-exported by the hyphenated shim; reach them through the
+# implementation package, like tests/scripts/test_url_safety.py does for
+# the connection internals.
+import sys as _sys
+import os as _os
+_sys.path.insert(0, _os.path.join(_os.path.dirname(__file__), "..", "scripts"))
+from validate_marketplace_lib import url_safety as _lib
+
 check_pinned_content = _mod.check_pinned_content
 check_registry_staleness = _mod.check_registry_staleness
 Results = _mod.Results
@@ -202,3 +211,161 @@ class TestStalenessIntegration:
         results = Results()
         check_registry_staleness(base, results)
         assert not results.warnings
+
+
+
+
+def _resolved_public(monkeypatch):
+    """Patch socket.getaddrinfo to a public address so the DNS guard
+    passes without network access (mirrors _addrinfo in the SSRF suite)."""
+    import socket as _socket
+    from unittest import mock as _mock
+    infos = [(_socket.AF_INET, _socket.SOCK_STREAM, 0, "",
+              ("93.184.216.34", 443))]
+    return _mock.patch("socket.getaddrinfo", return_value=infos)
+
+
+class TestFetchPinnedBytes:
+    """The real network path of _fetch_pinned_bytes (SSRF layers + HTTP arms)."""
+
+    def test_unsafe_url_rejected_offline_before_network(self):
+        data, reason = _lib._fetch_pinned_bytes("http://127.0.0.1/x")
+        assert data is None and "not allowed" in reason
+
+    def test_unresolvable_host_rejected_by_dns_guard(self):
+        # The DNS guard fails closed before any HTTP request: patch
+        # getaddrinfo to raise, mirroring an unresolvable host.
+        import socket as _socket
+        from unittest import mock as _mock
+        with _mock.patch("socket.getaddrinfo",
+                         side_effect=_socket.gaierror("no such host")):
+            data, reason = _lib._fetch_pinned_bytes(
+                "https://definitely-not-a-real-host.invalid/x.json")
+        assert data is None and "did not resolve" in reason
+
+    def test_non_200_status_reported(self):
+        from unittest import mock as _mock
+        resp = _mock.MagicMock()
+        resp.status = 404
+        resp.__enter__ = _mock.MagicMock(return_value=resp)
+        resp.__exit__ = _mock.MagicMock(return_value=False)
+        with _resolved_public(None), \
+                _mock.patch.object(_lib._no_redirect_opener, "open",
+                                   return_value=resp):
+            data, reason = _lib._fetch_pinned_bytes(
+                "https://releases.example.com/x.json")
+        assert data is None and reason == "HTTP 404"
+
+    def test_http_error_exception_reported(self):
+        import urllib.error
+        from unittest import mock as _mock
+        with _resolved_public(None), _mock.patch.object(
+                _lib._no_redirect_opener, "open",
+                side_effect=urllib.error.HTTPError(
+                    "https://releases.example.com/x.json", 503,
+                    "Service Unavailable", {}, None)):
+            data, reason = _lib._fetch_pinned_bytes(
+                "https://releases.example.com/x.json")
+        assert data is None and reason == "HTTP 503"
+
+    def test_disallowed_address_exception_reported(self):
+        from unittest import mock as _mock
+        with _resolved_public(None), _mock.patch.object(
+                _lib._no_redirect_opener, "open",
+                side_effect=_lib.DisallowedAddressError(
+                    "host resolved to disallowed address")):
+            data, reason = _lib._fetch_pinned_bytes(
+                "https://releases.example.com/x.json")
+        assert data is None and "disallowed" in reason
+
+    def test_generic_exception_reported_as_unreachable(self):
+        from unittest import mock as _mock
+        with _resolved_public(None), _mock.patch.object(
+                _lib._no_redirect_opener, "open",
+                side_effect=OSError("connection reset")):
+            data, reason = _lib._fetch_pinned_bytes(
+                "https://releases.example.com/x.json")
+        assert data is None and "unreachable" in reason
+
+    def test_successful_read_returns_bytes(self):
+        from unittest import mock as _mock
+        resp = _mock.MagicMock()
+        resp.status = 200
+        resp.read = _mock.MagicMock(return_value=b'{"ok": true}')
+        resp.__enter__ = _mock.MagicMock(return_value=resp)
+        resp.__exit__ = _mock.MagicMock(return_value=False)
+        with _resolved_public(None), \
+                _mock.patch.object(_lib._no_redirect_opener, "open",
+                                   return_value=resp):
+            data, reason = _lib._fetch_pinned_bytes(
+                "https://releases.example.com/x.json")
+        assert data == b'{"ok": true}' and reason is None
+
+
+class TestCheckPinnedContentEdgePaths:
+
+    def test_malformed_registry_json_returns_silently(self, tmp_path):
+        base = tmp_path / "mp"
+        base.mkdir()
+        (base / "registry.json").write_text("{not json")
+        results = Results()
+        check_pinned_content(str(base), results, fetch=lambda url: (b"x", None))
+        # json-syntax is check_json_syntax's error; this check stays quiet.
+        assert not any(cat == "pinned-content"
+                       for cat, _ in results.errors + results.warnings)
+
+
+    def test_unparseable_download_url_is_skipped(self, tmp_path):
+        # A downloadUrl that matches neither the raw.githubusercontent.com
+        # nor the /main/ fallback shape yields no repo path: the entry is
+        # skipped, not errored (shape is the shape suite's responsibility).
+        base = _make_base(
+            tmp_path,
+            entries=[{"id": "odd", "type": "card-preset",
+                      "downloadUrl": "https://example.com/not-raw.json"}],
+            tree_files={},
+        )
+        results = Results()
+        calls = []
+        check_pinned_content(str(base), results,
+                             fetch=lambda url: calls.append(url) or (b"x", None))
+        assert calls == []
+        assert not any(cat == "pinned-content"
+                       for cat, _ in results.errors + results.warnings)
+
+    def test_git_cat_file_timeout_returns_none(self, monkeypatch):
+        import subprocess as _sp
+        def _raise(*a, **k):
+            raise _sp.TimeoutExpired(cmd="git", timeout=1)
+        monkeypatch.setattr(_sp, "run", _raise)
+        assert _lib._git_cat_file(".", "0" * 40, "presets/x.json") is None
+
+    def test_git_cat_file_missing_returns_none(self, monkeypatch):
+        import subprocess as _sp
+        monkeypatch.setattr(
+            _sp, "run",
+            lambda *a, **k: type("R", (), {"returncode": 128,
+                                           "stdout": b""})())
+        assert _lib._git_cat_file(".", "0" * 40, "nope") is None
+
+    def test_git_cat_file_success_returns_stdout(self, monkeypatch):
+        import subprocess as _sp
+        monkeypatch.setattr(
+            _sp, "run",
+            lambda *a, **k: type("R", (), {"returncode": 0,
+                                           "stdout": b"blob"})())
+        assert _lib._git_cat_file(".", "0" * 40, "p") == b"blob"
+
+    def test_network_available_true_when_dns_resolves(self, monkeypatch):
+        import socket as _socket
+        infos = [(_socket.AF_INET, _socket.SOCK_STREAM, 0, "",
+                  ("140.82.112.3", 443))]
+        monkeypatch.setattr("socket.getaddrinfo", lambda h, p: infos)
+        assert _lib._network_available() is True
+
+    def test_network_available_false_on_dns_failure(self, monkeypatch):
+        import socket as _socket
+        def _raise(host, port):
+            raise OSError("dns down")
+        monkeypatch.setattr("socket.getaddrinfo", _raise)
+        assert _lib._network_available() is False
