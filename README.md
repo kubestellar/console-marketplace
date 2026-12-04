@@ -126,6 +126,8 @@ Themes follow the Console `Theme` interface. See `themes/midnight-blue.json` for
 
 ## Available Card Types (153)
 
+This table is a curated quick reference of common card types, not the full registry. Console's [`card-registry-manifest.json`](https://github.com/kubestellar/console/blob/main/web/src/components/cards/card-registry-manifest.json) is the authoritative list of every registered card type, and the cross-repo validator accepts any type it lists.
+
 All card types use `snake_case`. Use these in the `card_type` field of dashboards and card presets.
 
 ### Core Monitoring
