@@ -157,3 +157,37 @@ test('the runbook records the 2026-10-19/20 red-main window for render-smoke', (
     'the 24h red-main duration claim changed; re-verify against the Actions API before rewording',
   );
 });
+
+// The 2026-12-04 recalibration pins the burst-day facts the runbook and SLO 12
+// record after the all-day recurrence (issue #1087): the in-repo count, the
+// org-wide duration, and the escalation threshold. These keep the docs from
+// sliding back to the shorter first-observation window.
+
+test('the incident-class section records the all-day 2026-12-04 recurrence', () => {
+  assert.ok(
+    runbook.includes('28 of 28 runs, zero\nsuccesses, across 11 PR events on 8 branches'),
+    'the incident-class section no longer records the full-day in-repo count; re-verify against the Actions API before rewording',
+  );
+  assert.ok(
+    /8\+ hours sustained from 02:54:36Z/.test(runbook),
+    'the org-wide duration claim changed; re-verify against the sibling repositories before rewording',
+  );
+});
+
+test('the runbook names the explicit escalation threshold for SLO 12', () => {
+  assert.ok(
+    /100% of this\n   repository's `pull_request_target` runs fail/.test(runbook),
+    'the escalation threshold (a 100% burst day) is no longer spelled out in the response section',
+  );
+});
+
+test('SLO 12 and the runbook do not claim a workflow_run arm can detect the class', () => {
+  assert.ok(
+    /arm on `workflow-failure-issue\.yml` cannot work/.test(runbook),
+    'the runbook no longer warns that a workflow_run startup_failure arm cannot fire (console-kb#3980 evidence); restore it before proposing such an arm',
+  );
+  assert.ok(
+    /a `workflow_run` arm can never see them/.test(slo),
+    'SLO 12 no longer records that a workflow_run arm can never see startup_failure runs',
+  );
+});
