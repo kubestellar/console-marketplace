@@ -6,11 +6,49 @@ import glob
 import os
 import re
 
-from .checks_schema import get_all_marketplace_card_types
+from .checks_schema import PRESET_DIRS, get_all_marketplace_card_types
 from .ts_parsing import (
+    find_json_files,
     get_all_console_card_types,
     load_json,
 )
+
+
+def _marketplace_placeholder_card_types(base):
+    """Card types carried by a preset that declares ``_placeholder: true``.
+
+    The ``_status`` suffix fallback in ``check_card_type_existence`` exists
+    for the CNCF dynamic-card pattern ("placeholder awaiting dedicated
+    implementation"), but post-#1078 the manifest read already tells the
+    gate whether a type is registered in console. This helper answers the
+    complementary half: which unregistered types have actually declared
+    themselves placeholders, so the fallback can stop passing abandoned
+    presets with the same message as self-declared ones (#1093).
+    """
+    placeholders = set()
+    for f in find_json_files(base, PRESET_DIRS):
+        data, err = load_json(f)
+        if err or not isinstance(data, dict):
+            continue
+        if data.get("_placeholder") is True and "card_type" in data:
+            placeholders.add(data["card_type"])
+    return placeholders
+
+
+def _marketplace_local_card_dirs(base, card_types):
+    """Subset of ``card_types`` with a marketplace-local component directory.
+
+    A card type that console does not register can still render in this
+    repo's component library (``web/src/components/cards/<card_type>/``) —
+    those are local implementations, not placeholders, and the fallback
+    keeps passing them.
+    """
+    local = set()
+    for ct in card_types:
+        comp_dir = os.path.join(base, "web/src/components/cards", ct)
+        if os.path.isdir(comp_dir):
+            local.add(ct)
+    return local
 
 
 def check_card_type_existence(base, console_path, results):
@@ -26,16 +64,39 @@ def check_card_type_existence(base, console_path, results):
     console_types = get_all_console_card_types(cards_dir, results=results)
     marketplace_types = get_all_marketplace_card_types(base)
 
+    # Classification inputs for the _status fallback (#1093): a preset that
+    # declares itself a placeholder, or a marketplace-local component
+    # directory, is a recognized dynamic-card pattern; anything else is an
+    # unimplemented type the fallback used to wave through as "placeholder".
+    placeholder_types = _marketplace_placeholder_card_types(base)
+    local_types = _marketplace_local_card_dirs(base, marketplace_types)
+
     known = set()
     for ct in sorted(marketplace_types):
         if ct in console_types:
             results.ok("card-type", f"`{ct}` exists in console registry")
             known.add(ct)
         elif ct.endswith("_status"):
-            # CNCF dynamic card pattern — placeholder awaiting dedicated implementation
-            results.ok("card-type",
-                        f"`{ct}` recognized as CNCF dynamic card placeholder")
-            known.add(ct)
+            if ct in placeholder_types or ct in local_types:
+                # CNCF dynamic card pattern — placeholder awaiting dedicated
+                # implementation, self-declared via ``_placeholder: true``
+                # (#499) or carried by a marketplace-local component.
+                results.ok("card-type",
+                            f"`{ct}` recognized as CNCF dynamic card placeholder")
+                known.add(ct)
+            else:
+                # Warn, not error: the fallback exists deliberately for the
+                # dynamic-card pattern, so a registered-or-declared type must
+                # keep passing; but an unregistered type with no placeholder
+                # flag and no local component renders as a permanently empty
+                # card with no banner in the marketplace UI (#1093).
+                results.warn("card-type",
+                             f"`{ct}` is not registered in the console card "
+                             f"registry, carries no `_placeholder` flag, and "
+                             f"has no marketplace-local component — it will "
+                             f"render as an empty card; flag it as a "
+                             f"placeholder, implement it locally, or drop it")
+                known.add(ct)
         else:
             results.error("card-type",
                          f"`{ct}` not found in console registry (not a recognized card type)")

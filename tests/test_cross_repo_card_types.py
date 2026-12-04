@@ -32,14 +32,69 @@ class TestCheckCardTypeExistence:
         assert any("ghost_card" in m and "not found" in m for m in _messages(r.errors))
 
     def test_status_suffix_recognized_as_placeholder(self, tmp_path):
+        # The fallback pass must survive only for types that self-classify:
+        # this one declares ``_placeholder: true`` (#499 contract).
         console = _make_console(tmp_path, card_types=[])
         base = _make_marketplace(tmp_path, presets={
-            "trivy_placeholder": {"card_type": "trivy_status"},
+            "trivy_placeholder": {"card_type": "trivy_status",
+                                  "_placeholder": True},
         })
         r = _mod.Results()
         known = _mod.check_card_type_existence(str(base), str(console), r)
         assert "trivy_status" in known
         assert any("CNCF dynamic card placeholder" in m for m in _messages(r.passes))
+        assert not any("trivy_status" in m for m in _messages(r.warnings))
+
+    def test_status_suffix_with_local_component_passes(self, tmp_path):
+        # A card type console does not register but this repo implements
+        # (web/src/components/cards/<card_type>/) is a local implementation,
+        # not an abandoned preset: the fallback keeps passing it (#1093).
+        console = _make_console(tmp_path, card_types=[])
+        base = _make_marketplace(tmp_path, presets={
+            "kubeflow_preset": {"card_type": "kubeflow_status"},
+        })
+        comp_dir = base / "web/src/components/cards/kubeflow_status"
+        comp_dir.mkdir(parents=True)
+        (comp_dir / "KubeflowStatus.tsx").write_text("// local component\n")
+        r = _mod.Results()
+        known = _mod.check_card_type_existence(str(base), str(console), r)
+        assert "kubeflow_status" in known
+        assert any("CNCF dynamic card placeholder" in m for m in _messages(r.passes))
+        assert not any("kubeflow_status" in m for m in _messages(r.warnings))
+
+    def test_unimplemented_status_suffix_warns(self, tmp_path):
+        # metal3_status shape (#1093): not registered in console's manifest,
+        # no ``_placeholder`` flag, no marketplace-local component. The old
+        # fallback passed it with the same "placeholder" message as a real
+        # registration; it must now warn so the empty-card render is visible
+        # in CI without breaking the deliberate dynamic-card pattern.
+        console = _make_console(tmp_path, card_types=[])
+        base = _make_marketplace(tmp_path, presets={
+            "metal3_preset": {"card_type": "metal3_status"},
+        })
+        r = _mod.Results()
+        known = _mod.check_card_type_existence(str(base), str(console), r)
+        # Still known: a warning is advisory, not an error — the type
+        # renders (as an empty card), so downstream checks still see it.
+        assert "metal3_status" in known
+        assert any("metal3_status" in m and "no `_placeholder` flag" in m
+                   for m in _messages(r.warnings))
+        assert not any("metal3_status" in m for m in _messages(r.errors))
+        assert not any("metal3_status" in m for m in _messages(r.passes))
+
+    def test_registered_status_type_still_passes_untouched(self, tmp_path):
+        # The 20 registered `_status` types must keep passing: registration
+        # in console's manifest outranks any placeholder classification.
+        console = _make_console(tmp_path, card_types=["artifact_hub_status"])
+        base = _make_marketplace(tmp_path, presets={
+            "artifact_hub_preset": {"card_type": "artifact_hub_status"},
+        })
+        r = _mod.Results()
+        known = _mod.check_card_type_existence(str(base), str(console), r)
+        assert "artifact_hub_status" in known
+        assert any("artifact_hub_status" in m and "exists in console registry"
+                   for m in _messages(r.passes))
+        assert not any("artifact_hub_status" in m for m in _messages(r.warnings))
 
     def test_unreadable_main_registry_warns_not_crashes(self, tmp_path, monkeypatch):
         # cardRegistry.ts passes the `os.path.isfile` guard (it exists) but
