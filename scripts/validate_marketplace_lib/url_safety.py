@@ -5,6 +5,7 @@ Extracted from scripts/validate_marketplace.py (see issue #670).
 import http.client
 import ipaddress
 import os
+import re
 import socket
 import ssl
 import time
@@ -237,6 +238,180 @@ _no_redirect_opener = urllib.request.build_opener(
     _NoRedirectHandler(),
     _PinnedHTTPSHandler(context=ssl.create_default_context()),
 )
+
+
+def _fetch_pinned_bytes(url):
+    """GET `url` through the SSRF-hardened no-redirect opener.
+
+    Returns (bytes, None) on success, or (None, reason) on failure.
+    Shares every hardening layer of :func:`check_download_urls` (offline
+    URL guard, DNS-resolution guard, no redirect follow, connect-time
+    address pinning) because it uses the same module-level opener; only
+    the method differs (GET, since the pinned content is needed, not
+    just the status).
+    """
+    ok, reason = _is_safe_download_url(url)
+    if not ok:
+        return None, reason
+
+    host = urlparse(url).hostname or ""
+    ok, reason = _is_safe_resolved_host(host)
+    if not ok:
+        return None, reason
+
+    try:
+        req = urllib.request.Request(url, method="GET")
+        resp = _no_redirect_opener.open(req, timeout=15)
+        with resp:
+            if resp.status != 200:
+                return None, f"HTTP {resp.status}"
+            # Bound the read so a hostile/compromised origin cannot pin
+            # the validator with an unbounded stream. Marketplace assets
+            # are small JSON documents (largest today is ~20KB).
+            return resp.read(_MAX_PINNED_BYTES + 1), None
+    except urllib.error.HTTPError as e:
+        return None, f"HTTP {e.code}"
+    except DisallowedAddressError as e:
+        return None, str(e)
+    except Exception as e:  # noqa: BLE001 — same policy as check_download_urls
+        return None, f"unreachable: {e}"
+
+
+def check_pinned_content(base, results, *, fetch=None, offline=None):
+    """Verify each SHA-pinned downloadUrl still matches the working tree.
+
+    The pin in `registry.json` determines what console users download;
+    the working tree is what a contributor just edited. Nothing compared
+    the two, so a content edit to a preset/dashboard/theme shipped in
+    the repo but silently never reached users until someone remembered
+    to re-pin (see issue #1070). This check closes that gap: for each
+    entry whose `downloadUrl` pins a 40-hex commit SHA, it fetches the
+    pinned content and compares it byte-for-byte with the working-tree
+    file at the extracted path.
+
+    Offline behaviour (the default when no fetcher is injected): fall
+    back to ``git cat-file`` when the checkout has the pinned commit
+    available, and otherwise report an explicit warning naming the
+    reason instead of failing silently — CI runs on a shallow clone, so
+    a skip must be visible, not invisible.
+
+    ``fetch`` is injectable so unit tests can stub the network path.
+    """
+    from .checks_schema import registry_download_url_path, safe_repo_relative_path
+
+    data, err = load_json(os.path.join(base, "registry.json"))
+    if err:
+        return
+
+    if fetch is None:
+        if offline is None:
+            offline = not _network_available()
+        fetch = (lambda url: _fetch_pinned_bytes(url)) if not offline \
+            else (lambda url: (None, "offline: network check skipped"))
+    if offline is None:
+        offline = False
+
+    checked = 0
+    for item in get_registry_entries(data):
+        url = item.get("downloadUrl", "")
+        item_id = item.get("id", "?")
+        rel_path = registry_download_url_path(url)
+        if not rel_path:
+            continue
+        # Only SHA-pinned refs are re-pinnable content. A `main`-tracking
+        # entry downloads whatever HEAD looks like now, so there is no
+        # separate pinned blob to compare against.
+        m = _RAW_REF_RE.search(url)
+        if not m or not _SHA40_RE.match(m.group("ref") or ""):
+            continue
+
+        tree_path = safe_repo_relative_path(base, rel_path)
+        if tree_path is None:
+            results.error("pinned-content",
+                          f"Registry '{item_id}': downloadUrl path '{rel_path}' "
+                          f"escapes the repository root")
+            continue
+        if not os.path.isfile(tree_path):
+            # check_registry_consistency already owns the file-existence
+            # error; do not duplicate it here.
+            continue
+
+        with open(tree_path, "rb") as f:
+            tree_bytes = f.read()
+
+        if offline:
+            # Offline fallback: read the blob straight from git when the
+            # pinned commit is present locally (full clone), else skip
+            # with a visible warning naming the reason.
+            blob = _git_cat_file(base, m.group("ref"), rel_path)
+            if blob is None:
+                results.warn("pinned-content",
+                             f"Registry '{item_id}': offline and pinned commit "
+                             f"{m.group('ref')[:12]} not in local git — skipped")
+                continue
+            remote_bytes, reason = blob, None
+        else:
+            remote_bytes, reason = fetch(url)
+
+        if remote_bytes is None:
+            results.warn("pinned-content",
+                         f"Registry '{item_id}': could not fetch pinned content "
+                         f"({reason})")
+            continue
+
+        if remote_bytes[:_MAX_PINNED_BYTES + 1] != tree_bytes:
+            results.error("pinned-content",
+                          f"Registry '{item_id}': pinned content differs from "
+                          f"working tree — re-pin or revert")
+        else:
+            checked += 1
+
+    if checked:
+        results.ok("pinned-content",
+                   f"{checked} pinned downloadUrls match the working tree")
+
+
+# Bound the pinned-content read (see _fetch_pinned_bytes).
+_MAX_PINNED_BYTES = 4 * 1024 * 1024
+
+_RAW_REF_RE = re.compile(
+    r"raw\.githubusercontent\.com/[^/]+/[^/]+/(?P<ref>[^/]+)/"
+)
+_SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
+
+
+def _git_cat_file(base, ref, rel_path):
+    """Return the blob bytes of `rel_path` at `ref`, or None.
+
+    Uses ``git cat-file`` against the checkout at ``base``; returns None
+    on any failure (not a repo, shallow clone without the commit, path
+    missing at that ref) so callers can degrade to a visible skip.
+    """
+    import subprocess
+    try:
+        out = subprocess.run(
+            ["git", "-C", base, "cat-file", "-p", f"{ref}:{rel_path}"],
+            capture_output=True, timeout=30, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if out.returncode != 0:
+        return None
+    return out.stdout
+
+
+def _network_available():
+    """Heuristic network probe used only to pick the fetch strategy.
+
+    A failed probe never fails the check: it routes ``check_pinned_content``
+    to the git-fallback path, which itself degrades to a visible skip.
+    """
+    try:
+        socket.setdefaulttimeout(3)
+        socket.getaddrinfo("raw.githubusercontent.com", 443)
+        return True
+    except OSError:
+        return False
 
 
 def check_download_urls(base, results):

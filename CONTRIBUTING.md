@@ -44,6 +44,8 @@ Add an entry to `registry.json`:
 }
 ```
 
+Leave the `downloadUrl` ref exactly as shown (`main` for a new entry): CI re-checks it, and the registry's SHA pins are refreshed in one mechanical step by a maintainer after merge (see [Re-pinning the registry](#re-pinning-the-registry)). Do not hand-pin a commit SHA yourself.
+
 Before opening a PR, validate that your `registry.json` change is well-formed and that the entry fields line up with the file you added:
 
 ```bash
@@ -100,6 +102,8 @@ The `card_type` must be one of the 153 available types — see [Available Card T
 }
 ```
 
+Leave the `downloadUrl` ref as `main` for a new entry; see [Re-pinning the registry](#re-pinning-the-registry) for how the SHA pins are cut.
+
 ## Submitting a Theme
 
 Themes change the entire look and feel of the console.
@@ -133,6 +137,34 @@ Include `themeColors` for the preview dots shown in the marketplace:
   "themeColors": ["#f59e0b", "#f97316", "#ef4444", "#10b981", "#06b6d4"]
 }
 ```
+
+Leave the `downloadUrl` ref as `main` for a new entry; see [Re-pinning the registry](#re-pinning-the-registry).
+
+## Re-pinning the registry
+
+Every `downloadUrl` in `registry.json` points at `raw.githubusercontent.com` pinned to a single immutable commit SHA, and the pin — not the working tree — is what console users download. CI's `check_pinned_content` gate (in `scripts/validate_marketplace_lib/url_safety.py`) fails the PR when a pinned file no longer matches the working tree, so a content edit must ship with a re-pin.
+
+Re-pinning is one mechanical step:
+
+```bash
+SHA=$(git rev-parse HEAD)
+python3 - <<PY
+import json, re
+registry = json.load(open('registry.json'))
+pin = "$SHA"
+for section in ('items', 'presets'):
+    for entry in registry.get(section, []):
+        entry['downloadUrl'] = re.sub(
+            r'(raw\\.githubusercontent\\.com/kubestellar/console-marketplace/)[^/]+',
+            r'\\g<1>' + pin, entry['downloadUrl'])
+registry['updatedAt'] = __import__('datetime').datetime.now(
+    __import__('datetime').timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+json.dump(registry, open('registry.json', 'w'), indent=2)
+PY
+git add registry.json && git commit -m "chore: re-pin registry downloadUrls"
+```
+
+The single-SHA invariant (`tests/test_registry_single_sha_invariant.py`) requires all SHA-pinned entries to share one SHA, so re-pin every entry in the same commit, never a subset.
 
 ## Testing Your Submission Locally
 
