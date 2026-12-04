@@ -341,6 +341,17 @@ contract:
 2. Update the `ref:` value in all three workflows above to that SHA.
 3. Open a PR with just that change and confirm the affected workflows pass.
 
+Note on card-type validation: the quality gate's "which card types exist"
+answer prefers console's published `card-registry-manifest.json` (present in
+console checkouts from console PR [#24351](https://github.com/kubestellar/console/pull/24351)
+onward) and falls back to regex-parsing console's `cardRegistry*.ts` source
+on older refs. A pin bump to a manifest-carrying console ref therefore
+switches the gate to the manifest automatically — no marketplace change
+needed. The manifest location can be overridden with the
+`CONSOLE_CARD_MANIFEST_PATH` environment variable (absolute path, or
+relative to the console checkout root); see
+`load_card_registry_manifest` in `scripts/validate_marketplace_lib/ts_parsing.py`.
+
 ### 4. Run TypeScript unit tests when changing `web/src/**`
 
 PRs that touch `web/src/**` (plus `vitest.marketplace.config.ts` or `.github/workflows/ts-unit-tests.yml`) run the **TypeScript Unit Tests** workflow. Those tests reuse shared Vitest/Vite config and npm dependencies from `kubestellar/console`, so you need a local Console checkout even though the tests live in this repo.

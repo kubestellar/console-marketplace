@@ -235,19 +235,101 @@ def parse_sub_registry_categories(cards_dir, results=None):
     return card_types
 
 
+# Console's published contract for "which card types exist": a checked-in,
+# schema-versioned manifest generated from the real CARD_COMPONENTS map by
+# kubestellar/console's cardRegistryManifest.ts (console PR #24351, step 2 of
+# the console-marketplace#953 plan). Reading it replaces regex-parsing
+# console's TypeScript internals; the fallback below covers console refs that
+# predate the manifest.
+CARD_MANIFEST_FILENAME = "card-registry-manifest.json"
+CARD_MANIFEST_SCHEMA_VERSION = 1
+
+
+def load_card_registry_manifest(manifest_path, results=None):
+    """Read console's ``card-registry-manifest.json``.
+
+    Returns the set of card type ids it lists, or ``None`` when the manifest
+    is absent, unreadable, or not the schema version this validator knows
+    how to read — callers treat ``None`` as "manifest unavailable, use the
+    regex parsers" and record a warning naming the reason.
+    """
+    try:
+        with open(manifest_path) as f:
+            manifest = json.load(f)
+    except FileNotFoundError:
+        return None
+    except (OSError, json.JSONDecodeError) as e:
+        if results is not None:
+            results.warn("card-type",
+                        f"could not read console card-registry manifest at "
+                        f"`{manifest_path}`: {e} — falling back to regex "
+                        f"parsers")
+        return None
+
+    version = manifest.get("schemaVersion")
+    if version != CARD_MANIFEST_SCHEMA_VERSION:
+        if results is not None:
+            results.warn("card-type",
+                        f"console card-registry manifest at "
+                        f"`{manifest_path}` has schemaVersion {version!r}, "
+                        f"expected {CARD_MANIFEST_SCHEMA_VERSION} — falling "
+                        f"back to regex parsers")
+        return None
+
+    card_types = manifest.get("cardTypes")
+    if not isinstance(card_types, list) or not all(
+        isinstance(ct, str) for ct in card_types
+    ):
+        if results is not None:
+            results.warn("card-type",
+                        f"console card-registry manifest at "
+                        f"`{manifest_path}` has no valid 'cardTypes' array — "
+                        f"falling back to regex parsers")
+        return None
+
+    return set(card_types)
+
+
+def _card_manifest_path(cards_dir):
+    """Default manifest location inside a console checkout (beside
+    ``cardRegistry.ts``), overridable via ``CONSOLE_CARD_MANIFEST_PATH``
+    (absolute, or relative to the console checkout's repo root)."""
+    override = os.environ.get("CONSOLE_CARD_MANIFEST_PATH")
+    if override:
+        if os.path.isabs(override):
+            return override
+        # cards_dir is <console>/web/src/components/cards; the console root
+        # is four levels up from it.
+        console_root = os.path.abspath(
+            os.path.join(cards_dir, "..", "..", "..", "..")
+        )
+        return os.path.join(console_root, override)
+    return os.path.join(cards_dir, CARD_MANIFEST_FILENAME)
+
+
 def get_all_console_card_types(cards_dir, results=None):
     """Collect every registered card type from the console card registry.
 
-    Merges three sources so that cards are found regardless of which
-    registration mechanism the console currently uses:
+    Prefers console's published ``card-registry-manifest.json`` (a stable,
+    schema-versioned contract; see :data:`CARD_MANIFEST_FILENAME`) when it is
+    present and readable, and falls back to merging the three regex-parsed
+    sources it replaced when it is not, so that cards are found regardless
+    of which registration mechanism the console checkout uses:
       1. RAW_CARD_COMPONENTS block in cardRegistry.ts (legacy static map)
       2. CardDescriptor ids in cardDescriptors.registry.ts
       3. CardRegistryCategory components in cardRegistry.*.ts sub-files
 
-    `results` is forwarded to the descriptor and sub-registry parsers so an
-    unreadable file is recorded as a warning rather than silently dropped
-    or crashing; omit it for callers that don't track findings.
+    `results` is forwarded to the manifest loader and the descriptor and
+    sub-registry parsers so an unreadable file is recorded as a warning
+    rather than silently dropped or crashing; omit it for callers that
+    don't track findings.
     """
+    manifest_types = load_card_registry_manifest(
+        _card_manifest_path(cards_dir), results=results
+    )
+    if manifest_types is not None:
+        return manifest_types
+
     registry_ts = os.path.join(cards_dir, "cardRegistry.ts")
     descriptors_ts = os.path.join(cards_dir, "cardDescriptors.registry.ts")
     types = set()
