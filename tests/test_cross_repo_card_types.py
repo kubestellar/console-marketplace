@@ -48,17 +48,28 @@ class TestCheckCardTypeExistence:
         # used to re-open it with no guard, raising an unhandled OSError
         # straight out of check_card_type_existence instead of degrading to
         # a recorded warning like the sibling checks already do.
+        #
+        # Since the manifest switch-over (#953 step 3), card types are read
+        # from card-registry-manifest.json first; both the manifest and the
+        # regex-fallback cardRegistry.ts are read through the guarded
+        # _read_text_or_warn path, so blocking BOTH reads exercises the
+        # degrade-not-crash contract end to end: no crash, empty known set,
+        # and a recorded warning naming the unreadable file.
         console = _make_console(tmp_path, card_types=["cluster_health"])
         base = _make_marketplace(tmp_path, presets={
             "cluster_health": {"card_type": "cluster_health"},
         })
-        registry_ts = str(console / "web/src/components/cards/cardRegistry.ts")
+        cards_dir = str(console / "web/src/components/cards")
+        blocked = {
+            cards_dir + "/cardRegistry.ts",
+            cards_dir + "/card-registry-manifest.json",
+        }
 
         import builtins
         real_open = builtins.open
 
         def fake_open(path, *a, **kw):
-            if str(path) == registry_ts:
+            if str(path) in blocked:
                 raise OSError("boom")
             return real_open(path, *a, **kw)
 
@@ -99,8 +110,11 @@ class TestDeadTrioRetirement:
             )
 
     def test_cross_repo_mode_runs_without_the_trio(self, monkeypatch, tmp_path):
-        # End-to-end: cross-repo mode must run clean (no crash, exit 0) with
-        # only the surviving checks, against a current-format console fixture.
+        # End-to-end: cross-repo mode must run clean (no crash, no errors)
+        # with only the surviving checks, against a current-format console
+        # fixture. Warnings are allowed (the fixture has no cards.json, so
+        # check_i18n_keys records its skip note) — same convention as the
+        # full-mode end-to-end test in test_cross_repo_cncf_main.py.
         from .conftest_cross_repo import _run_main
         console = _make_console(tmp_path, card_types=["cluster_health"])
         base = _make_marketplace(tmp_path, registry={"presets": [], "themes": [], "dashboards": []})
@@ -109,4 +123,4 @@ class TestDeadTrioRetirement:
             "--console-path", str(console),
             "--marketplace-path", str(base),
         ])
-        assert code == 0
+        assert code in (0, 2)

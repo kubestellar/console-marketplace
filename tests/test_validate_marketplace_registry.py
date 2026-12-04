@@ -48,6 +48,15 @@ Results = _mod_edge.Results
 _mod_gaps = load_validate_marketplace()
 
 
+# ── helpers from test_validate_remaining_partials.py ──
+_mod_partials = load_validate_marketplace()
+
+
+# ── helpers from test_validate_registry_consistency_branches.py ──
+_mod_consistency = load_validate_marketplace()
+
+Results_consistency = _mod_consistency.Results
+
 def _write_consistency(path, obj):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(obj))
