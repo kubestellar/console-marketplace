@@ -87,3 +87,107 @@ test('the monitor still gates on failure only, as the runbook claims', () => {
     "workflow-failure-issue.yml no longer gates on conclusion == 'failure' only; the runbook's not-covered claim is stale",
   );
 });
+
+// The unwatched-checks section pins the alert-gap facts for the two daily
+// cross-repo workflows that are NOT on workflow-failure-issue.yml's watch list
+// (console-render-smoke.yml, console-registry-drift.yml; issue #1086). These
+// tests exist so the runbook, SLO.md, README index and the workflow file
+// cannot drift apart silently: if the watch list ever gains either name, the
+// docs' "no alert exists" claims and these tests must change together in the
+// same PR.
+
+const UNWATCHED_SECTION_ANCHOR = 'unwatched-daily-cross-repo-checks-console-render-smoke-and-console-registry-drift';
+
+test('the unwatched-checks section exists with the heading SLO.md and README anchor', () => {
+  assert.ok(
+    runbook.includes('## Unwatched daily cross-repo checks: `console-render-smoke` and `console-registry-drift`'),
+    'the unwatched-checks section heading was renamed; update the SLO.md and README anchors that point at it',
+  );
+  for (const [doc, label] of [[slo, 'SLO.md'], [readme, 'README.md']]) {
+    assert.ok(
+      doc.includes(`scheduled-scan-alert-gap.md#${UNWATCHED_SECTION_ANCHOR}`),
+      `${label} no longer links the unwatched-checks anchor`,
+    );
+  }
+});
+
+test('both unwatched workflows exist and keep the schedules the runbook table claims', () => {
+  for (const [file, cron] of [
+    ['console-render-smoke.yml', '0 8 * * *'],
+    ['console-registry-drift.yml', '0 7 * * *'],
+  ]) {
+    const text = readFileSync(new URL(`../.github/workflows/${file}`, import.meta.url), 'utf8');
+    assert.ok(text.includes(`cron: '${cron}'`), `${file} no longer schedules at ${cron}; update the runbook table`);
+  }
+});
+
+test('neither unwatched workflow is on the monitor watch list, as the runbook claims', () => {
+  const watchList = workflow.split('  workflow_run:', 2)[1].split('\n    types:', 1)[0];
+  const watchedNames = [...watchList.matchAll(/^      - ['"]?(.+?)['"]?$/gm)].map((match) => match[1]);
+  for (const name of ['Console Render Smoke Test', 'Console Registry Drift Check']) {
+    assert.ok(
+      !watchedNames.includes(name),
+      `workflow-failure-issue.yml now watches ${name}; update the unwatched-checks section, SLO 13/14 and README to say the alert gap is closed (issue #1086)`,
+    );
+  }
+});
+
+test('SLO 13 and SLO 14 track the unwatched workflows and state their unmet status', () => {
+  assert.ok(slo.includes('| 13 |'), 'SLO.md lost its SLO 13 row for console-render-smoke.yml');
+  assert.ok(slo.includes('| 14 |'), 'SLO.md lost its SLO 14 row for console-registry-drift.yml');
+  for (const row of [13, 14]) {
+    assert.ok(
+      new RegExp(`\\| ${row} \\|[^\n]*\\*\\*not met\\*\\*`).test(slo),
+      `SLO ${row} row no longer states it is not met; if an alert now covers the workflow, update the unwatched-checks section and this test together`,
+    );
+  }
+  assert.ok(
+    slo.includes('[issue #1086](https://github.com/kubestellar/console-marketplace/issues/1086)'),
+    'SLO 13/14 rows or status note no longer point at issue #1086, the watch-list-fix tracker',
+  );
+});
+
+test('the runbook records the 2026-10-19/20 red-main window for render-smoke', () => {
+  assert.ok(
+    runbook.includes('39235675266') && runbook.includes('39402141800'),
+    'the unwatched-checks section no longer cites the two red main runs; keep the missed-detection window evidence',
+  );
+  assert.ok(
+    /red on `main` for \*\*24 hours\*\*/.test(runbook),
+    'the 24h red-main duration claim changed; re-verify against the Actions API before rewording',
+  );
+});
+
+// The 2026-12-04 recalibration pins the burst-day facts the runbook and SLO 12
+// record after the all-day recurrence (issue #1087): the in-repo count, the
+// org-wide duration, and the escalation threshold. These keep the docs from
+// sliding back to the shorter first-observation window.
+
+test('the incident-class section records the all-day 2026-12-04 recurrence', () => {
+  assert.ok(
+    runbook.includes('28 of 28 runs, zero\nsuccesses, across 11 PR events on 8 branches'),
+    'the incident-class section no longer records the full-day in-repo count; re-verify against the Actions API before rewording',
+  );
+  assert.ok(
+    /8\+ hours sustained from 02:54:36Z/.test(runbook),
+    'the org-wide duration claim changed; re-verify against the sibling repositories before rewording',
+  );
+});
+
+test('the runbook names the explicit escalation threshold for SLO 12', () => {
+  assert.ok(
+    /100% of this\n   repository's `pull_request_target` runs fail/.test(runbook),
+    'the escalation threshold (a 100% burst day) is no longer spelled out in the response section',
+  );
+});
+
+test('SLO 12 and the runbook do not claim a workflow_run arm can detect the class', () => {
+  assert.ok(
+    /arm on `workflow-failure-issue\.yml` cannot work/.test(runbook),
+    'the runbook no longer warns that a workflow_run startup_failure arm cannot fire (console-kb#3980 evidence); restore it before proposing such an arm',
+  );
+  assert.ok(
+    /a `workflow_run` arm can never see them/.test(slo),
+    'SLO 12 no longer records that a workflow_run arm can never see startup_failure runs',
+  );
+});

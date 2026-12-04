@@ -3,7 +3,10 @@
 **Repository:** `kubestellar/console-marketplace`
 **Applies to:** `.github/workflows/fuzz.yml`, `.github/workflows/codeql.yml`,
 `.github/workflows/scorecard.yml` (weekly), and `.github/workflows/stale.yml` (daily);
-plus the unalerted `pull_request_target` `startup_failure` burst class documented in
+plus the unalerted `console-render-smoke.yml` and `console-registry-drift.yml`
+(both daily — see
+[Unwatched daily cross-repo checks](#unwatched-daily-cross-repo-checks-console-render-smoke-and-console-registry-drift))
+and the unalerted `pull_request_target` `startup_failure` burst class documented in
 [its own section](#incident-class-correlated-startup_failure-bursts-across-all-pull_request_target-workflows)
 
 ---
@@ -17,6 +20,12 @@ any kind today: the three weekly scans (SLI/SLO 5) plus the daily `stale.yml` ru
 *nightly* `marketplace-auto-qa.yml` scan, and from
 [`registry-incident-response.md`](./registry-incident-response.md), which covers
 content incidents. See [`SLO.md`](./SLO.md#slis-and-slos) for SLI/SLO 5 and 6.
+
+Two further daily workflows with the same gap are covered in
+[their own section](#unwatched-daily-cross-repo-checks-console-render-smoke-and-console-registry-drift)
+below: `console-render-smoke.yml` and `console-registry-drift.yml` (SLI/SLO 13 and
+14). Their gap differs in one way from the others in this runbook: they were never
+on the alert's watch list at all, rather than being added to it by a later PR.
 
 ## Current Status
 
@@ -169,6 +178,90 @@ run's log, identify the cause (usually a reusable-workflow break or a permission
 change), fix it, and confirm the next scheduled or `workflow_dispatch`-triggered run is
 green.
 
+## Unwatched daily cross-repo checks: `console-render-smoke` and `console-registry-drift`
+
+**Not covered by any alert in this repository.** `workflow-failure-issue.yml`'s watch
+list names seven workflows (`JSON Fuzzing`, `CodeQL Analysis`, `OpenSSF Scorecard`,
+`Stale Issues`, `Marketplace Auto-QA`, `Python Unit Tests`, `TypeScript Unit Tests`);
+neither of these two is on it, and neither has a runbook section or SLO row. They are
+tracked by [issue #1086](https://github.com/kubestellar/console-marketplace/issues/1086),
+which carries the exact watch-list replacement text for the workflows-permission lane
+or a human to apply (this lane's token cannot push `.github/workflows/` files).
+
+| Workflow | Schedule (UTC) | Also runs on | What a red run means |
+|---|---|---|---|
+| `Console Render Smoke Test` (`console-render-smoke.yml`, added by [#1000](https://github.com/kubestellar/console-marketplace/pull/1000), 2026-10-19) | Daily 08:00 | `push`/`pull_request` on `main` touching `registry.json`, `dashboards/**`, `card-presets/**`, `themes/**`, `e2e/console-render-smoke/**`, the pinned-console action, or the workflow itself | The only automated check that a `registry.json` entry actually renders in Console is failing: either the sample entry is broken (content incident — see [`registry-incident-response.md`](./registry-incident-response.md)), or the pinned console build/behavior changed under the marketplace (cross-repo incident) |
+| `Console Registry Drift Check` (`console-registry-drift.yml`, added by [#974](https://github.com/kubestellar/console-marketplace/pull/974), 2026-10-15) | Daily 07:00 | `workflow_dispatch` only | `scripts/validate_marketplace_lib/ts_parsing.py`'s regex parse of console's `cardRegistry.ts`/`cardDescriptors.registry.ts` no longer matches console `main`: the static cross-repo validation (including `card_type`-existence checks) is computing against a stale or empty parse — the #953/#1077 regex-drift class |
+
+### Confirmed missed-detection window (2026-10-19/20)
+
+`console-render-smoke.yml` was red on `main` for **24 hours** with no alert, no
+runbook, and no `workflow-failure` issue:
+
+- Run [39235675266](https://github.com/kubestellar/console-marketplace/actions/runs/39235675266)
+  (`push`, `main`, head `055d885` — the workflow's own introduction commit) failed
+  2026-10-19T10:11:39Z. Root cause: the custom-title precedence defect documented in
+  [#1001](https://github.com/kubestellar/console-marketplace/issues/1001). Detected
+  55 minutes later only because an agent happened to be auditing the Actions tab;
+  no alert fired because the workflow was not on the watch list (it still is not).
+- Run [39402141800](https://github.com/kubestellar/console-marketplace/actions/runs/39402141800)
+  (`push`, `main`, head `89f214a` = the [#1007](https://github.com/kubestellar/console-marketplace/pull/1007)
+  merge) failed again 2026-10-20T09:38:19Z, three seconds after the merge landed.
+- `main` stayed red until run [39406227817](https://github.com/kubestellar/console-marketplace/actions/runs/39406227817)
+  passed at 2026-10-20T10:12:01Z (head `e0091dd` = the [#1008](https://github.com/kubestellar/console-marketplace/pull/1008)
+  revert). The daily scheduled leg at 08:10 that day had run green on pre-#1007
+  `main`, so the schedule neither detected nor reported the regression.
+- No `workflow-failure`-labeled issue exists for either run to this day.
+
+This is the same incident shape that motivated SLO 10 (commit `27b7773` broke
+`main` for ~2h40m on 2026-10-03, caught only manually), with a longer window.
+
+### Detecting a failure manually (until the watch-list edit lands)
+
+```bash
+gh run list --repo kubestellar/console-marketplace --workflow=console-render-smoke.yml \
+  --json conclusion,createdAt,event,headBranch \
+  --jq '.[] | select(.conclusion=="failure")'
+gh run list --repo kubestellar/console-marketplace --workflow=console-registry-drift.yml \
+  --json conclusion,createdAt,event \
+  --jq '.[] | select(.conclusion=="failure")'
+```
+
+For `console-render-smoke.yml`, red `push`-to-`main` runs are the signal that
+matters most (a PR that broke its own checks was usually caught before merge; a
+red `main` push means a merge landed broken). Scheduled runs failing in isolation
+usually mean the pinned console commit drifted or a runner image changed, not a
+content regression.
+
+### Triage
+
+1. Open the failed run and read the Playwright report artifact
+   (`console-render-smoke-report-<run_id>`) and the preview-server log step.
+2. If the failing assertion names a specific registry entry (dashboard, card-preset,
+   theme), treat it as a content incident and follow
+   [`registry-incident-response.md`](./registry-incident-response.md); roll the entry
+   back with a revert PR rather than editing it in place if users are affected.
+3. If the failing step is `Build console frontend`, `Install console dependencies`,
+   or `Install Playwright Chromium`, the pinned console commit or the runner image
+   changed under the marketplace: re-dispatch the workflow first (transient), then
+   re-pin the console commit in `.github/actions/checkout-console-pin` if it
+   reproduces.
+4. For `console-registry-drift.yml`, the run's own output names which parse count
+   shrank or went empty. That means `ts_parsing.py` needs realigning with console's
+   current `cardRegistry.ts`/`cardDescriptors.registry.ts` (see
+   [#1077](https://github.com/kubestellar/console-marketplace/issues/1077) for the
+   durable fix — consuming console's published `card-registry-manifest.json` instead
+   of regexes). Until then, treat every cross-repo validation result computed while
+   the check is red as untrustworthy.
+
+### Recovery
+
+Apply the fix implied by the triage, then confirm the next run on the same trigger
+is green. File an Incident Report (see
+[Recording the Incident](#recording-the-incident)) if the red run persisted past the
+workflow's next scheduled run without recovering, exactly as for the watched
+workflows above.
+
 ## Incident class: correlated `startup_failure` bursts across all `pull_request_target` workflows
 
 **Not covered by any alert in this repository.** `workflow-failure-issue.yml`'s job
@@ -190,18 +283,36 @@ branch `scanner/fix-1070`, head `2d097a0`), triggered by `hivecommons-hive[bot]`
 | [47264864053](https://github.com/kubestellar/console-marketplace/actions/runs/47264864053) | AI Fix with Copilot | 04:12:40Z | `startup_failure` |
 | [47264865998](https://github.com/kubestellar/console-marketplace/actions/runs/47264865998) | Copilot PR Automation | 04:12:40Z | `startup_failure` |
 
-The class **recurred twice more in this repository inside the same window**: a second
+The class **recurred throughout the day in this repository**: a second
 `Copilot PR Automation` `startup_failure` at 04:36:17Z on the same PR (#1071, a
-synchronize event), and all three workflows again at 04:39:59-04:40:01Z on
+synchronize event), all three workflows again at 04:39:59-04:40:01Z on
 PR [#1072](https://github.com/kubestellar/console-marketplace/pull/1072), the PR that
-documents this class, while that PR's `pull_request`-triggered checks
+documents this class (while that PR's `pull_request`-triggered checks
 (static-validation, validate, card-quality-gate, Validator Unit Tests, JSON Fuzzing,
-CodeQL) all passed on the same head SHA. Seven `startup_failure` runs in this
-repository across 04:12:39-04:40:01Z, all inside one multi-repo window spanning
-02:54:36Z (first `docs` run) through at least 04:40Z and still ongoing at last
-observation (`docs` and `console` showed fresh `startup_failure` runs at 04:38:35Z and
-04:33:30Z respectively). Treat this as a sustained window (~2 hours observed), not a
-momentary blip.
+CodeQL) all passed on the same head SHA), and then on every later `pull_request_target`
+event: 04:50:29Z, 05:45:14-15Z, 06:29:54-06:33:11Z, 07:14:34-07:15:37Z,
+08:14:16-17Z, 08:35:55-57Z, and 09:56:23Z. **Every single `pull_request_target` run
+in this repository on 2026-12-04 failed `startup_failure`: 28 of 28 runs, zero
+successes, across 11 PR events on 8 branches** (`scanner/fix-1070`,
+`ops/pr-target-startup-failure-runbook`, `architect/read-card-manifest`,
+`scanner/fix-1075-shellcheck`, `scanner/fix-1076-typecheck`, `sec/fix-jscpd-pin`,
+`outreach/card-type-list-authority`, `docs/correct-self-monitoring-runbook-status`),
+spanning 04:12:39Z through 09:56:23Z, the last `pull_request_target` event in this
+repository that day (e.g. runs [47298934911](https://github.com/kubestellar/console-marketplace/actions/runs/47298934911),
+[47298936594](https://github.com/kubestellar/console-marketplace/actions/runs/47298936594),
+[47311194859](https://github.com/kubestellar/console-marketplace/actions/runs/47311194859),
+all with zero jobs). The multi-repo window was **not** two hours: sibling
+`startup_failure` runs were still being created after 11:51Z (console-kb,
+homebrew-tap, kubestellar-mcp, console, and docs all show runs in the 10:20-11:51Z
+range), i.e. **8+ hours sustained from 02:54:36Z** (first `docs` run), and every
+`pull_request_target` run in every checked `kubestellar/*` repository on 2026-12-04
+failed the same way (docs 5/5, homebrew-tap 12/12, kubestellar-mcp 15/15, console and
+console-kb likewise 100% on every page checked). The last org-wide
+`pull_request_target` success before that day was 2026-12-01 (Greetings run
+[46590673793](https://github.com/kubestellar/console-marketplace/actions/runs/46590673793)
+in this repository). Treat this as a sustained, org-wide, all-day condition, not a
+momentary blip: for the whole day, the greeting comment and the Copilot
+automation conveniences did not run on any PR event in this repository.
 
 Signature (verified on all three runs): zero jobs (`GET .../runs/<id>/jobs` returns
 `total_count: 0`), zero check runs, and 404 on the run-logs endpoint — a run rejected
@@ -286,8 +397,9 @@ done
    repository has already hit (#703, #971) were *permanent* (every run for
    days/months) and *repo-unique* (no sibling showed the same signature at the same
    time); a cross-repo correlated burst is not that. Duration alone does not change
-   this: the 2026-12-04 window ran ~2 hours and still cleared without any repository
-   change.
+   this: the 2026-12-04 condition ran all day org-wide (8+ hours, 100% of
+   `pull_request_target` runs in every checked sibling repository) and still cleared
+   without any repository change here.
 3. Watch the next `pull_request`/`pull_request_target` events on a new PR in this
    repo. If the same workflow names fail `startup_failure` again on a *later,
    different* PR while `pull_request`-triggered workflows stay green, **and siblings
@@ -296,10 +408,25 @@ done
    The sibling check is the discriminator: same-minute correlation across repos means
    external; a repo failing alone means repo-local.
 4. If bursts recur at a rate that materially delays PR processing (greeting or
-   Copilot automation never running), file an issue proposing a `startup_failure`
-   arm for `workflow-failure-issue.yml` — the watch list would also need the
-   `pull_request_target` workflow names added, and both edits live under
-   `.github/workflows/`, which needs the `workflows` permission to land.
+   Copilot automation never running), file an issue proposing detection — with one
+   hard constraint learned the hard way in
+   [kubestellar/console-kb#3980](https://github.com/kubestellar/console-kb/issues/3980):
+   a `startup_failure` **arm on `workflow-failure-issue.yml` cannot work**, because
+   GitHub never starts a `workflow_run`-triggered run for a source run that failed
+   at startup (console-kb's arm, merged 2026-12-04 07:40Z, produced 81 alert runs
+   over the next 5 hours, all skipped, zero issues, against 22 `startup_failure`
+   completions it should have caught). The only reliable detection surface is a
+   **scheduled patrol that queries the Actions API** (`gh api .../actions/runs`
+   filtered on `conclusion == "startup_failure"`, as the manual command above
+   does); console-kb#3980 carries a full spec for one. Any such patrol, like the
+   watch-list edit, lives under `.github/workflows/` and needs the `workflows`
+   permission to land.
+   **The escalation threshold, made explicit:** a burst day on which 100% of this
+   repository's `pull_request_target` runs fail (the conveniences never run at all
+   that day, as on 2026-12-04) crosses "materially delays PR processing" — on the
+   next such day, file the detection-proposal issue rather than waiting for a
+   multi-day streak. A shorter burst with any successful `pull_request_target` run
+   does not cross it.
 
 ## Recording the Incident
 
