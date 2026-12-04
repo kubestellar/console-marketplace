@@ -85,6 +85,10 @@ jobs:
           mkdir -p console-pinned/web/e2e/marketplace-smoke
           cp e2e/console-render-smoke/*.spec.ts console-pinned/web/e2e/marketplace-smoke/
 
+      - name: Typecheck marketplace smoke spec
+        working-directory: console-pinned/web
+        run: ./node_modules/.bin/tsc --noEmit --ignoreConfig --strict --esModuleInterop --module esnext --moduleResolution bundler --target es2020 --types node e2e/marketplace-smoke/marketplace-render.spec.ts
+
       - name: Start console preview server
         working-directory: console-pinned/web
         run: |
