@@ -3,6 +3,7 @@
 Covers the following validator:
 - check_card_type_existence: validates that referenced card types exist in console
 """
+import json
 from .conftest_cross_repo import _make_console, _make_marketplace, _messages, _mod
 
 
@@ -81,6 +82,27 @@ class TestCheckCardTypeExistence:
                    for m in _messages(r.warnings))
         assert not any("metal3_status" in m for m in _messages(r.errors))
         assert not any("metal3_status" in m for m in _messages(r.passes))
+
+    def test_placeholder_scan_skips_malformed_preset_json(self, tmp_path):
+        # The placeholder scan feeds load_json a syntactically broken
+        # preset file: the scan must skip it (the err branch), not crash —
+        # a malformed preset alongside a valid one cannot break the gate's
+        # classification (#1093). The file is written raw because the
+        # fixture helper serializes whatever it is given.
+        console = _make_console(tmp_path, card_types=[])
+        base = _make_marketplace(tmp_path, presets={
+            "metal3_preset": {"card_type": "metal3_status"},
+        })
+        presets_dir = base / "presets"
+        (presets_dir / "broken_preset.json").write_text("{not json")
+        r = _mod.Results()
+        known = _mod.check_card_type_existence(str(base), str(console), r)
+        # The malformed file is skipped silently by the scan (note:
+        # get_all_marketplace_card_types records its own skip); the valid
+        # preset still classifies (warns) as before.
+        assert "metal3_status" in known
+        assert any("metal3_status" in m and "no `_placeholder` flag" in m
+                   for m in _messages(r.warnings))
 
     def test_registered_status_type_still_passes_untouched(self, tmp_path):
         # The 20 registered `_status` types must keep passing: registration
