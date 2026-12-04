@@ -2,7 +2,9 @@
 
 **Repository:** `kubestellar/console-marketplace`
 **Applies to:** `.github/workflows/fuzz.yml`, `.github/workflows/codeql.yml`,
-`.github/workflows/scorecard.yml` (weekly), and `.github/workflows/stale.yml` (daily)
+`.github/workflows/scorecard.yml` (weekly), and `.github/workflows/stale.yml` (daily);
+plus the unalerted `pull_request_target` `startup_failure` burst class documented in
+[its own section](#incident-class-correlated-startup_failure-bursts-across-all-pull_request_target-workflows)
 
 ---
 
@@ -85,6 +87,10 @@ content incidents. See [`SLO.md`](./SLO.md#slis-and-slos) for SLI/SLO 5 and 6.
   a green check mark.
 - You are investigating an unrelated incident and want to rule out a silent scan
   failure as a contributing factor.
+- You found `startup_failure` runs in the Actions tab and need to tell the transient
+  correlated-burst class (see
+  [the incident-class section](#incident-class-correlated-startup_failure-bursts-across-all-pull_request_target-workflows))
+  from the repo-local, permanent classes (#703, #971).
 
 ## Detecting a Failure Today
 
@@ -162,6 +168,117 @@ recovery follow the same pattern as `codeql.yml`/`scorecard.yml` above: open the
 run's log, identify the cause (usually a reusable-workflow break or a permissions
 change), fix it, and confirm the next scheduled or `workflow_dispatch`-triggered run is
 green.
+
+## Incident class: correlated `startup_failure` bursts across all `pull_request_target` workflows
+
+**Not covered by any alert in this repository.** `workflow-failure-issue.yml`'s job
+gate is `conclusion == 'failure'` only, and its watch list contains none of the
+`pull_request_target`-triggered workflows (`greetings.yml`, `ai-fix.yml`,
+`copilot-automation.yml`). A run that GitHub rejects before creating any job concludes
+`startup_failure`, not `failure`, so even adding the names to the watch list alone
+would not fire the alert.
+
+### Observed instance (2026-12-04)
+
+On 2026-12-04 at 04:12:39-04:12:40 UTC, all three `pull_request_target` workflows in
+this repository failed `startup_failure` on the same PR event (PR [#1071](https://github.com/kubestellar/console-marketplace/pull/1071),
+branch `scanner/fix-1070`, head `2d097a0`), triggered by `hivecommons-hive[bot]`:
+
+| Run | Workflow | Created | Conclusion |
+|-----|----------|---------|------------|
+| [47264862433](https://github.com/kubestellar/console-marketplace/actions/runs/47264862433) | Greetings | 04:12:39Z | `startup_failure` |
+| [47264864053](https://github.com/kubestellar/console-marketplace/actions/runs/47264864053) | AI Fix with Copilot | 04:12:40Z | `startup_failure` |
+| [47264865998](https://github.com/kubestellar/console-marketplace/actions/runs/47264865998) | Copilot PR Automation | 04:12:40Z | `startup_failure` |
+
+Signature (verified on all three runs): zero jobs (`GET .../runs/<id>/jobs` returns
+`total_count: 0`), zero check runs, and 404 on the run-logs endpoint — a run rejected
+at parse/startup time, not a step-level failure. In the same minute, every
+`pull_request`-triggered workflow on the identical head SHA succeeded (`Validate JSON`,
+`JSON Fuzzing`, `Marketplace Quality Gate`, `CodeQL Analysis`) or completed
+(`Python Unit Tests` failed with a real, job-level test failure; `Copilot DCO` was
+skipped by its guard). This is the same correlation signature documented for
+console-kb's 2026-11-09 and 2026-12-04 bursts, and the burst window here fell inside
+the same multi-repo window (see below).
+
+### Why it is not a local defect
+
+- The three workflow files are byte-identical between the last known-good
+  `pull_request_target` run ([Greetings run 46590673793](https://github.com/kubestellar/console-marketplace/actions/runs/46590673793),
+  2026-12-01, success) and the failing heads: the last commit touching any of them is
+  `f56573d` (2026-10-10), ~8 weeks and many green `pull_request_target` runs before
+  the burst.
+- `greetings.yml`/`ai-fix.yml`/`copilot-automation.yml` call
+  `kubestellar/infra` reusable workflows pinned to immutable SHA
+  `220beeeb`; that commit still resolves and still contains all three
+  `reusable-*.yml` files with `workflow_call:` triggers (verified 2026-12-04).
+- The same burst class hit sibling repositories in the same window, including
+  workflows with **no** reusable workflow at all: `kubestellar/docs` from 02:54:36Z
+  (five workflows across three windows: AI Fix with Copilot, Labeler, Greetings,
+  Copilot PR Automation, PR Verifier), `kubestellar/console` from 03:09Z intermittently
+  through 04:26Z (Hold Issue Guard, Tier Classifier, New Contributor PR Gate, PR AI
+  Coding Notice, Hive Interactive, Greetings — all self-contained),
+  `kubestellar/kubestellar-mcp` at 03:33:29-30Z (PR Verifier — self-contained;
+  Greetings; AI Fix with Copilot), and `kubestellar/console-kb` at 04:03:30-33Z (four
+  workflows, incl. self-contained PR Verifier since #3441).
+  `kubestellar/homebrew-tap` had no `pull_request_target` runs in the window.
+- Conclusion: a transient external condition on GitHub's privileged
+  (`pull_request_target`) dispatch path. The working set of evidence rules out the
+  repo-local failure modes this repo has hit before (the missing-reusable-workflow
+  class of #703/#444, which is 100% and permanent, and the self-reference class of
+  #971, which fails every push).
+
+### Detecting it manually
+
+```bash
+gh api "repos/kubestellar/console-marketplace/actions/runs?per_page=100" \
+  --jq '.workflow_runs[] | select(.conclusion=="startup_failure") |
+        [.id, .name, .event, .created_at, .head_branch] | @tsv'
+```
+
+Corroborate against siblings before assuming a repo-local cause (any one of them
+failing the same way at the same time indicates the external/transient class; on
+2026-12-04, five of the six `kubestellar/*` repos that run `pull_request_target`
+workflows were hit within the same two-hour window):
+
+```bash
+for repo in console console-kb kubestellar-mcp docs homebrew-tap; do
+  gh api "repos/kubestellar/$repo/actions/runs?per_page=100" \
+    --jq '.workflow_runs[] | select(.conclusion=="startup_failure") |
+          [.name, .created_at] | @tsv' | sed "s/^/$repo /"
+done
+```
+
+### Impact assessment
+
+- **Merge safety: none.** All PR merge gates in this repository run on the
+  `pull_request` event (static-validation, card-quality-gate, validate,
+  Python/TypeScript unit tests, JSON Fuzzing, CodeQL) and were green on the affected
+  head SHA. No `required_status_checks`-protected check depends on a
+  `pull_request_target` workflow.
+- **What is actually lost during a burst:** the greeting comment on new PRs, and the
+  Copilot PR-automation/ai-fix conveniences. Both re-run on the next matching PR
+  event after the transient condition clears.
+
+### Response
+
+1. Verify the burst signature (zero jobs, zero check runs, 404 logs) with the command
+   above, and check siblings for the same-minute correlation.
+2. Do **not** change any `.github/workflows/` file in response to a single burst: the
+   byte-identical-file evidence above means there is nothing repo-local to fix, and a
+   repin/reguard churn would add real risk to guard against a transient. The last
+   repo-local startup_failure classes (#703, #971) were *permanent* (every run for
+   days/months); a burst that also hits sibling repos and passes on later events is
+   not that.
+3. Watch the next `pull_request`/`pull_request_target` events on a new PR in this
+   repo. If the same workflow names fail `startup_failure` again on a *later,
+   different* PR while `pull_request`-triggered workflows stay green, and siblings are
+   clean at that time, escalate as repo-local and re-triage from the #703 playbook
+   (check the reusable-workflow pin resolves and the caller file parses).
+4. If bursts recur at a rate that materially delays PR processing (greeting or
+   Copilot automation never running), file an issue proposing a `startup_failure`
+   arm for `workflow-failure-issue.yml` — the watch list would also need the
+   `pull_request_target` workflow names added, and both edits live under
+   `.github/workflows/`, which needs the `workflows` permission to land.
 
 ## Recording the Incident
 
