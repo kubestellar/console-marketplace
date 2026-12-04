@@ -190,6 +190,19 @@ branch `scanner/fix-1070`, head `2d097a0`), triggered by `hivecommons-hive[bot]`
 | [47264864053](https://github.com/kubestellar/console-marketplace/actions/runs/47264864053) | AI Fix with Copilot | 04:12:40Z | `startup_failure` |
 | [47264865998](https://github.com/kubestellar/console-marketplace/actions/runs/47264865998) | Copilot PR Automation | 04:12:40Z | `startup_failure` |
 
+The class **recurred twice more in this repository inside the same window**: a second
+`Copilot PR Automation` `startup_failure` at 04:36:17Z on the same PR (#1071, a
+synchronize event), and all three workflows again at 04:39:59-04:40:01Z on
+PR [#1072](https://github.com/kubestellar/console-marketplace/pull/1072), the PR that
+documents this class, while that PR's `pull_request`-triggered checks
+(static-validation, validate, card-quality-gate, Validator Unit Tests, JSON Fuzzing,
+CodeQL) all passed on the same head SHA. Seven `startup_failure` runs in this
+repository across 04:12:39-04:40:01Z, all inside one multi-repo window spanning
+02:54:36Z (first `docs` run) through at least 04:40Z and still ongoing at last
+observation (`docs` and `console` showed fresh `startup_failure` runs at 04:38:35Z and
+04:33:30Z respectively). Treat this as a sustained window (~2 hours observed), not a
+momentary blip.
+
 Signature (verified on all three runs): zero jobs (`GET .../runs/<id>/jobs` returns
 `total_count: 0`), zero check runs, and 404 on the run-logs endpoint — a run rejected
 at parse/startup time, not a step-level failure. In the same minute, every
@@ -215,12 +228,15 @@ the same multi-repo window (see below).
   workflows with **no** reusable workflow at all: `kubestellar/docs` from 02:54:36Z
   (five workflows across three windows: AI Fix with Copilot, Labeler, Greetings,
   Copilot PR Automation, PR Verifier), `kubestellar/console` from 03:09Z intermittently
-  through 04:26Z (Hold Issue Guard, Tier Classifier, New Contributor PR Gate, PR AI
-  Coding Notice, Hive Interactive, Greetings — all self-contained),
+  through at least 04:33Z (Hold Issue Guard, Tier Classifier, New Contributor PR Gate,
+  PR AI Coding Notice, Hive Interactive, Greetings: all self-contained),
   `kubestellar/kubestellar-mcp` at 03:33:29-30Z (PR Verifier — self-contained;
   Greetings; AI Fix with Copilot), and `kubestellar/console-kb` at 04:03:30-33Z (four
   workflows, incl. self-contained PR Verifier since #3441).
   `kubestellar/homebrew-tap` had no `pull_request_target` runs in the window.
+  Every affected workflow in `docs`, `console`, and `kubestellar-mcp` that calls no
+  `kubestellar/infra` reusable workflow still `startup_failure`ed, which rules out
+  any shared-pin theory as the root cause for this window.
 - Conclusion: a transient external condition on GitHub's privileged
   (`pull_request_target`) dispatch path. The working set of evidence rules out the
   repo-local failure modes this repo has hit before (the missing-reusable-workflow
@@ -263,17 +279,22 @@ done
 
 1. Verify the burst signature (zero jobs, zero check runs, 404 logs) with the command
    above, and check siblings for the same-minute correlation.
-2. Do **not** change any `.github/workflows/` file in response to a single burst: the
-   byte-identical-file evidence above means there is nothing repo-local to fix, and a
-   repin/reguard churn would add real risk to guard against a transient. The last
-   repo-local startup_failure classes (#703, #971) were *permanent* (every run for
-   days/months); a burst that also hits sibling repos and passes on later events is
-   not that.
+2. Do **not** change any `.github/workflows/` file in response to a burst that is
+   correlated across sibling repositories: the byte-identical-file evidence above
+   means there is nothing repo-local to fix, and a repin/reguard churn would add real
+   risk to guard against a transient. The repo-local startup_failure classes this
+   repository has already hit (#703, #971) were *permanent* (every run for
+   days/months) and *repo-unique* (no sibling showed the same signature at the same
+   time); a cross-repo correlated burst is not that. Duration alone does not change
+   this: the 2026-12-04 window ran ~2 hours and still cleared without any repository
+   change.
 3. Watch the next `pull_request`/`pull_request_target` events on a new PR in this
    repo. If the same workflow names fail `startup_failure` again on a *later,
-   different* PR while `pull_request`-triggered workflows stay green, and siblings are
-   clean at that time, escalate as repo-local and re-triage from the #703 playbook
-   (check the reusable-workflow pin resolves and the caller file parses).
+   different* PR while `pull_request`-triggered workflows stay green, **and siblings
+   are clean at that time**, escalate as repo-local and re-triage from the #703
+   playbook (check the reusable-workflow pin resolves and the caller file parses).
+   The sibling check is the discriminator: same-minute correlation across repos means
+   external; a repo failing alone means repo-local.
 4. If bursts recur at a rate that materially delays PR processing (greeting or
    Copilot automation never running), file an issue proposing a `startup_failure`
    arm for `workflow-failure-issue.yml` — the watch list would also need the

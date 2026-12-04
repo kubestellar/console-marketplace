@@ -25,7 +25,7 @@ should be detected and resolved, not any request-latency/availability target.
 | 9 | Whether a completed `python-unit-tests.yml` / `ts-unit-tests.yml` run left a bounded, machine-readable record of pass/fail counts | Every run's Summary tab shows this record | Python: root `conftest.py` `pytest_terminal_summary`/`pytest_sessionfinish` hook (no workflow edit needed). TS: `TypeScript unit test observability summary` step, `if: always()` | [`python-ts-unit-tests-ci-summary-gap.md`](./python-ts-unit-tests-ci-summary-gap.md) — **met**: Python side closed via merged [issue #636](https://github.com/kubestellar/console-marketplace/issues/636) fix (`conftest.py`); TS side applied in commit `cd698b0`, also closing #636 |
 | 10 | Time from a `push`-to-`main` CI failure on `python-unit-tests.yml` / `ts-unit-tests.yml` / `codeql.yml` / `scorecard.yml` to an alert | Within one `workflow_run` `completed` event of the failing run (near-immediate) | `workflow-failure-issue.yml`'s `workflows:` watch list now includes `Python Unit Tests` and `TypeScript Unit Tests`, and its `if:` guard allows `push` events on `head_branch == 'main'` (in addition to `schedule`/`workflow_dispatch`), merged in [PR #892](https://github.com/kubestellar/console-marketplace/pull/892) | [`main-push-ci-failure-gap.md`](./main-push-ci-failure-gap.md) — **met**: originally confirmed by a real undetected incident (commit `27b7773` broke `main` for ~2h40m on 2026-10-03, caught only by manual follow-up in [issue #884](https://github.com/kubestellar/console-marketplace/issues/884)); closed [issue #890](https://github.com/kubestellar/console-marketplace/issues/890) |
 | 11 | Time from `workflow-failure-issue.yml` (the alert mechanism for SLOs 5, 6, and 10) itself failing, to an alert | Within one `workflow_run` `completed` event of the failing run (near-immediate) | Not yet implemented: the workflow does not watch its own name | [`workflow-failure-issue-self-monitoring-gap.md`](./workflow-failure-issue-self-monitoring-gap.md) — **not yet met**: gap confirmed in [issue #941](https://github.com/kubestellar/console-marketplace/issues/941), which has the exact two-part YAML diff; cannot be applied by the `telemetry` agent (`.github/workflows/**` requires the `workflows` App permission) |
-| 12 | Time from a correlated `pull_request_target` `startup_failure` burst (all `pull_request_target` workflows rejected with zero jobs at once) to a tracked issue | Same-day (manual detection via the runbook's command until an alert exists) | None today: `workflow-failure-issue.yml` gates on `conclusion == 'failure'` only and watches no `pull_request_target` workflow; `startup_failure` runs are invisible to it | [`scheduled-scan-alert-gap.md` — incident-class section](./scheduled-scan-alert-gap.md#incident-class-correlated-startup_failure-bursts-across-all-pull_request_target-workflows) — **not met**: first observed instance 2026-12-04 04:12:39-40Z on PR [#1071](https://github.com/kubestellar/console-marketplace/pull/1071) (3 runs, zero jobs, 404 logs), no issue auto-filed; deliberately not proposing an alert edit per burst, because the observed class is external and transient (see the runbook's response guidance) |
+| 12 | Time from a correlated `pull_request_target` `startup_failure` burst (all `pull_request_target` workflows rejected with zero jobs at once) to a tracked issue | Same-day (manual detection via the runbook's command until an alert exists) | None today: `workflow-failure-issue.yml` gates on `conclusion == 'failure'` only and watches no `pull_request_target` workflow; `startup_failure` runs are invisible to it | [`scheduled-scan-alert-gap.md` incident-class section](./scheduled-scan-alert-gap.md#incident-class-correlated-startup_failure-bursts-across-all-pull_request_target-workflows); **not met**: observed 2026-12-04 04:12:39-04:40:01Z on PRs [#1071](https://github.com/kubestellar/console-marketplace/pull/1071)/[#1072](https://github.com/kubestellar/console-marketplace/pull/1072) (7 runs, zero jobs, 404 logs), part of a ~2h multi-repo window; no issue auto-filed; deliberately not proposing an alert edit per burst, because the observed class is external and cross-repo (see the runbook's response guidance) |
 
 ## SLO Status Notes
 
@@ -117,16 +117,19 @@ aspirational, already-healthy state:
   mechanism detail and manual-fallback detection command.
 
 - **SLO 12** is deliberately left unmet for now, and that is a judgement, not an
-  oversight. The 2026-12-04 burst (3 `startup_failure` runs on PR #1071, evidence in
-  the [incident-class section](./scheduled-scan-alert-gap.md#incident-class-correlated-startup_failure-bursts-across-all-pull_request_target-workflows))
-  hit sibling repositories in the same hour, including self-contained workflows that
+  oversight. The 2026-12-04 burst (7 `startup_failure` runs on PRs #1071/#1072 inside
+  a ~2h window, evidence in the
+  [incident-class section](./scheduled-scan-alert-gap.md#incident-class-correlated-startup_failure-bursts-across-all-pull_request_target-workflows))
+  hit sibling repositories in the same window, including self-contained workflows that
   call no reusable workflow, while the affected files here were byte-identical to
-  their last-known-good versions — the external/transient class. Alerting on every
+  their last-known-good versions: the external, cross-repo class. Alerting on every
   such burst would page on an upstream condition this repository cannot act on
   beyond the runbook's response steps, and the alert edit itself lives under
-  `.github/workflows/` (needs the `workflows` permission to land). Revisit if bursts
-  recur at a rate that materially delays PR processing; the runbook's response
-  section names the exact escalation criterion.
+  `.github/workflows/` (needs the `workflows` permission to land). Duration does not
+  change the classification: the window ran ~2 hours and still cleared with no
+  repository change. Revisit if bursts recur at a rate that materially delays PR
+  processing; the runbook's response section names the exact escalation criterion
+  (a burst with siblings clean at that time).
 
 ## Reviewing These SLOs
 
