@@ -340,6 +340,134 @@ class TestGetAllConsoleCardTypes:
         result = vm.get_all_console_card_types(str(tmp_path))
         assert result == set()
 
+    def test_manifest_takes_precedence_over_regex_parsers(self, tmp_path):
+        # A valid manifest short-circuits the regex parsers entirely: the
+        # manifest says only 'manifest_card' exists, while the .ts sources
+        # would parse to 'regex_card' — the manifest must win, because it is
+        # console's published contract (console-marketplace#953 step 3).
+        (tmp_path / "cardRegistry.ts").write_text(
+            "const RAW_CARD_COMPONENTS = Object.assign({\n"
+            "  regex_card: X,\n"
+            "}, {})\n"
+        )
+        (tmp_path / "card-registry-manifest.json").write_text(json.dumps({
+            "schemaVersion": 1,
+            "cardTypes": ["manifest_card"],
+        }))
+        result = vm.get_all_console_card_types(str(tmp_path))
+        assert result == {"manifest_card"}
+
+    def test_absent_manifest_falls_back_to_regex_parsers(self, tmp_path):
+        # The pinned console ref predates the manifest, so the fallback must
+        # produce the exact same result as before the manifest reader existed.
+        (tmp_path / "cardRegistry.ts").write_text(
+            "const RAW_CARD_COMPONENTS = Object.assign({\n"
+            "  legacy_card: X,\n"
+            "}, {})\n"
+        )
+        result = vm.get_all_console_card_types(str(tmp_path))
+        assert "legacy_card" in result
+
+    def test_unreadable_manifest_warns_and_falls_back(self, tmp_path):
+        # A manifest that exists but fails to parse must not crash the gate;
+        # it degrades to the regex parsers with a recorded warning.
+        (tmp_path / "cardRegistry.ts").write_text(
+            "const RAW_CARD_COMPONENTS = Object.assign({\n"
+            "  legacy_card: X,\n"
+            "}, {})\n"
+        )
+        (tmp_path / "card-registry-manifest.json").write_text("{ not json")
+        r = vm.Results()
+        result = vm.get_all_console_card_types(str(tmp_path), results=r)
+        assert "legacy_card" in result
+        assert any("falling back to regex parsers" in m for _, m in r.warnings)
+
+    def test_unknown_manifest_schema_version_warns_and_falls_back(self, tmp_path):
+        # A future console manifest schema this validator does not know how
+        # to read must degrade to the regex parsers, not silently return a
+        # partial or empty card-type set.
+        (tmp_path / "cardRegistry.ts").write_text(
+            "const RAW_CARD_COMPONENTS = Object.assign({\n"
+            "  legacy_card: X,\n"
+            "}, {})\n"
+        )
+        (tmp_path / "card-registry-manifest.json").write_text(json.dumps({
+            "schemaVersion": 2,
+            "cardTypes": ["future_card"],
+        }))
+        r = vm.Results()
+        result = vm.get_all_console_card_types(str(tmp_path), results=r)
+        assert "legacy_card" in result
+        assert "future_card" not in result
+        assert any("schemaVersion" in m for _, m in r.warnings)
+
+    def test_manifest_without_card_types_array_warns_and_falls_back(self, tmp_path):
+        # A manifest with the right schema version but no valid cardTypes
+        # array is malformed, not empty — degrade to the parsers.
+        (tmp_path / "cardRegistry.ts").write_text(
+            "const RAW_CARD_COMPONENTS = Object.assign({\n"
+            "  legacy_card: X,\n"
+            "}, {})\n"
+        )
+        (tmp_path / "card-registry-manifest.json").write_text(json.dumps({
+            "schemaVersion": 1,
+        }))
+        r = vm.Results()
+        result = vm.get_all_console_card_types(str(tmp_path), results=r)
+        assert "legacy_card" in result
+        assert any("cardTypes" in m for _, m in r.warnings)
+
+    def test_empty_manifest_is_valid_and_authoritative(self, tmp_path):
+        # schemaVersion 1 + an empty cardTypes list is a well-formed manifest
+        # (a console ref with zero cards). It must return an empty set, not
+        # fall back — the manifest is the contract, and an empty registry is
+        # a real finding the card-type check should report, not paper over.
+        (tmp_path / "card-registry-manifest.json").write_text(json.dumps({
+            "schemaVersion": 1,
+            "cardTypes": [],
+        }))
+        r = vm.Results()
+        result = vm.get_all_console_card_types(str(tmp_path), results=r)
+        assert result == set()
+        assert not r.warnings
+
+    def test_manifest_path_env_override_absolute(self, tmp_path, monkeypatch):
+        # CONSOLE_CARD_MANIFEST_PATH (absolute) points at a manifest outside
+        # the console checkout — e.g. a separately downloaded copy.
+        (tmp_path / "cardRegistry.ts").write_text(
+            "const RAW_CARD_COMPONENTS = Object.assign({\n"
+            "  legacy_card: X,\n"
+            "}, {})\n"
+        )
+        external = tmp_path / "external-manifest.json"
+        external.write_text(json.dumps({
+            "schemaVersion": 1,
+            "cardTypes": ["external_card"],
+        }))
+        monkeypatch.setenv("CONSOLE_CARD_MANIFEST_PATH", str(external))
+        result = vm.get_all_console_card_types(str(tmp_path))
+        assert result == {"external_card"}
+
+    def test_manifest_path_env_override_relative_to_console_root(self, tmp_path, monkeypatch):
+        # A relative CONSOLE_CARD_MANIFEST_PATH resolves against the console
+        # checkout root (four levels above cards_dir), matching the env var's
+        # documented default semantics.
+        console = tmp_path / "console"
+        cards_dir = console / "web" / "src" / "components" / "cards"
+        cards_dir.mkdir(parents=True)
+        (cards_dir / "cardRegistry.ts").write_text(
+            "const RAW_CARD_COMPONENTS = Object.assign({\n"
+            "  legacy_card: X,\n"
+            "}, {})\n"
+        )
+        (console / "alt-manifest.json").write_text(json.dumps({
+            "schemaVersion": 1,
+            "cardTypes": ["alt_card"],
+        }))
+        monkeypatch.setenv("CONSOLE_CARD_MANIFEST_PATH", "alt-manifest.json")
+        result = vm.get_all_console_card_types(str(cards_dir))
+        assert result == {"alt_card"}
+
 
 class TestParseSubRegistryCategories:
     """Cover the sub-registry parser's boundary conditions."""

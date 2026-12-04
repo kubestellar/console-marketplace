@@ -57,6 +57,7 @@ from validate_marketplace_lib.ts_parsing import (
     parse_card_descriptors,
     parse_sub_registry_categories,
     get_all_console_card_types,
+    load_card_registry_manifest,
     parse_lazy_imports,
     parse_card_type_to_component,
 )
