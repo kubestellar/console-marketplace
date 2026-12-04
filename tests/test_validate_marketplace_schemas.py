@@ -1,9 +1,9 @@
 """Schema checkers in ``scripts/validate_marketplace.py``.
 
 Covers ``check_preset_schema``, ``check_dashboard_schema``,
-``check_theme_schema``, ``check_theme_consistency``,
-``check_is_demo_data_wiring`` and ``check_i18n_keys``, including the
-malformed-JSON skip paths shared by every whole-tree checker.
+``check_theme_schema``, ``check_theme_consistency`` and
+``check_i18n_keys``, including the malformed-JSON skip paths shared by
+every whole-tree checker.
 """
 from __future__ import annotations
 
@@ -508,46 +508,6 @@ class TestCheckersSkipMalformedJson(unittest.TestCase, _TempTreeMixin):
                 self.assertNotIn("cncf-broken.json", msg)
 
 
-class TestCheckIsDemoDataWiringUnmappedCard(unittest.TestCase):
-    """``check_is_demo_data_wiring`` iterates ``known_types`` and looks each
-    one up in ``parse_card_type_to_component``. Types with no registry entry
-    ``continue`` at line 649. The sibling ``check_consecutive_failures`` has
-    a dedicated coverage test for the same guard
-    (``test_unmapped_card_type_is_skipped``); this test covers the
-    ``check_is_demo_data_wiring`` copy of the guard, which is a separate
-    physical branch and therefore counted separately by coverage.py.
-    """
-
-    def _make_console_no_registry(self, tmp_path):
-        console = tmp_path / "console"
-        cards_dir = console / "web/src/components/cards"
-        cards_dir.mkdir(parents=True)
-        # Empty RAW_CARD_COMPONENTS registry: no card_type -> component
-        # mapping, so every known_type will fail the ``comp_name`` lookup.
-        (cards_dir / "cardRegistry.ts").write_text(
-            "export const RAW_CARD_COMPONENTS = {}\n"
-        )
-        return console
-
-    def test_unmapped_card_type_is_skipped(self):
-        with tempfile.TemporaryDirectory() as d:
-            tmp = Path(d)
-            console = self._make_console_no_registry(tmp)
-            base = tmp / "marketplace"
-            base.mkdir()
-            r = Results_gaps()
-            # ``unregistered_card`` is not in RAW_CARD_COMPONENTS, so
-            # ``comp_name`` is None on line 648 and line 649 continues.
-            # The function must return cleanly with no warnings.
-            _mod_gaps.check_is_demo_data_wiring(
-                str(base), str(console), {"unregistered_card"}, r,
-            )
-            self.assertEqual(
-                r.warnings, [],
-                msg="unmapped card type must be silently skipped at line 649",
-            )
-
-
 def test_check_dashboard_schema_skips_overflow_for_non_numeric_position(tmp_path):
     dashboards = tmp_path / "dashboards" / "d"
     dashboards.mkdir(parents=True)
@@ -595,37 +555,6 @@ def test_check_theme_schema_skips_font_probes_when_font_not_dict(tmp_path):
     font_warnings = [w for w in results.warnings
                      if "font.family" in w[1] or "font.monoFamily" in w[1]]
     assert font_warnings == [], f"unexpected font warnings: {font_warnings}"
-
-
-def test_check_demo_data_skips_when_component_dir_missing(tmp_path):
-    console = tmp_path / "console"
-    cards_dir = console / "web/src/components/cards"
-    cards_dir.mkdir(parents=True)
-    (cards_dir / "cardRegistry.ts").write_text(
-        # Map card_type ghost_card -> GhostCard (dir won't exist)
-        # and real_card -> RealCard (dir will exist) so the loop
-        # iterates past the false arm back to line 613.
-        'export const RAW_CARD_COMPONENTS = {\n'
-        '  ghost_card: GhostCard,\n'
-        '  real_card: RealCard,\n'
-        '}\n'
-        "const GhostCard = lazy(() => import('./GhostCard'))\n"
-        "const RealCard = lazy(() => import('./RealCard'))\n"
-    )
-    (cards_dir / "RealCard").mkdir()
-    (cards_dir / "RealCard" / "demoData.ts").write_text("")
-    base = tmp_path / "marketplace"
-    base.mkdir()
-    results = _StubResults()
-    _mod_partials.check_demo_data(str(base), str(console), {"ghost_card", "real_card"}, results)
-    # ghost_card falls through isdir (false arm); no demo-data output for it.
-    demo_ghost = [r for r in results.oks + results.warnings
-                  if r[0] == "demo-data" and "ghost_card" in r[1]]
-    assert demo_ghost == [], f"unexpected demo-data output for ghost: {demo_ghost}"
-    # real_card exercises the true arm so the loop clearly iterated past
-    # the false-arm card.
-    demo_real = [r for r in results.oks if r[0] == "demo-data" and "real_card" in r[1]]
-    assert demo_real, "expected demo-data ok for real_card"
 
 
 def test_check_i18n_keys_tolerates_list_translations_file(tmp_path):

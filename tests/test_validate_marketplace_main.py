@@ -254,28 +254,6 @@ class TestGenerateQualityTable(unittest.TestCase):
                 self.assertIn("Card Quality Matrix", out)
                 self.assertIn("`events`", out)
 
-    def test_n_marking_for_demo_data_warning(self):
-        """When results carries a demo-data warning mentioning a card type,
-        the demo_data column shows 'N'."""
-        import tempfile
-        import json
-        with tempfile.TemporaryDirectory() as base:
-            with tempfile.TemporaryDirectory() as console_path:
-                cards_dir = os.path.join(console_path, "web", "src", "components", "cards")
-                os.makedirs(cards_dir, exist_ok=True)
-                with open(os.path.join(cards_dir, "cardRegistry.ts"), "w") as f:
-                    f.write("// registry\n")
-
-                registry = {"items": [{"id": "p1", "card_type": "events"}]}
-                with open(os.path.join(base, "registry.json"), "w") as f:
-                    json.dump(registry, f)
-
-                results = Results_dns()
-                results.warn("demo-data", "events card type is missing demo-data")
-                out = generate_quality_table(base, console_path, {"events"}, results)
-                # The demo column for 'events' should be 'N' due to the warning
-                self.assertIn("N", out)
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -128,11 +128,17 @@ def generate_quality_table(base, console_path, known_types, results):
     lines = [
         "### Card Quality Matrix",
         "",
-        "| card_type | in_console | demo_data | isDemoData | failures | i18n |",
-        "|-----------|:----------:|:---------:|:----------:|:--------:|:----:|",
+        "| card_type | in_console | i18n |",
+        "|-----------|:----------:|:----:|",
     ]
 
-    # Collect results by card_type
+    # Collect results by card_type. The demo_data / isDemoData / failures
+    # columns were dropped with the checks they summarized
+    # (check_demo_data, check_is_demo_data_wiring,
+    # check_consecutive_failures — retired as dead code per the
+    # maintainer decision on #1077, Option B): those checks gated on
+    # registry parsers that return empty maps on current console, so the
+    # columns always rendered "Y" without reflecting any real check.
     for ct in sorted(marketplace_types):
         exists = "Y" if ct in console_types else ("~" if ct.endswith("_status") else "N")
 
@@ -141,13 +147,9 @@ def generate_quality_table(base, console_path, known_types, results):
             return any(ct in msg for cat, msg in results.warnings + results.errors
                       if cat == category)
 
-        demo = "N" if has_issue("demo-data") else ("Y" if ct in console_types else "-")
-        is_demo = "N" if has_issue("isDemoData") else ("Y" if ct in console_types else "-")
-        failures = "N" if has_issue("consecutiveFailures") else \
-                   ("Y" if ct in console_types else "-")
         i18n = "N" if has_issue("i18n") else ("Y" if ct in console_types else "-")
 
-        lines.append(f"| `{ct}` | {exists} | {demo} | {is_demo} | {failures} | {i18n} |")
+        lines.append(f"| `{ct}` | {exists} | {i18n} |")
 
     lines.append("")
     lines.append("Key: Y=pass, N=issue found, ~=dynamic card (expected), -=not applicable")

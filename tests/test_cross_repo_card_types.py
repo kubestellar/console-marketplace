@@ -1,13 +1,8 @@
-"""Tests for card type existence and demo data checks.
+"""Tests for the card type existence check.
 
-Covers the following validators:
+Covers the following validator:
 - check_card_type_existence: validates that referenced card types exist in console
-- check_demo_data: ensures demo data is present for known card types
 """
-import shutil
-
-import pytest
-
 from .conftest_cross_repo import _make_console, _make_marketplace, _messages, _mod
 
 
@@ -75,90 +70,43 @@ class TestCheckCardTypeExistence:
                    for m in _messages(r.warnings))
 
 
-class TestCheckDemoData:
-    def test_demo_data_present_ok(self, tmp_path):
-        console = _make_console(
-            tmp_path,
-            card_types=["cluster_health"],
-            demo_components=["cluster_health"],
-        )
-        base = _make_marketplace(tmp_path)
-        r = _mod.Results()
-        _mod.check_demo_data(str(base), str(console), {"cluster_health"}, r)
-        assert any("cluster_health" in m and "demoData" in m for m in _messages(r.passes))
-        assert not r.warnings
+class TestDeadTrioRetirement:
+    """Pin the retirement decided on #1077 (Option B).
 
-    def test_demo_data_missing_warn(self, tmp_path):
-        console = _make_console(
-            tmp_path,
-            card_types=["cluster_health"],
-            demo_components=[],
-        )
-        base = _make_marketplace(tmp_path)
-        r = _mod.Results()
-        _mod.check_demo_data(str(base), str(console), {"cluster_health"}, r)
-        assert any("cluster_health" in m and "missing demoData" in m
-                   for m in _messages(r.warnings))
+    check_demo_data, check_is_demo_data_wiring and check_consecutive_failures
+    gated every card type on parse_card_type_to_component/parse_lazy_imports,
+    which parse registry patterns console deleted before the 2026-10-01 pin —
+    so all three emitted zero findings while appearing green for two months.
+    They were retired as dead code rather than taught a new data source. These
+    tests fail if the names come back (a re-add must carry its own live data
+    source and its own tests, not the empty-map parsers).
+    """
 
-    def test_unknown_type_skipped_silently(self, tmp_path):
+    def test_dead_trio_is_not_reexported_by_the_shim(self):
+        for name in ("check_demo_data", "check_is_demo_data_wiring",
+                     "check_consecutive_failures"):
+            assert not hasattr(_mod, name), (
+                f"{name} was re-added to the validator shim; the dead trio was "
+                f"retired on #1077 (Option B) — a re-add needs a live data "
+                f"source, not the empty-map registry parsers"
+            )
+
+    def test_empty_map_parsers_are_gone(self):
+        for name in ("parse_card_type_to_component", "parse_lazy_imports"):
+            assert not hasattr(_mod, name), (
+                f"{name} was re-added; it returned empty maps on every console "
+                f"ref newer than the 2026-10-01 pin (see #1077)"
+            )
+
+    def test_cross_repo_mode_runs_without_the_trio(self, monkeypatch, tmp_path):
+        # End-to-end: cross-repo mode must run clean (no crash, exit 0) with
+        # only the surviving checks, against a current-format console fixture.
+        from .conftest_cross_repo import _run_main
         console = _make_console(tmp_path, card_types=["cluster_health"])
-        base = _make_marketplace(tmp_path)
-        r = _mod.Results()
-        _mod.check_demo_data(str(base), str(console), {"ghost_card"}, r)
-        assert not r.warnings
-        assert not r.passes
-
-    @pytest.mark.parametrize("ext", [".tsx", ".ts"])
-    def test_single_file_component_gets_explicit_skip(self, tmp_path, ext):
-        # `./PodIssues` resolving to a single `PodIssues.tsx` (no component
-        # directory) used to produce neither ok nor warn — invisible.
-        console = _make_console(tmp_path, card_types=["pod_issues"])
-        cards_dir = console / "web/src/components/cards"
-        shutil.rmtree(cards_dir / "PodIssues")
-        (cards_dir / f"PodIssues{ext}").write_text("// single-file card\n")
-        base = _make_marketplace(tmp_path)
-        r = _mod.Results()
-        _mod.check_demo_data(str(base), str(console), {"pod_issues"}, r)
-        notes = [m for c, m in r.info if c == "demo-data"]
-        assert len(notes) == 1
-        assert "pod_issues" in notes[0] and "single-file" in notes[0]
-        assert f"PodIssues{ext}" in notes[0]
-        # Non-gating: a single-file card must not flip the exit code.
-        assert not r.warnings
-        assert not r.errors
-
-
-class TestCheckDemoDataMissingRegistryCoverage:
-    def test_missing_console_registry_warns_not_crashes(self, tmp_path):
-        # check_card_type_existence degrades a missing cardRegistry.ts to a
-        # recorded error (not a crash) and returns an empty known_types.
-        # check_demo_data used to re-open the same missing file
-        # unconditionally — with no guard — before ever looking at
-        # known_types, defeating that degrade-not-crash fix. It must now
-        # warn and return instead of raising FileNotFoundError.
-        console = tmp_path / "console"
-        console.mkdir()
-        base = _make_marketplace(tmp_path)
-        r = _mod.Results()
-        _mod.check_demo_data(str(base), str(console), set(), r)
-        assert any("could not read console card registry" in m
-                   for m in _messages(r.warnings))
-
-    def test_unreadable_console_registry_warns_not_crashes(self, tmp_path, monkeypatch):
-        console = _make_console(tmp_path, card_types=["cluster_health"])
-        base = _make_marketplace(tmp_path)
-        registry_ts = str(console / "web/src/components/cards/cardRegistry.ts")
-
-        import builtins
-        real_open = builtins.open
-
-        def fake_open(path, *a, **kw):
-            if str(path) == registry_ts:
-                raise OSError("boom")
-            return real_open(path, *a, **kw)
-
-        monkeypatch.setattr(builtins, "open", fake_open)
-        r = _mod.Results()
-        _mod.check_demo_data(str(base), str(console), {"cluster_health"}, r)
-        assert any("could not read console card registry" in m
-                   for m in _messages(r.warnings))
+        base = _make_marketplace(tmp_path, registry={"presets": [], "themes": [], "dashboards": []})
+        code = _run_main(monkeypatch, [
+            "--mode", "cross-repo",
+            "--console-path", str(console),
+            "--marketplace-path", str(base),
+        ])
+        assert code == 0
