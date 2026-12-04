@@ -6,7 +6,10 @@
 //
 // This repo has no package.json (CI borrows console's node_modules via a
 // sparse checkout — see .github/workflows/ts-unit-tests.yml), so jscpd is
-// fetched on demand via `npx --yes` instead of a package.json devDependency.
+// fetched on demand via `npx --yes` at an exact pinned version instead of a
+// package.json devDependency, so a new upstream release cannot change the
+// clone count or run unreviewed code in CI (issue #1084). Bump
+// JSCPD_VERSION deliberately (and re-check the baseline) to upgrade.
 // Run directly: node scripts/jscpd-ratchet.mjs
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -14,6 +17,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const baselinePath = 'jscpd-baseline.json';
+
+// Exact version pin for the npx fetch (see header): keeps the gate
+// reproducible against the committed baseline and stops a mutable `latest`
+// resolution from executing in CI.
+const JSCPD_VERSION = '5.4.3';
 
 // Pure ratchet decision, split out from main() so it can be unit-tested
 // without shelling out to npx/jscpd. Mirrors the three outcomes the CLI
@@ -46,7 +54,7 @@ export function runRatchet({
   try {
     const run = spawnSyncFn(
       'npx',
-      ['--yes', 'jscpd', '--config', '.jscpd.json', '--reporters', 'console,json', '--output', outDir],
+      ['--yes', `jscpd@${JSCPD_VERSION}`, '--config', '.jscpd.json', '--reporters', 'console,json', '--output', outDir],
       { stdio: 'inherit' },
     );
     if (run.error) throw run.error;
