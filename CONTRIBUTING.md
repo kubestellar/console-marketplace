@@ -84,7 +84,7 @@ Create a file under `card-presets/`:
 }
 ```
 
-The `card_type` must be one of the 153 available types — see [Available Card Types](README.md#available-card-types-153) in the README.
+The `card_type` must be a card type registered in the Console. The complete, authoritative list is Console's [`card-registry-manifest.json`](https://github.com/kubestellar/console/blob/main/web/src/components/cards/card-registry-manifest.json); the [Available Card Types](README.md#available-card-types-153) table in the README is a curated quick reference of common types, not the full registry.
 
 ### Step 2: Add to Registry
 
@@ -244,7 +244,7 @@ print('dashboard.json looks valid')
 PY
 ```
 
-A dashboard `card_type` is valid only when it matches a real Console card ID in `snake_case`. The authoritative list is in [README.md#available-card-types-153](README.md#available-card-types-153), and the safest verification is the cross-repo validator:
+A dashboard `card_type` is valid only when it matches a real Console card ID in `snake_case`. The complete list of registered card types is Console's [`card-registry-manifest.json`](https://github.com/kubestellar/console/blob/main/web/src/components/cards/card-registry-manifest.json) (the [README table](README.md#available-card-types-153) is a curated subset), and the safest verification is the cross-repo validator:
 
 ```bash
 python3 scripts/validate_marketplace.py --mode cross-repo --console-path /path/to/console
