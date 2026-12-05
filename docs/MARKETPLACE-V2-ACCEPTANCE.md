@@ -1,0 +1,62 @@
+# Marketplace v2 Acceptance Criteria
+
+> Status: active (definition of record for the console ROADMAP v0.4 "Marketplace v2" item)
+> Owner repo: this repository (kubestellar/console-marketplace), where the presets, registry, card components, and validator live
+> Tracked by: #1079
+> Referenced from: [kubestellar/console ROADMAP.md](https://github.com/kubestellar/console/blob/main/ROADMAP.md) — v0.4 Quality & Testing, "Marketplace v2"
+
+The console roadmap defines Marketplace v2 as: *"Require live data hooks, unified controls, demo data, and install links for all card presets; community review process."* This document states what each of those requirements means as an acceptance check, who enforces it, and what its current state is, so the roadmap item's definition of done lives where the work happens instead of only in the console repo.
+
+Each requirement has exactly one of three states:
+
+- **Gated** — a CI check fails a PR that violates it; no reviewer memory required.
+- **Rubric** — a reviewer verifies it at PR time using the review rubric in [CONTRIBUTING.md](../CONTRIBUTING.md#preset-review-rubric); no automated check exists or is planned.
+- **Open** — neither of the above yet; the epic checklist in #1079 tracks the work.
+
+## The requirements
+
+### 1. Live data hooks (status: Gated for the card families with code here; Rubric for new cards)
+
+Every card preset that has a component in this repository ships a live-data fetcher (`use*Status` hook) beside its `demoData.ts`, so the card renders real cluster data when a cluster is connected and demo data otherwise.
+
+- **Enforced today**: each of the card families under `web/src/components/cards/` (`buildpacks-status`, `coredns_status`, `kubeflow_status`, `notary_status`, `openkruise_status`, `openyurt_status`) carries a `use*Status.ts` plus `demoData.ts` pair. Preset-only entries (no local component) render through console's registered card types and are out of this repository's hook scope.
+- **For new cards**: the reviewer rubric requires a live fetcher or an explicit written static rationale in the PR body. There is deliberately no automated check: whether a data source is reachable is not statically decidable.
+- **History**: the four static-demo-data incidents (#687 kubeflow, #694 buildpacks/coredns/notary, #1035 openyurt, #804 tech-debt port) were each fixed card-by-card after users saw stale data; this requirement exists so the next card does not need an incident to get a fetcher.
+
+### 2. Demo data and `isDemoData` wiring (status: Gated console-side; Rubric here)
+
+A card that falls back to demo data must say so on screen (the `isDemoData` badge), and the demo payload must have the same shape as the live payload so the fallback cannot mask a schema drift.
+
+- **Enforced today**: console-side, by `web/src/components/cards/__tests__/cardWiringInvariants.test.ts` (kubestellar/console#25252), where the card source of truth lives. The earlier marketplace validator arms (`check_demo_data`, `check_is_demo_data_wiring`, `check_consecutive_failures`) were retired in #1091 as dead code: they parsed registry patterns console had deleted before the 2026-10-01 pin, so they emitted zero findings while appearing green for about two months.
+- **For new cards**: the reviewer rubric requires demo data that parses to the same shape the fetcher returns, and confirms the demo badge appears when the fetcher is offline in a local Console.
+
+### 3. Unified controls (status: Open — Gated when the validator check lands)
+
+Cards that list, filter, sort, or paginate their rows use the shared controls components (`CardControlsHeader` / the `ResourceControlsHeader` wrapper in `web/src/components/cards/shared/`), not per-card re-implementations, so every card in the catalog has the same cluster-filter, search, sort, page-size, and pagination affordances.
+
+- **Current state**: `kubeflow_status` and `openkruise_status` use `ResourceControlsHeader`; `buildpacks-status`, `coredns_status`, and `openyurt_status` use only `CardSearchInput`/`CardPaginationFooter`; `notary_status` uses only `CardPaginationFooter`. The gap is tracked as a checklist item in #1079.
+- **Planned enforcement**: a `check_unified_controls` arm in `scripts/validate_marketplace.py`, following the same warn/error and skip-list conventions as the existing checks. Until it lands, the reviewer rubric covers new cards: a new card family that renders a row list uses the shared header.
+
+### 4. Install links for all card presets (status: Gated)
+
+Every registry entry resolves to an installable target: the `downloadUrl` points at the pinned content that actually serves the preset, the pinned SHA matches the tree, and the entry's file passes the schema checks.
+
+- **Enforced today**: `check_download_urls` (nightly mode) and `check_pinned_content` (static mode) in `scripts/validate_marketplace.py`, plus the registry-consistency and schema arms and the single-SHA invariant (`tests/test_registry_single_sha_invariant.py`).
+- **The console-side half** (the Marketplace UI's Install button wiring from a preset entry to the install action) is console's surface, not this repository's; this requirement's scope here is that the target the UI links to exists and is valid.
+
+### 5. Community review process (status: Rubric)
+
+A new preset, dashboard, theme, or card family is reviewed against a written rubric rather than ad-hoc reviewer judgment, so the quality bar does not depend on which maintainer happens to review.
+
+- **Enforced today**: the [preset review rubric in CONTRIBUTING.md](../CONTRIBUTING.md#preset-review-rubric). The rubric is the single place a marketplace preset's demo data gets reviewed since the #1091 retirement (see requirement 2).
+- **Non-goals**: the rubric does not gate themes and dashboards beyond the existing schema and shape checks; those submissions stay on the manual verification checklist that CONTRIBUTING already defines.
+
+## Definition of done for the roadmap item
+
+The console ROADMAP's Marketplace v2 line can be marked delivered when:
+
+- [ ] Requirements 1, 2, and 4 keep their Gated status on `main` (no retirement without a documented replacement, per the #1091 lesson: a check that parses nothing must be deleted, not left green).
+- [ ] Requirement 3 moves from Open to Gated: the `check_unified_controls` validator arm lands and the six existing card families either conform or carry explicit skip-list entries with reasons.
+- [ ] Requirement 5's rubric is in CONTRIBUTING.md and referenced by the PR template or review guidance.
+
+The epic #1079 carries the per-deliverable checklist; this document is the definition the checklist items are measured against.

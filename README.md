@@ -48,6 +48,8 @@ console-marketplace/
 │   ├── postmortem-template.md
 │   ├── postmortems/
 │   └── SLO.md
+├── docs/
+│   └── MARKETPLACE-V2-ACCEPTANCE.md   # Marketplace v2 acceptance criteria (per-requirement enforcement + state)
 ├── CONTRIBUTING.md
 └── .github/
     └── ISSUE_TEMPLATE/
@@ -80,6 +82,16 @@ are measured against, including which targets are currently unmet and why.
 Once triage/recovery is done, file an [Incident Report](./.github/ISSUE_TEMPLATE/incident-report.md)
 to capture the timeline, root cause, and follow-up actions. If the incident warrants a
 retrospective, write one up using [`runbooks/postmortem-template.md`](./runbooks/postmortem-template.md).
+
+## Marketplace v2 Acceptance Criteria
+
+What "ready for the Marketplace v2 quality bar" means for a card preset — which requirements
+are enforced by a CI check, which by the [preset review rubric](CONTRIBUTING.md#preset-review-rubric),
+and which are still open — is defined in
+[`docs/MARKETPLACE-V2-ACCEPTANCE.md`](./docs/MARKETPLACE-V2-ACCEPTANCE.md), tracked in
+[#1079](https://github.com/kubestellar/console-marketplace/issues/1079). Contributors adding a
+card family should read it alongside [CONTRIBUTING.md](CONTRIBUTING.md); reviewers use the rubric
+it links as the review checklist for new presets.
 
 ## Registry Format
 
