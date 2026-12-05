@@ -43,6 +43,8 @@ console-marketplace/
 │   ├── validate-json-ci-summary-gap.md
 │   ├── python-ts-unit-tests-ci-summary-gap.md
 │   ├── render-smoke-ci-summary-gap.md
+│   ├── main-push-ci-failure-gap.md
+│   ├── workflow-failure-issue-self-monitoring-gap.md
 │   ├── postmortem-template.md
 │   ├── postmortems/
 │   └── SLO.md
@@ -63,9 +65,9 @@ scan that stopped producing findings, start here:
 | The nightly Auto-QA scan itself crashed or stopped filing findings (no red run, no `[Auto-QA]` issues) | [`runbooks/auto-qa-pipeline-failure.md`](./runbooks/auto-qa-pipeline-failure.md) |
 | The weekly `fuzz.yml`/`codeql.yml`/`scorecard.yml` scans stop completing (or `fuzz.yml` masks a real crash) | [`runbooks/scheduled-scan-alert-gap.md`](./runbooks/scheduled-scan-alert-gap.md) — automated alert via `workflow-failure-issue.yml`, merged in [PR #758](https://github.com/kubestellar/console-marketplace/pull/758); closed [issue #573](https://github.com/kubestellar/console-marketplace/issues/573) |
 | The daily `stale.yml` run stops completing (stale issue/PR triage silently halts) | [`runbooks/scheduled-scan-alert-gap.md#stale-issues-workflow`](./runbooks/scheduled-scan-alert-gap.md#stale-issues-workflow) — same `workflow-failure-issue.yml` mechanism, merged in [PR #758](https://github.com/kubestellar/console-marketplace/pull/758); closed [issue #607](https://github.com/kubestellar/console-marketplace/issues/607) |
-| A completed `fuzz.yml` run has no structured pass/fail record (only free-text log lines) | [`runbooks/fuzz-yml-ci-summary-gap.md`](./runbooks/fuzz-yml-ci-summary-gap.md) — no `$GITHUB_STEP_SUMMARY` record exists yet; see [issue #597](https://github.com/kubestellar/console-marketplace/issues/597) |
-| A completed `validate-json.yml` run has no structured pass/fail record (only free-text log lines) | [`runbooks/validate-json-ci-summary-gap.md`](./runbooks/validate-json-ci-summary-gap.md) — no `$GITHUB_STEP_SUMMARY` record exists yet; see [issue #621](https://github.com/kubestellar/console-marketplace/issues/621) |
-| A completed `python-unit-tests.yml` or `ts-unit-tests.yml` run has no structured pass/fail record (only raw pytest/coverage/vitest output) | [`runbooks/python-ts-unit-tests-ci-summary-gap.md`](./runbooks/python-ts-unit-tests-ci-summary-gap.md) — no `$GITHUB_STEP_SUMMARY` record exists yet; see [issue #636](https://github.com/kubestellar/console-marketplace/issues/636) |
+| A `fuzz.yml` run's Summary tab is missing the structured pass/fail record, or you want to read what a past run actually tested (corpus/edge-case counts) | [`runbooks/fuzz-yml-ci-summary-gap.md`](./runbooks/fuzz-yml-ci-summary-gap.md) — summary step live since commit `378cfdf`; gap record [issue #597](https://github.com/kubestellar/console-marketplace/issues/597) (closed) |
+| A `validate-json.yml` run's Summary tab is missing the structured pass/fail record, or you want to read what a past run actually checked | [`runbooks/validate-json-ci-summary-gap.md`](./runbooks/validate-json-ci-summary-gap.md) — summary step live since commit `378cfdf`; gap record [issue #621](https://github.com/kubestellar/console-marketplace/issues/621) (closed) |
+| A `python-unit-tests.yml` or `ts-unit-tests.yml` run's Summary tab is missing the structured pass/fail record, or you want to read what a past run actually tested | [`runbooks/python-ts-unit-tests-ci-summary-gap.md`](./runbooks/python-ts-unit-tests-ci-summary-gap.md) — summary live for Python via root `conftest.py` and for TS via the workflow's summary step; gap record [issue #636](https://github.com/kubestellar/console-marketplace/issues/636) (closed) |
 | A completed `console-render-smoke.yml` run left no structured record of what it rendered (sample size, registry coverage, Playwright counts; report artifact uploaded only on failure) — closed 2026-12-05 | [`runbooks/render-smoke-ci-summary-gap.md`](./runbooks/render-smoke-ci-summary-gap.md) — every run now writes the `RENDER_SMOKE_SUMMARY:` record and Summary-tab table via the workflow's "Render smoke observability summary" step (`if: always()`) |
 | A `push`-to-`main` run of `python-unit-tests.yml`/`ts-unit-tests.yml`/`codeql.yml`/`scorecard.yml` fails (merge broke `main` after PR checks passed) | [`runbooks/main-push-ci-failure-gap.md`](./runbooks/main-push-ci-failure-gap.md) — same `workflow-failure-issue.yml` mechanism, merged in [PR #892](https://github.com/kubestellar/console-marketplace/pull/892); closed [issue #890](https://github.com/kubestellar/console-marketplace/issues/890) |
 | Every `pull_request_target` workflow fails `startup_failure` at once (zero jobs, 404 run logs, no filed issue; not covered by any alert) | [`runbooks/scheduled-scan-alert-gap.md` incident-class section](./runbooks/scheduled-scan-alert-gap.md#incident-class-correlated-startup_failure-bursts-across-all-pull_request_target-workflows); observed all day 2026-12-04 (28/28 `pull_request_target` runs in this repo failed, 04:12-09:56Z, inside an 8+ hour org-wide window at 100% rate); external/cross-repo class, see the section's response guidance and its explicit escalation threshold before changing any workflow file |
@@ -129,7 +131,7 @@ The `registry.json` file is the source of truth for the marketplace UI. Each ent
 
 Themes follow the Console `Theme` interface. See `themes/midnight-blue.json` for a full example.
 
-## Available Card Types (153)
+## Available Card Types
 
 This table is a curated quick reference of common card types, not the full registry. Console's [`card-registry-manifest.json`](https://github.com/kubestellar/console/blob/main/web/src/components/cards/card-registry-manifest.json) is the authoritative list of every registered card type, and the cross-repo validator accepts any type it lists.
 
@@ -288,7 +290,6 @@ All card types use `snake_case`. Use these in the `card_type` field of dashboard
 | `kvcache_monitor` | KV cache utilization |
 | `epp_routing` | EPP routing diagram |
 | `pd_disaggregation` | Prefill/Decode disaggregation |
-| `llmd_benchmarks` | LLM-d benchmark charts |
 | `llmd_ai_insights` | LLM-d AI insights |
 | `llmd_configurator` | LLM-d configuration |
 | `llmd_stack_monitor` | LLM-d stack monitoring |
@@ -349,7 +350,6 @@ All card types use `snake_case`. Use these in the `card_type` field of dashboard
 | `kube_snake` | Snake |
 | `kube_galaga` | Galaga |
 | `kube_doom` | Doom |
-| `kube_craft` | Crafting |
 | `kube_chess` | Chess |
 
 ### Aliases
