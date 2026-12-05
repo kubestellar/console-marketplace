@@ -114,8 +114,9 @@ class TestCheckI18nKeys:
 
     def test_local_component_explicit_common_namespace_skipped(self, tmp_path):
         # t('common:...') calls resolve against console's shared bundle, not
-        # cards.json; they must not produce a warning (same exclusion as
-        # web/src/test/cardI18nKeys.test.ts).
+        # cards.json. ':' is outside _T_CALL_RE's character classes, so such
+        # a call produces no namespace at all and the check falls back to the
+        # card_type rule (same effect as the TS test's colon exclusion).
         console = _make_console(
             tmp_path,
             card_types=["fake_status"],
@@ -132,6 +133,33 @@ class TestCheckI18nKeys:
         # No statically-resolvable namespace -> falls back to card_type rule,
         # which the twin satisfies: no warning.
         assert not any("fake_status" in m for m in _messages(r.warnings))
+
+    def test_local_component_unreadable_source_skipped(self, tmp_path):
+        # A source file that cannot be read (permissions, removed mid-scan)
+        # is skipped, not fatal; the readable sibling's namespace still
+        # warns when missing.
+        console = _make_console(
+            tmp_path,
+            card_types=["fake_status"],
+            i18n_keys={"other_card": {"title": "x"}},
+        )
+        base = _make_marketplace(tmp_path)
+        comp = base / "web/src/components/cards/fake_status"
+        comp.mkdir(parents=True)
+        unreadable = comp / "broken.tsx"
+        unreadable.write_text("const label = t('missingNs.key')\n")
+        unreadable.chmod(0o000)
+        (comp / "index.tsx").write_text(
+            "const label = t('realNs.key')\n"
+        )
+        r = _mod.Results()
+        try:
+            _mod.check_i18n_keys(str(base), str(console), {"fake_status"}, r)
+        finally:
+            unreadable.chmod(0o644)
+        msgs = _messages(r.warnings)
+        assert any("realNs" in m for m in msgs)
+        assert not any("missingNs" in m for m in msgs)
 
     def test_local_component_test_files_not_scanned(self, tmp_path):
         # A .test.tsx sibling must not contribute namespaces to the check.

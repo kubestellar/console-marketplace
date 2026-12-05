@@ -77,13 +77,12 @@ def _card_t_namespaces(comp_dir):
             except OSError:
                 continue
             for match in _T_CALL_RE.finditer(source):
-                key = match.group(1)
                 # `t('common:common.failed')`-style explicit namespace
-                # prefixes resolve against console's shared bundles, not
-                # cards.json (same exclusion as the TS test).
-                if ":" in key:
-                    continue
-                namespaces.add(key.split(".")[0])
+                # prefixes cannot match _T_CALL_RE: ':' is outside its
+                # character classes, so such calls resolve against
+                # console's shared bundles and never reach here (the same
+                # effect as the TS test's colon exclusion).
+                namespaces.add(match.group(1).split(".")[0])
     return namespaces
 
 
