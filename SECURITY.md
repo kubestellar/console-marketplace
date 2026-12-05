@@ -8,8 +8,8 @@ Please **do not** open a public GitHub issue for suspected vulnerabilities or ma
 
 Use one of these private reporting channels instead:
 
-1. **GitHub Security Advisories / private vulnerability reporting** if it is enabled for this repository.
-2. **Email:** [kubestellar-security-announce@googlegroups.com](mailto:kubestellar-security-announce@googlegroups.com)
+1. **GitHub Security Advisories / private vulnerability reporting** via the **Report a vulnerability** button on the [Security tab](https://github.com/kubestellar/console-marketplace/security) (enabled for this repository).
+2. **Email:** [kubestellar-security-announce@googlegroups.com](mailto:kubestellar-security-announce@googlegroups.com) (fallback)
 
 When you report an issue, please include:
 
@@ -21,7 +21,7 @@ When you report an issue, please include:
 
 ### GitHub Private Reporting Status
 
-At this time, **GitHub private vulnerability reporting is not enabled** for `kubestellar/console-marketplace`. Until that changes, email is the preferred private disclosure path for this repository.
+**GitHub private vulnerability reporting is enabled** for `kubestellar/console-marketplace`. Use the **Report a vulnerability** button on the repository's [Security tab](https://github.com/kubestellar/console-marketplace/security) as the preferred private disclosure channel: it keeps the report, the advisory draft and the maintainer coordination in one private thread. Email remains the fallback if GitHub is unavailable to you.
 
 ## Supported Versions
 
