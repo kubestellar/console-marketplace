@@ -71,8 +71,50 @@ fails, so a crash is no longer silent. See [Current Status](#current-status) abo
 | Signal | Where to look | Status |
 |---|---|---|
 | Dedicated alert issue | Issues labeled `auto-qa:pipeline-failure` | Available — see [Current Status](#current-status) |
+| `AUTO_QA_SUMMARY:` record | The failed run's `Run full quality scan` step log (grep for `AUTO_QA_SUMMARY:`) | Available - see [What the record contains](#what-the-record-contains); **a missing line on a green run is itself a signal** that the script crashed mid-step |
 | Workflow run log | Actions → `Marketplace Auto-QA` → the failed run's `Run full quality scan` step | Works today |
 | Missing findings pattern | No `[Auto-QA]` issues for several nights despite known outstanding registry drift | Secondary signal |
+
+## What the record contains
+
+Every run of the "Run full quality scan" step prints one bounded,
+machine-readable line (emitted by
+[`scripts/auto_qa_report.py`](../scripts/auto_qa_report.py), which the step
+calls unconditionally inside its `continue-on-error` body):
+
+```
+AUTO_QA_SUMMARY: {...}
+```
+
+(for example `AUTO_QA_SUMMARY: {"error_count": 0, "warn_count": 0, "category_count": 0, "findings_total": 0, "overall_status": "pass"}`)
+
+| Key | Meaning |
+|---|---|
+| `error_count` | Scan errors found (same value as the step's `error_count` output) |
+| `warn_count` | Scan warnings found (same value as the step's `warn_count` output) |
+| `category_count` | Distinct categories with at least one finding |
+| `findings_total` | `error_count + warn_count` |
+| `overall_status` | `fail` (any errors), `warn` (warnings only), `pass` (clean); matches the scanner's own exit-code enum (1 errors / 2 warnings / 0 clean) |
+
+Fixed keys only: no message text, no per-finding data, so the line stays
+the same size regardless of registry size or failure volume (the same
+bounding contract `MARKETPLACE_QUALITY_SUMMARY` documents). Grep it from
+the log to get the nightly verdict without reading the Summary tab's
+free-text markdown or the raw `ERROR`/`WARN` lines:
+
+```bash
+gh run view --job <job-id> --log | grep 'AUTO_QA_SUMMARY:'
+```
+
+This is the same CI-observability contract every other workflow in this
+repo already has (`MARKETPLACE_QUALITY_SUMMARY:`, `FUZZ_SUMMARY:`,
+`VALIDATE_JSON_SUMMARY:`, `PYTHON_UNIT_TESTS_SUMMARY:` /
+`TS_UNIT_TESTS_SUMMARY:`, `REGISTRY_DRIFT_SUMMARY:`,
+`RENDER_SMOKE_SUMMARY:`); `marketplace-auto-qa.yml` was the last one
+without it (tracked as issue [#1110](https://github.com/kubestellar/console-marketplace/issues/1110)'s folded
+telemetry variant, landed with its script half; no workflow edit was
+needed because the scan step already calls the script). The contract is
+pinned by [`tests/auto-qa-summary-drift.test.mjs`](../tests/auto-qa-summary-drift.test.mjs).
 
 ## Triage
 
