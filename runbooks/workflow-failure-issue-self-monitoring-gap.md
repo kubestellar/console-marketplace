@@ -25,9 +25,17 @@ workflow forbidding the self-reference.
 
 The two-part diff in #941 must **not** be re-applied as written: the
 `workflow_run` self-reference it depends on is not possible on GitHub Actions.
-SLO 11 needs a different mechanism (for example a second, separate watcher
-workflow, or a scheduled self-check step); that decision is tracked in
-[the runbook-currency issue](https://github.com/kubestellar/console-marketplace/issues/1073).
+The replacement mechanism is **decided but not yet landed**: on 2026-12-04 the
+maintainer chose Option B on [#1073](https://github.com/kubestellar/console-marketplace/issues/1073)
+- a second watcher workflow (`workflow-failure-watcher.yml`) that watches
+`Open Issue on Workflow Failure` by name and files under a distinct label,
+with the monitor's own watch list naming the watcher back, so the pair
+mutually monitor each other and no third layer is needed (mutual watch
+between two distinct files is valid; only same-file self-reference is
+rejected). The decision was orphaned when #1073 closed four minutes later on
+its docs-only half; the live tracker for landing it, with the exact workflow
+replacement text, is [issue #1095](https://github.com/kubestellar/console-marketplace/issues/1095).
+Manual detection below remains the only working mechanism until that lands.
 
 ## Detecting a Failure Manually (the only mechanism while the gap is open)
 
@@ -50,5 +58,5 @@ This runbook's "Current Status" should be updated whenever the gap's state
 changes on `main`: cite the merging PR and, if the mechanism fired, the run
 number. Do not mark it RESOLVED by re-applying #941's diff; a valid closure
 needs a mechanism that does not rely on a `workflow_run` self-reference
-(see the decision tracked in
-[the runbook-currency issue](https://github.com/kubestellar/console-marketplace/issues/1073)).
+(the decided mechanism, mutual watch, is tracked in
+[issue #1095](https://github.com/kubestellar/console-marketplace/issues/1095)).
