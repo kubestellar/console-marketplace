@@ -327,19 +327,35 @@ The sampled ids live in `e2e/console-render-smoke/smoke-sample.json`. Add a `das
 
 ### Bumping the console pin
 
-`ts-unit-tests.yml`, `marketplace-quality.yml`, `marketplace-auto-qa.yml`, and
-`console-render-smoke.yml` each sparse-checkout a small slice of `kubestellar/console` and pin it to an explicit
-commit SHA via `ref:` on the `actions/checkout` step, so CI is reproducible and
-doesn't silently break when console's default branch moves.
+`ts-unit-tests.yml`, `marketplace-quality.yml`, `marketplace-auto-qa.yml`,
+`console-render-smoke.yml`, and `console-registry-drift.yml` each
+sparse-checkout a small slice of `kubestellar/console` through the shared
+composite action `.github/actions/checkout-console-pin`, which holds the
+pinned commit SHA in its `ref:` so CI is reproducible and doesn't silently
+break when console's default branch moves. The pin lives in exactly one
+place: the action's `action.yml`.
 
-Bump all three pins together (they should stay in sync) whenever you make a
-marketplace-side change that relies on a newer console card/hook/locale
-contract:
+Bump it whenever you make a marketplace-side change that relies on a newer
+console card/hook/locale contract:
 
 1. Find the console commit you need: `git -C /path/to/console rev-parse main`
    (or the SHA of the specific console PR that introduced the contract change).
-2. Update the `ref:` value in all three workflows above to that SHA.
-3. Open a PR with just that change and confirm the affected workflows pass.
+2. Update the `ref:` value in `.github/actions/checkout-console-pin/action.yml`
+   to that SHA.
+3. Regenerate the golden snapshot so `tests/test_ts_parsing_golden.py` keeps
+   pinning `ts_parsing.py` against the source CI actually checks out: copy
+   console's `web/src/components/cards/cardRegistry*.ts` and
+   `cardDescriptors.registry.ts` over
+   `tests/fixtures/console_registry_snapshot/web/src/components/cards/`, rerun
+   the parser to rewrite `expected.json`, and update the SHA in the snapshot
+   README's code block. The exact commands are in
+   `tests/fixtures/console_registry_snapshot/README.md` § Regenerating.
+4. Open a PR with those changes and confirm the affected workflows pass.
+
+All three SHA sites (the action's `ref:`, `expected.json`'s `console_pin`, and
+the snapshot README's code block) must agree;
+`tests/test_console_pin_consistency.py` fails the unit-test suite if they
+drift apart, with a message naming the site that moved.
 
 Note on card-type validation: the quality gate's "which card types exist"
 answer prefers console's published `card-registry-manifest.json` (present in
