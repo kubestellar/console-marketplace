@@ -226,3 +226,61 @@ def test_placeholder_presets_use_status_suffixed_card_type():
             f"the placeholder flag is stale or the CNCF placeholder "
             f"dispatch contract is broken"
         )
+
+
+# ─── Unimplemented-status self-classification (#1093/#1107) ────────────────
+#
+# check_card_type_existence's ``*_status`` fallback passes an unregistered
+# card type only when the preset self-classifies: ``_placeholder: true`` or a
+# marketplace-local component directory. The Auto-QA "Card Type Existence"
+# warning (#1107) is the nightly face of the same rule: a shipped preset
+# whose card_type is in console's registry nowhere (verified against the
+# pinned snapshot), has no local component, and carries no placeholder flag,
+# renders as a permanently empty card with no banner - it must not ship
+# silently. This invariant re-states the gate's classification as a
+# repo-tree check so the shipped tree cannot regress even on a PR where the
+# cross-repo gate's console checkout is unavailable.
+
+def test_unimplemented_status_presets_self_classify_as_placeholder():
+    """A ``*_status`` preset that is neither console-registered nor locally
+    implemented must carry ``_placeholder: true`` (#499 contract), or it is
+    the #1093/#1107 empty-card shape: warned at by the nightly Auto-QA scan
+    with nothing in CI on the PR itself."""
+    console_types = _snapshot_console_card_types()
+    cards_dir = REPO_ROOT / "web" / "src" / "components" / "cards"
+    offenders = []
+    for f in CARD_PRESETS + PRESETS:
+        d = _load(f)
+        ct = d.get("card_type", "")
+        if not (isinstance(ct, str) and ct.endswith("_status")):
+            continue
+        if ct in console_types:
+            continue  # console registers it: renders, no flag needed
+        if (cards_dir / ct).is_dir():
+            continue  # marketplace-local implementation
+        if d.get("_placeholder") is True:
+            continue  # self-classified placeholder: banner explains the card
+        offenders.append((f.relative_to(REPO_ROOT), ct))
+    assert not offenders, (
+        "status-suffixed presets that are unregistered in console, have "
+        "no marketplace-local component, and carry no `_placeholder` flag "
+        f"(they render as empty cards with no banner - see #1107): "
+        f"{offenders}"
+    )
+
+
+def _snapshot_console_card_types():
+    """Card types console registers, per the pinned golden snapshot.
+
+    Mirrors the gate's own union (``ts_parsing.get_all_console_card_types``
+    over the snapshot's cards dir) so this invariant and the cross-repo gate
+    classify from the same evidence. The snapshot has no manifest, so the
+    three regex-parsed sources are the union, same as the gate's fallback.
+    """
+    from scripts.validate_marketplace_lib import ts_parsing as tp
+
+    cards_dir = (
+        REPO_ROOT / "tests" / "fixtures" / "console_registry_snapshot"
+        / "web" / "src" / "components" / "cards"
+    )
+    return tp.get_all_console_card_types(str(cards_dir))
