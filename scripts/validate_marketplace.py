@@ -66,6 +66,7 @@ from validate_marketplace_lib.checks_schema import (
     check_naming_conventions,
     get_registry_entries,
     check_registry_consistency,
+    check_preset_metadata_consistency,
     get_all_marketplace_card_types,
 )
 from validate_marketplace_lib.checks_console import (
@@ -108,6 +109,7 @@ def main():
         check_theme_schema=check_theme_schema,
         check_naming_conventions=check_naming_conventions,
         check_registry_consistency=check_registry_consistency,
+        check_preset_metadata_consistency=check_preset_metadata_consistency,
         check_card_type_existence=check_card_type_existence,
         check_i18n_keys=check_i18n_keys,
         check_cors_proxy=check_cors_proxy,

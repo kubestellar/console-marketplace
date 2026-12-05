@@ -31,6 +31,7 @@ from .checks_schema import (
     check_theme_schema as _check_theme_schema,
     check_naming_conventions as _check_naming_conventions,
     check_registry_consistency as _check_registry_consistency,
+    check_preset_metadata_consistency as _check_preset_metadata_consistency,
 )
 from .checks_console import (
     check_card_type_existence as _check_card_type_existence,
@@ -73,6 +74,7 @@ def main(
     check_theme_schema=_check_theme_schema,
     check_naming_conventions=_check_naming_conventions,
     check_registry_consistency=_check_registry_consistency,
+    check_preset_metadata_consistency=_check_preset_metadata_consistency,
     check_card_type_existence=_check_card_type_existence,
     check_i18n_keys=_check_i18n_keys,
     check_cors_proxy=_check_cors_proxy,
@@ -118,6 +120,7 @@ def main(
     check_theme_schema(base, results)
     check_naming_conventions(base, results)
     check_registry_consistency(base, results)
+    check_preset_metadata_consistency(base, results)
     check_duplication(base, results)
     # Content-integrity gate for the SHA-pinned downloadUrls (issue
     # #1070): runs after the file-existence checks it depends on. The

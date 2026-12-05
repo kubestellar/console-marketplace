@@ -887,7 +887,7 @@
     {
       "id": "cncf-cubefs",
       "name": "CubeFS",
-      "description": "CubeFS distributed file system health, volume status, and metadata server metrics.",
+      "description": "CubeFS distributed file system health, volume status, and node topology.",
       "author": "kubestellar",
       "authorGithub": "aashu2006",
       "version": "1.0.0",
@@ -1016,7 +1016,7 @@
     },
     {
       "id": "cncf-cilium",
-      "name": "Cilium Status",
+      "name": "Cilium",
       "description": "Cilium eBPF networking, network policy enforcement, and Hubble flow visibility.",
       "author": "Pranjal6955",
       "authorGithub": "Pranjal6955",
@@ -1514,7 +1514,7 @@
     {
       "id": "cncf-lima",
       "name": "Lima",
-      "description": "Lima virtual machine instances, port forwarding status, and resource usage.",
+      "description": "Lima virtual machine instances, runtime health, and resource usage.",
       "author": "Community",
       "version": "1.0.0",
       "downloadUrl": "https://raw.githubusercontent.com/kubestellar/console-marketplace/56de485a64b85316429ad5d82db018a12c1df2fd/presets/cncf-lima.json",
@@ -1593,7 +1593,7 @@
     {
       "id": "cncf-notary",
       "name": "Notary",
-      "description": "Notary container image signing status, trust policies, and signature verification.",
+      "description": "Notary container image signing status and trust policies.",
       "author": "Community",
       "version": "0.0.1",
       "downloadUrl": "https://raw.githubusercontent.com/kubestellar/console-marketplace/56de485a64b85316429ad5d82db018a12c1df2fd/presets/cncf-notary.json",
@@ -1678,7 +1678,7 @@
     {
       "id": "cncf-openkruise",
       "name": "OpenKruise",
-      "description": "OpenKruise advanced workload status, sidecar injection, and image pre-pulling progress.",
+      "description": "OpenKruise advanced workload status and sidecar injection.",
       "author": "Community",
       "authorGithub": "XxSURYANSHxX",
       "version": "0.1.0",
@@ -1785,7 +1785,7 @@
     },
     {
       "id": "cncf-thanos",
-      "name": "Thanos Status",
+      "name": "Thanos",
       "description": "Global metrics view, store gateway health, and query status for Thanos clusters.",
       "author": "Pranjal6955",
       "authorGithub": "Pranjal6955",

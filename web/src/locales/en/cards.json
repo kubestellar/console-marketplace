@@ -1,6 +1,6 @@
 {
   "active_alerts": {
-    "title": "Active Alerts",
+    "title": "Prometheus Alerts",
     "description": "Displays active Prometheus alerts across the cluster"
   },
   "argocd_applications": {
@@ -369,7 +369,7 @@
     "description": "Shows OLM operator subscription and install plan status"
   },
   "pod_issues": {
-    "title": "Pod Issues",
+    "title": "Pod Health Monitor",
     "description": "Shows pods in error or degraded state"
   },
   "rook_status": {
@@ -421,7 +421,7 @@
     "description": "Shows Volcano batch scheduling job and queue status"
   },
   "warning_events": {
-    "title": "Warning Events",
+    "title": "Warning Event Stream",
     "description": "Shows recent Kubernetes warning events"
   },
   "wasmcloud_status": {
