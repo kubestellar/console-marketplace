@@ -15,10 +15,6 @@
     "title": "Backstage",
     "description": "Shows Backstage developer portal status"
   },
-  "buildpacks_status": {
-    "title": "Cloud Native Buildpacks",
-    "description": "Displays Cloud Native Buildpacks builder status"
-  },
   "buildpacksStatus": {
     "noImages": "No Buildpacks images found",
     "searchPlaceholder": "Search Buildpacks images…"
@@ -66,10 +62,6 @@
   "contour_status": {
     "title": "Contour",
     "description": "Displays Contour ingress controller status"
-  },
-  "coredns_status": {
-    "title": "CoreDNS",
-    "description": "Shows CoreDNS DNS server health and query metrics"
   },
   "corednsStatus": {
     "noServers": "No CoreDNS servers found",
@@ -185,10 +177,6 @@
     "title": "KServe",
     "description": "Displays KServe model serving inference service status"
   },
-  "kubeflow_status": {
-    "title": "Kubeflow",
-    "description": "Shows Kubeflow ML pipeline and notebook status"
-  },
   "kubeflowStatus": {
     "allResources": "All Resources",
     "pipelineRuns": "Pipeline Runs",
@@ -263,10 +251,6 @@
     "title": "Network Overview",
     "description": "Network ingress, services, and connectivity summary"
   },
-  "notary_status": {
-    "title": "Notary",
-    "description": "Shows Notary content trust and image signing status"
-  },
   "notaryStatus": {
     "fetchError": "Failed to fetch Notary status",
     "fetchErrorHint": "Check that the Notary operator is reachable and the API is available",
@@ -300,10 +284,6 @@
   "openfga_status": {
     "title": "OpenFGA",
     "description": "Shows OpenFGA fine-grained authorization store status"
-  },
-  "openkruise_status": {
-    "title": "OpenKruise",
-    "description": "Displays OpenKruise extended workload status"
   },
   "openkruiseStatus": {
     "allResources": "All Resources",

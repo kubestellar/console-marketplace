@@ -1,14 +1,13 @@
 """Unit tests for ``scripts/render_smoke_summary.py``.
 
-Covers the standalone CI-observability summary script for the
-``console-render-smoke.yml`` gap (same gap class as fuzz.yml #597,
-validate-json.yml #621, the unit-test workflows #636, and
-console-registry-drift.yml #1089). The script is not yet wired into the
-workflow (that edit lives under ``.github/workflows/``, which this
-project's automated-PR token cannot push), so these tests exercise it
-directly against synthetic marketplace checkouts and Playwright-report
-fixtures shaped like the real ``results.json`` console's pinned
-``web/playwright.config.ts`` writes when ``CI: true``.
+Covers the CI-observability summary script for the ``console-render-smoke.yml``
+gap (same gap class as fuzz.yml #597, validate-json.yml #621, the unit-test
+workflows #636, and console-registry-drift.yml #1089). The script is wired
+into the workflow by its "Render smoke observability summary" step
+(``if: always()``); these tests exercise it directly against synthetic
+marketplace checkouts and Playwright-report fixtures shaped like the real
+``results.json`` console's pinned ``web/playwright.config.ts`` writes when
+``CI: true``.
 """
 import json
 import os

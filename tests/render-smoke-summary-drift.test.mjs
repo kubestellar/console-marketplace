@@ -4,10 +4,10 @@ import test from 'node:test';
 
 // Guards the render-smoke summary contract (runbooks/render-smoke-ci-summary-gap.md):
 // the script half of SLO 15 exists and emits the record the runbook documents, the
-// runbook/SLO/README references stay intact, and the workflow wiring stays pending
-// exactly as the runbook's Current Status says (the workflow edit needs the
-// `workflows` permission this repo's automated-PR token does not carry, so these
-// tests fail if someone claims the wiring landed without the workflow file changing).
+// runbook/SLO/README references stay intact, and the workflow wiring has landed
+// exactly as the runbook's Current Status says (a workflows-permission lane pushed
+// it, closing the last summary-less workflow in the repo; these tests fail if
+// someone removes the workflow step while the runbook still says it is wired).
 
 const script = readFileSync(new URL('../scripts/render_smoke_summary.py', import.meta.url), 'utf8');
 const tests_py = readFileSync(new URL('../tests/test_render_smoke_summary.py', import.meta.url), 'utf8');
@@ -40,32 +40,39 @@ test('the unit-test suite exists for the script', () => {
   assert.match(tests_py, /read_sample/);
 });
 
-test('the runbook exists, documents the pending workflow wiring, and names the record keys', () => {
+test('the runbook exists, documents the landed workflow wiring, and names the record keys', () => {
   assert.match(runbook, /## Current Status/);
-  assert.match(runbook, /not yet called by `console-render-smoke\.yml`/);
+  assert.match(runbook, /\*\*Landed 2026-12-05\*\*/);
   assert.match(runbook, /RENDER_SMOKE_SUMMARY: \{\.\.\.\}/);
   for (const key of ['sample_total', 'registry_coverage_pct', 'tests_flaky', 'overall_status']) {
     assert.ok(runbook.includes(`\`${key}\``), `runbook must document the ${key} key`);
   }
 });
 
-test('SLO 15 tracks the render-smoke summary record and states its not-met status', () => {
+test('SLO 15 tracks the render-smoke summary record and states its met status', () => {
   const row = slo.split('\n').find((line) => line.startsWith('| 15 |'));
   assert.ok(row, 'SLO.md lost its SLO 15 row for the render-smoke summary record');
   assert.match(row, /render-smoke-ci-summary-gap\.md/, 'SLO 15 must link the runbook');
-  assert.match(row, /\*\*not met\*\*/, 'SLO 15 row must state the wiring is still pending');
+  assert.match(row, /\*\*met since/, 'SLO 15 row must state the wiring landed (same phrasing as SLO 13/14)');
 });
 
 test('README links the render-smoke summary runbook', () => {
   assert.ok(readme.includes('runbooks/render-smoke-ci-summary-gap.md'));
 });
 
-test('the workflow wiring is still pending, matching the runbook Current Status', () => {
-  // If this fails, the workflow step landed: update the runbook's Current
-  // Status, SLO 15's mechanism column, and this test together in that PR.
-  assert.doesNotMatch(
+test('the workflow wiring has landed, matching the runbook Current Status', () => {
+  // The workflows-permission lane pushed the runbook's step. If this fails,
+  // the workflow step was removed: update the runbook's Current Status,
+  // SLO 15's mechanism column, and this test together in that PR.
+  assert.match(
     workflow,
     /render_smoke_summary\.py/,
-    'console-render-smoke.yml now calls render_smoke_summary.py; flip the runbook Current Status, SLO 15, and this test',
+    'console-render-smoke.yml no longer calls render_smoke_summary.py; flip the runbook Current Status, SLO 15, and this test',
   );
+  // The step must run on green and red runs alike, and feed the step's own
+  // outcome to the script (the runbook contract).
+  assert.match(workflow, /if: always\(\)/);
+  assert.match(workflow, /steps\.smoke\.outcome/);
+  assert.match(workflow, /id: smoke/);
+  assert.match(workflow, /actions\/setup-python@/);
 });

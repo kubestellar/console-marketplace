@@ -34,15 +34,15 @@ script behind it.
 
 ## Current Status
 
-> **Script half landed; workflow wiring pending.**
+> **Landed 2026-12-05** (workflow wiring pushed by a workflows-permission lane).
 > [`scripts/render_smoke_summary.py`](../scripts/render_smoke_summary.py) computes the
-> record (see below) and is unit-tested in
-> [`tests/test_render_smoke_summary.py`](../tests/test_render_smoke_summary.py). It is
-> not yet called by `console-render-smoke.yml` — that edit lives under
-> `.github/workflows/`, which this repo's automated-PR token cannot push (the same
-> blocker the fuzz.yml/validate-json.yml runbooks document). The exact replacement for
-> the workflows-permission lane or a human is preserved under "Applying the Fix" below.
-> Until it lands, run the script by hand:
+> record (see below), is unit-tested in
+> [`tests/test_render_smoke_summary.py`](../tests/test_render_smoke_summary.py), and is
+> now called by `console-render-smoke.yml`'s "Render smoke observability summary"
+> step (`if: always()`, after "Run render smoke-test"), so every run — green or red —
+> writes the summary table and the `RENDER_SMOKE_SUMMARY:` record line. The exact
+> step text applied is preserved under "Applying the Fix" below. The script can still
+> be run by hand:
 >
 > ```bash
 > python3 scripts/render_smoke_summary.py \
@@ -55,8 +55,8 @@ script behind it.
   type, share of `registry.json` entries exercised) without opening the raw step log.
 - You are watching the sample grow over time and want the registry-coverage number
   (`registry_coverage_pct`) the sample currently buys, to decide whether to add ids.
-- You are a maintainer or a workflows-permission lane applying the step below, and
-  want the exact text to paste.
+- You are a maintainer reviewing the landed step below and want the exact text as
+  it was applied.
 
 ## What the record contains
 
@@ -76,11 +76,13 @@ Counts are bounded by the committed sample file and Playwright's fixed outcome s
 never by unbounded input. No per-test names, no exporter, no external data flow:
 stdout / `$GITHUB_STEP_SUMMARY` only.
 
-## Applying the Fix (workflow wiring, needs the `workflows` permission)
+## Applying the Fix (workflow wiring — applied 2026-12-05)
 
 Add one step to the `render-smoke` job in `.github/workflows/console-render-smoke.yml`,
 after "Run render smoke-test" and before the failure-only steps (order keeps the
-record next to the results it describes; `if: always()` so a red run still gets it):
+record next to the results it describes; `if: always()` so a red run still gets it).
+This edit needed the `workflows` permission and was applied by a
+workflows-permission lane on 2026-12-05; the text below is the step as it landed:
 
 ```yaml
       - name: Render smoke observability summary
@@ -97,10 +99,10 @@ record next to the results it describes; `if: always()` so a red run still gets 
 
 This needs `id: smoke` on the existing "Run render smoke-test" step (so its outcome
 can feed `--test-status` when the JSON report was not written, e.g. on a build
-failure), and `actions/setup-python` before it (the job currently installs only
-Node). The script exits non-zero exactly when the run failed or a sample id does not
-resolve, so a red run keeps failing the job while a green run adds the record with no
-behavior change.
+failure), and `actions/setup-python` before it (the job otherwise installs only
+Node). All three landed together. The script exits non-zero exactly when the run
+failed or a sample id does not resolve, so a red run keeps failing the job while a
+green run adds the record with no behavior change.
 
 ## Verification
 
