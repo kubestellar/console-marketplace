@@ -51,6 +51,42 @@ def _marketplace_local_card_dirs(base, card_types):
     return local
 
 
+# Mirrors T_CALL_RE in web/src/test/cardI18nKeys.test.ts (issue #1063): a
+# static t('ns.key') call. Template-literal calls are not statically
+# resolvable and are intentionally skipped, same as the test.
+_T_CALL_RE = re.compile(r"\bt\(\s*['\"]([a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)+)['\"]")
+
+
+def _card_t_namespaces(comp_dir):
+    """CamelCase i18n namespaces a card component actually renders through.
+
+    Components in this repo render translations via camelCase namespaces
+    (``t('corednsStatus.noResults')``) while the registry ``card_type`` is
+    snake_case (``coredns_status``). The i18n gate historically checked only
+    the card_type spelling, so cards.json grew snake_case twins that nothing
+    reads (issue #1102). This extracts the namespaces the component really
+    uses, from the same static-literal shape the TS regression test reads.
+    """
+    namespaces = set()
+    for root, _dirs, files in os.walk(comp_dir):
+        for f in files:
+            if not f.endswith((".ts", ".tsx")) or ".test." in f or ".spec." in f:
+                continue
+            try:
+                source = open(os.path.join(root, f), encoding="utf-8").read()
+            except OSError:
+                continue
+            for match in _T_CALL_RE.finditer(source):
+                key = match.group(1)
+                # `t('common:common.failed')`-style explicit namespace
+                # prefixes resolve against console's shared bundles, not
+                # cards.json (same exclusion as the TS test).
+                if ":" in key:
+                    continue
+                namespaces.add(key.split(".")[0])
+    return namespaces
+
+
 def check_card_type_existence(base, console_path, results):
     """Check that marketplace card_types exist in console's card registry."""
     registry_ts = os.path.join(console_path, "web/src/components/cards/cardRegistry.ts")
@@ -141,11 +177,45 @@ def check_i18n_keys(base, console_path, known_types, results):
         load_keys_from(marketplace_cards_json_path)
 
     for ct in sorted(known_types):
-        # Check for the card_type as a key or prefix
-        has_key = any(k == ct or k.startswith(f"{ct}.") or k.startswith(f"{ct}_")
-                      for k in all_keys)
-        if not has_key:
-            results.warn("i18n", f"`{ct}` has no translation keys in cards.json")
+        # Component directories are mostly the card_type verbatim
+        # (coredns_status) but at least one predates that convention
+        # (buildpacks_status vs buildpacks-status), so try the kebab-case
+        # spelling too.
+        comp_dir = os.path.join(base, "web/src/components/cards", ct)
+        if not os.path.isdir(comp_dir):
+            kebab = os.path.join(
+                base, "web/src/components/cards", ct.replace("_", "-")
+            )
+            if os.path.isdir(kebab):
+                comp_dir = kebab
+        if os.path.isdir(comp_dir):
+            # This card has a marketplace-local component: check the
+            # camelCase namespaces it actually renders through (issue #1102).
+            # The card_type-prefix rule alone would pass on an unread
+            # snake_case twin while the real namespace is missing - exactly
+            # the #1063 bug class this gate arm exists to catch.
+            namespaces = _card_t_namespaces(comp_dir)
+            if not namespaces:
+                # No statically-resolvable t() calls (template-literal-only
+                # component): fall back to the card_type rule rather than
+                # warn on nothing.
+                namespaces = {ct}
+            for ns in sorted(namespaces):
+                if not any(k == ns or k.startswith(f"{ns}.") for k in all_keys):
+                    results.warn(
+                        "i18n",
+                        f"`{ct}` renders through namespace `{ns}` with no "
+                        f"translation keys in cards.json",
+                    )
+        else:
+            # Preset-only card (no local component): the snake_case
+            # card_type spelling is the only convention available.
+            has_key = any(
+                k == ct or k.startswith(f"{ct}.") or k.startswith(f"{ct}_")
+                for k in all_keys
+            )
+            if not has_key:
+                results.warn("i18n", f"`{ct}` has no translation keys in cards.json")
 
 
 def check_cors_proxy(base, console_path, known_types, results):
