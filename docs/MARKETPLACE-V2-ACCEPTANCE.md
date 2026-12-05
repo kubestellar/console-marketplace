@@ -23,12 +23,13 @@ Every card preset that has a component in this repository ships a live-data fetc
 - **For new cards**: the reviewer rubric requires a live fetcher or an explicit written static rationale in the PR body. There is deliberately no automated check: whether a data source is reachable is not statically decidable.
 - **History**: the four static-demo-data incidents (#687 kubeflow, #694 buildpacks/coredns/notary, #1035 openyurt, #804 tech-debt port) were each fixed card-by-card after users saw stale data; this requirement exists so the next card does not need an incident to get a fetcher.
 
-### 2. Demo data and `isDemoData` wiring (status: Gated console-side; Rubric here)
+### 2. Demo data and `isDemoData` wiring (status: Gated — badge wiring console-side, demo payload shape in this repo's CI; Rubric for live-vs-demo parity)
 
-A card that falls back to demo data must say so on screen (the `isDemoData` badge), and the demo payload must have the same shape as the live payload so the fallback cannot mask a schema drift.
+A card that falls back to demo data must say so on screen (the `isDemoData` badge), and the demo payload must have the same shape as the live payload so the fallback cannot mask a schema drift. What is gated and what is rubric-only splits three ways:
 
-- **Enforced today**: console-side, by `web/src/components/cards/__tests__/cardWiringInvariants.test.ts` (kubestellar/console#25252), where the card source of truth lives. The earlier marketplace validator arms (`check_demo_data`, `check_is_demo_data_wiring`, `check_consecutive_failures`) were retired in #1091 as dead code: they parsed registry patterns console had deleted before the 2026-10-01 pin, so they emitted zero findings while appearing green for about two months.
-- **For new cards**: the reviewer rubric requires demo data that parses to the same shape the fetcher returns, and confirms the demo badge appears when the fetcher is offline in a local Console.
+- **Badge wiring (Gated, console-side)**: `web/src/components/cards/__tests__/cardWiringInvariants.test.ts` (kubestellar/console#25252), where the card source of truth lives, fails a console PR where a card reports loading state without passing `isDemoData` through, or uses a `useCached*` hook without forwarding `consecutiveFailures`. It checks wiring only — not payload shape. The earlier marketplace validator arms (`check_demo_data`, `check_is_demo_data_wiring`, `check_consecutive_failures`) were retired in #1091 as dead code: they parsed registry patterns console had deleted before the 2026-10-01 pin, so they emitted zero findings while appearing green for about two months.
+- **Demo payload shape (Gated, this repository)**: `web/src/components/cards/demoDataShape.test.ts` and the per-card `demoData.test.ts` files pin the required fields and value types of each local card family's demo payload, and run in this repository's vitest CI. This covers the six card families with components here; preset-only entries have no demo payload in this repository to check.
+- **Live-vs-demo parity (Rubric)**: nothing automated performs a live-vs-demo comparison — five of the six local hooks are demo-only stubs (`useDemoOnlyCard`), and `openyurt_status`'s live fetch is opt-in behind a build flag — so whether a demo payload matches what the fetcher actually returns is verified at review time. The reviewer rubric requires demo data that parses to the same shape the fetcher returns, and confirms the demo badge appears when the fetcher is offline in a local Console.
 
 ### 3. Unified controls (status: Open — Gated when the validator check lands)
 
@@ -48,7 +49,7 @@ Every registry entry resolves to an installable target: the `downloadUrl` points
 
 A new preset, dashboard, theme, or card family is reviewed against a written rubric rather than ad-hoc reviewer judgment, so the quality bar does not depend on which maintainer happens to review.
 
-- **Enforced today**: the [preset review rubric in CONTRIBUTING.md](../CONTRIBUTING.md#preset-review-rubric). The rubric is the single place a marketplace preset's demo data gets reviewed since the #1091 retirement (see requirement 2).
+- **Enforced today**: the [preset review rubric in CONTRIBUTING.md](../CONTRIBUTING.md#preset-review-rubric). The rubric is the single place a marketplace preset's demo data gets reviewed since the #1091 retirement (see requirement 2 — whose badge wiring and demo payload shape halves are CI-gated; the live-vs-demo parity half is rubric-only).
 - **Non-goals**: the rubric does not gate themes and dashboards beyond the existing schema and shape checks; those submissions stay on the manual verification checklist that CONTRIBUTING already defines.
 
 ## Definition of done for the roadmap item
