@@ -42,9 +42,13 @@ on the alert's watch list at all, rather than being added to it by a later PR.
 >    crash.
 > 2. `.github/workflows/workflow-failure-issue.yml` now exists: it subscribes to
 >    `workflow_run` `completed` events for `JSON Fuzzing`, `CodeQL Analysis`,
->    `OpenSSF Scorecard`, **and** `Stale Issues`, and on a `schedule`/`workflow_dispatch`
->    failure either opens a new issue (labeled `workflow-failure`, linking back to this
->    runbook) or comments on the existing open one for that workflow. This covers
+>    `OpenSSF Scorecard`, **and** `Stale Issues` (plus the later additions named in
+>    the SLO table), and on a `schedule`/`workflow_dispatch` failure either opens a
+>    new issue (labeled `workflow-failure`, linking back to this runbook) or
+>    comments on the existing open one for that workflow. `Startup Failure Patrol`
+>    joined the watch list when the patrol landed: a `workflow_run` arm can observe
+>    the patrol's own ordinary failures (unlike the `startup_failure` runs it
+>    patrols), so a dead patrol is not silent. This covers
 >    `codeql.yml`/`scorecard.yml` (tracked by #573) and `stale.yml` (tracked by #607) in
 >    the same change.
 >
@@ -108,6 +112,7 @@ on the alert's watch list at all, rather than being added to it by a later PR.
 | `fuzz.yml` | Mon 03:00 | A real Atheris crash now fails the step and the run (the `\|\| true` swallow is fixed); `workflow-failure-issue.yml` files/updates a `workflow-failure`-labeled issue on a `schedule`/`workflow_dispatch` failure | Issues search: `label:workflow-failure "JSON Fuzzing" in:title`, or Actions → `JSON Fuzzing` → latest run |
 | `codeql.yml` | Mon 04:00 | `workflow-failure-issue.yml` files/updates a `workflow-failure`-labeled issue on a `schedule`/`workflow_dispatch` failure | Issues search: `label:workflow-failure "CodeQL Analysis" in:title`, or Actions → `CodeQL Analysis` → latest run |
 | `scorecard.yml` | Mon 06:00 | `workflow-failure-issue.yml` files/updates a `workflow-failure`-labeled issue on a `schedule`/`workflow_dispatch` failure | Issues search: `label:workflow-failure "OpenSSF Scorecard" in:title`, or Actions → `OpenSSF Scorecard` → latest run |
+| `startup-failure-patrol.yml` | Daily 08:13 UTC | The patrol queries the Actions API for `pull_request_target` runs concluded `startup_failure` over a 26-hour lookback and files/comments a deduplicated `workflow-failure`-labeled issue (the only viable detector: a `workflow_run` arm can never observe a `startup_failure` source run). Its own ordinary failures alert via `workflow-failure-issue.yml`, which watches `Startup Failure Patrol` | Issues search: `label:workflow-failure "pull_request_target startup_failure burst" in:title`, or Actions → `Startup Failure Patrol` → latest run |
 
 `workflow-failure-issue.yml` only fires on `schedule`/`workflow_dispatch` runs (not on
 `push`/`pull_request` runs of `codeql.yml`/`scorecard.yml`), and only files/comments once
@@ -422,20 +427,22 @@ done
    completions it should have caught). The only reliable detection surface is a
    **scheduled patrol that queries the Actions API** (`gh api .../actions/runs`
    filtered on `conclusion == "startup_failure"`, as the manual command above
-   does); the spec's tested script half is committed here as
-   `scripts/startup_failure_patrol.sh` (issue #1110 step 1; its `list-runs` mode
-   is exactly the manual command, regression-tested by
-   `scripts/test_startup_failure_patrol.sh`). A landed, security-reviewed
-   reference for the workflow half is kubestellar/homebrew-tap PR #835 (hardened
-   by homebrew-tap#836/#838); the folded original spec is in console-kb#3980.
-   The workflow half, like the watch-list edit, lives under
-   `.github/workflows/` and needs the `workflows` permission to land.
+   does); console-kb#3980 carries the folded original spec. **Landed:** the patrol
+   exists as [`startup-failure-patrol.yml`](../.github/workflows/startup-failure-patrol.yml)
+   (daily 08:13 UTC cron, 26-hour lookback), running the regression-tested
+   `scripts/startup_failure_patrol.sh` from issue #1110 step 1 (its `list-runs`
+   mode is exactly the manual command); the shape follows
+   kubestellar/homebrew-tap PR #835, hardened by
+   homebrew-tap#836/#838. `workflow-failure-issue.yml` watches
+   `Startup Failure Patrol` so the patrol's own ordinary failures alert, and SLO 12
+   records the patrol as its detection mechanism.
    **The escalation threshold, made explicit:** a burst day on which 100% of this
    repository's `pull_request_target` runs fail (the conveniences never run at all
    that day, as on 2026-12-04) crosses "materially delays PR processing" — on the
    next such day, file the detection-proposal issue rather than waiting for a
    multi-day streak. A shorter burst with any successful `pull_request_target` run
-   does not cross it.
+   does not cross it. The threshold was crossed on 2026-12-05 (23/23 runs, issue
+   #1110), which is why the patrol landed.
 
 ## Recording the Incident
 
