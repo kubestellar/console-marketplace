@@ -1,6 +1,6 @@
 {
   "version": "2.0.0",
-  "updatedAt": "2026-12-06T16:50:48Z",
+  "updatedAt": "2026-12-06T19:40:55Z",
   "items": [
     {
       "id": "sre-overview",
@@ -1925,22 +1925,30 @@
       "id": "cncf-metal3",
       "name": "Metal3",
       "description": "Metal3 bare metal host provisioning and BMC status monitoring.",
-      "author": "kubestellar",
-      "version": "1.0.0",
-      "downloadUrl": "https://raw.githubusercontent.com/kubestellar/console-marketplace/6e95e8795623ae3d707fd5bc8aa62a7681e3b293/presets/cncf-metal3.json",
+      "author": "Community",
+      "version": "0.0.1",
+      "downloadUrl": "https://raw.githubusercontent.com/kubestellar/console-marketplace/56de485a64b85316429ad5d82db018a12c1df2fd/presets/cncf-metal3.json",
       "tags": [
         "cncf",
         "incubating",
-        "provisioning"
+        "provisioning",
+        "help-wanted"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "available",
+      "status": "help-wanted",
       "cncfProject": {
         "maturity": "incubating",
         "category": "Provisioning",
         "website": "https://metal3.io"
       },
+      "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/46",
+      "difficulty": "advanced",
+      "skills": [
+        "TypeScript",
+        "React",
+        "Metal3 API"
+      ],
       "sha256": "98298fbc7853b3673b3b86b0bad8db6180d71f8b33f2a75ffa05305928b3b4a3"
     },
     {
