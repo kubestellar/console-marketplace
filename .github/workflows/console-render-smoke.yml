@@ -65,6 +65,11 @@ jobs:
           cache: 'npm'
           cache-dependency-path: console-pinned/web/package-lock.json
 
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.11'
+
       - name: Install console dependencies
         working-directory: console-pinned/web
         run: npm ci
@@ -96,11 +101,23 @@ jobs:
           npx wait-on http://localhost:4173 --timeout 120000
 
       - name: Run render smoke-test
+        id: smoke
         working-directory: console-pinned/web
         env:
           PLAYWRIGHT_BASE_URL: http://localhost:4173
           MARKETPLACE_ROOT: ${{ github.workspace }}
         run: npx playwright test e2e/marketplace-smoke --project=chromium
+
+      - name: Render smoke observability summary
+        if: always()
+        working-directory: console-pinned/web
+        run: |
+          python3 "$MARKETPLACE_ROOT/scripts/render_smoke_summary.py" \
+            --repo-root "$MARKETPLACE_ROOT" \
+            --results-json test-results/results.json \
+            --test-status "${{ steps.smoke.outcome == 'success' && 'pass' || 'fail' }}"
+        env:
+          MARKETPLACE_ROOT: ${{ github.workspace }}
 
       - name: Show preview server log
         if: failure()
