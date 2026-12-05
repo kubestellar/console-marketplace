@@ -442,6 +442,21 @@ Run the local validation commands above before you open the PR so CI findings ar
 - **Relevant tags**: Use existing tags when possible
 - **Tested**: Make sure your content works when installed into a fresh console
 
+### Preset review rubric
+
+What a reviewer verifies before approving a new card preset or card family (the "community review process" requirement of [Marketplace v2](docs/MARKETPLACE-V2-ACCEPTANCE.md), tracked in [#1079](https://github.com/kubestellar/console-marketplace/issues/1079)). A PR that adds or changes a card preset is reviewed against every item below; a PR that only edits an existing preset's metadata needs only items 1 and 5. This rubric is the single place a marketplace preset's demo data gets reviewed since the retirement of the validator's demo-data arms in #1091 — the console-side wiring test covers the card internals, and this rubric covers what the reviewer can see here.
+
+| # | Reviewer verifies | How |
+|---|-------------------|-----|
+| 1 | **Card type is real** | `card_type` exists in console's `card-registry-manifest.json` (CI checks this via `check_card_type_existence`; if CI is red here, do not approve around it) |
+| 2 | **Live fetcher or written static rationale** | A new card family under `web/src/components/cards/` ships a `use*Status.ts` hook beside its `demoData.ts`. A preset with no local component must state in the PR body why it is preset-only (registered console card, or declared `_placeholder: true` awaiting implementation) |
+| 3 | **Demo data parity** | The `demoData.ts` payload parses to the same shape the fetcher returns — same field names, same value types — so the demo fallback cannot mask a schema drift. Verify in a local Console with the cluster disconnected: the card renders demo rows, not an error state, and shows the demo-data badge |
+| 4 | **Controls parity** | A card that lists, filters, sorts, or paginates rows uses the shared controls (`ResourceControlsHeader` from `web/src/components/cards/shared/`, or `CardControlsHeader`/`CardControlsRow` from `web/src/lib/cards/CardComponents.tsx`) rather than re-implementing a header — the same cluster-filter, search, sort, and page-size affordances every other card in the catalog has |
+| 5 | **i18n keys** | Every user-visible string the component renders goes through `t()` with keys present in `web/src/locales/en/cards.json` (camelCase namespace matching the component, per the i18n check and #1063/#1102) |
+| 6 | **Screenshot** | The PR body shows the card rendering (live or demo data) so a reviewer who does not run the local Console can still see the result; themes must follow the screenshot requirements in the manual verification checklist above |
+
+A reviewer who finds an item unverifiable (for example, no console checkout available for item 3) says so in the review rather than approving silently; the PR author then supplies the evidence. Items 1 and 5 are additionally machine-checked in CI — the rubric rows exist so a red check has a named owner and a green check has a meaning.
+
 ### Tags
 
 | Tag | Use for |
