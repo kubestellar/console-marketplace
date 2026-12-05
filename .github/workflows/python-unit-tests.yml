@@ -44,7 +44,13 @@ jobs:
           python-version: '3.11'
 
       - name: Run shell unit tests
-        run: bash scripts/test_apply-branch-protection.sh
+        # Startup-failure patrol suite wired beside the branch-protection
+        # suite here (not only in its own patrol workflow, which triggers
+        # on schedule/dispatch and so cannot gate a PR that edits the
+        # script) — issue #1116, per issue #1110 step 1's wiring spec.
+        run: |
+          bash scripts/test_apply-branch-protection.sh
+          bash scripts/test_startup_failure_patrol.sh
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
