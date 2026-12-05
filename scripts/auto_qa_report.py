@@ -29,6 +29,18 @@ Also prints `error_count=N` / `warn_count=N` lines suitable for appending
 to `$GITHUB_OUTPUT`, and appends the combined summary to
 `$GITHUB_STEP_SUMMARY` when set.
 
+Finally, prints a single-line `AUTO_QA_SUMMARY: {...}` JSON record with
+fixed keys only (error_count, warn_count, category_count, findings_total,
+overall_status) -- the same CI-observability contract every other workflow
+in this repo already has (`MARKETPLACE_QUALITY_SUMMARY:`,
+`FUZZ_SUMMARY:`, `VALIDATE_JSON_SUMMARY:`, `PYTHON_UNIT_TESTS_SUMMARY:` /
+`TS_UNIT_TESTS_SUMMARY:`, `REGISTRY_DRIFT_SUMMARY:`,
+`RENDER_SMOKE_SUMMARY:`; this was the last one missing, issue #1110's
+folded telemetry variant). Only bounded counts and one status enum go in
+the record (never free-text findings), mirroring the bounding contract
+`validate_marketplace_lib.results.Results._counts()` documents, so the
+line stays fixed-size regardless of registry size or failure volume.
+
 Exit status: always 0 (the scan step itself uses `continue-on-error`; this
 script only shapes whatever scan results it is given).
 """
@@ -48,6 +60,13 @@ from step_summary_io import write_step_summary  # noqa: E402
 # nearly-identical loops below can't silently drift out of sync again.
 PER_CATEGORY_LIMIT = 30
 SUMMARY_LIMIT = 20
+
+# Prefix for the machine-readable CI summary record (the
+# render_summary_json() contract). Grep this marker in CI logs to get the
+# nightly scan's bounded verdict without parsing the free-text markdown or
+# the $GITHUB_OUTPUT lines (which are invisible in logs). Same convention
+# as SUMMARY_PREFIX in validate_marketplace_lib/results.py.
+SUMMARY_PREFIX = "AUTO_QA_SUMMARY:"
 
 
 def group_by_category(scan_data: dict) -> dict:
@@ -110,6 +129,44 @@ def build_manifest(groups: dict) -> dict:
     }
 
 
+def overall_status(error_count: int, warn_count: int) -> str:
+    """The nightly scan's one-word verdict, matching the scanner's exit enum.
+
+    `scripts/validate_marketplace.py` exits 1 for errors, 2 for warnings,
+    0 for clean (`Results.exit_code`); this function maps that same
+    three-way state onto the pass/warn/fail enum every other *_SUMMARY
+    record in this repo uses, so the record's verdict never contradicts
+    the scanner's own exit status.
+    """
+    if error_count > 0:
+        return "fail"
+    if warn_count > 0:
+        return "warn"
+    return "pass"
+
+
+def render_summary_json(
+    error_count: int, warn_count: int, category_count: int
+) -> str:
+    """Render the single-line ``AUTO_QA_SUMMARY: {...}`` record.
+
+    Fixed keys only: two counts already computed by ``main()``, the number
+    of distinct categories with at least one finding (from the manifest
+    already built), their total, and the overall verdict. No free-text
+    messages and no per-finding data, so the line is bounded regardless of
+    how many findings the scan produced (the same bounding contract
+    ``Results._counts()`` documents for ``MARKETPLACE_QUALITY_SUMMARY``).
+    """
+    record = {
+        "error_count": error_count,
+        "warn_count": warn_count,
+        "category_count": category_count,
+        "findings_total": error_count + warn_count,
+        "overall_status": overall_status(error_count, warn_count),
+    }
+    return f"{SUMMARY_PREFIX} {json.dumps(record)}"
+
+
 def write_report(scan_data: dict, out_dir: str) -> dict:
     """Write per-category files, the combined summary, and the manifest.
 
@@ -147,7 +204,7 @@ def main(argv: list | None = None) -> int:
     error_count = len(scan_data.get("errors", []))
     warn_count = len(scan_data.get("warnings", []))
 
-    write_report(scan_data, out_dir)
+    manifest = write_report(scan_data, out_dir)
 
     output_lines = f"error_count={error_count}\nwarn_count={warn_count}\n"
     github_output = os.environ.get("GITHUB_OUTPUT")
@@ -155,6 +212,17 @@ def main(argv: list | None = None) -> int:
         with open(github_output, "a", encoding="utf-8") as fh:
             fh.write(output_lines)
     print(output_lines, end="")
+
+    # Single-line, grep-friendly JSON record for CI-log tooling (see
+    # render_summary_json): the bounded verdict every other workflow in
+    # this repo already emits. Printed after the $GITHUB_OUTPUT lines and
+    # before the step-summary markdown so log pipelines see a stable tail
+    # order: bare counts, record, then markdown.
+    print(
+        render_summary_json(
+            error_count, warn_count, category_count=len(manifest)
+        )
+    )
 
     grouped_path = os.path.join(out_dir, "scan-grouped.md")
     with open(grouped_path, encoding="utf-8") as fh:

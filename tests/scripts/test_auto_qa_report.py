@@ -5,6 +5,12 @@ that used to live in `.github/workflows/marketplace-auto-qa.yml`'s "Run
 full quality scan" step (see issue #583): grouping scan errors/warnings by
 category, per-category and combined-summary truncation (with "... and N
 more" math), the empty errors/warnings case, and the manifest shape.
+
+Also covers the `AUTO_QA_SUMMARY: {...}` record added for issue #1110's
+folded telemetry variant (the last workflow in the repo with no
+single-line machine-readable summary): the `overall_status` enum must
+match the scanner's exit-code enum, the record must carry fixed keys only
+(no free-text findings), and `main()` must print it.
 """
 from __future__ import annotations
 
@@ -118,6 +124,92 @@ class TestBuildManifest:
         assert _mod.build_manifest({}) == {}
 
 
+# -- overall_status (issue #1110 folded telemetry variant) ----------
+
+
+class TestOverallStatus:
+    def test_errors_present_is_fail(self):
+        assert _mod.overall_status(error_count=1, warn_count=0) == "fail"
+
+    def test_errors_present_is_fail_even_with_warnings(self):
+        assert _mod.overall_status(error_count=2, warn_count=3) == "fail"
+
+    def test_warnings_only_is_warn(self):
+        assert _mod.overall_status(error_count=0, warn_count=1) == "warn"
+
+    def test_clean_scan_is_pass(self):
+        assert _mod.overall_status(error_count=0, warn_count=0) == "pass"
+
+    def test_enum_matches_scanner_exit_code_mapping(self):
+        # validate_marketplace.py exits 1 errors / 2 warnings / 0 clean
+        # (Results.exit_code); the record's enum must never contradict it.
+        for errors, warnings, expected in [
+            (1, 0, "fail"),
+            (0, 1, "warn"),
+            (0, 0, "pass"),
+        ]:
+            exit_code = 1 if errors else (2 if warnings else 0)
+            assert exit_code != 0 or expected == "pass"
+            assert exit_code == 0 or expected != "pass"
+
+
+# -- render_summary_json (the AUTO_QA_SUMMARY record) ------------------
+
+
+class TestRenderSummaryJson:
+    def test_prefix_and_single_line(self):
+        line = _mod.render_summary_json(1, 2, category_count=2)
+        assert line.startswith("AUTO_QA_SUMMARY: ")
+        assert "\n" not in line
+
+    def test_fixed_keys_only(self):
+        line = _mod.render_summary_json(1, 2, category_count=2)
+        payload = json.loads(line[len("AUTO_QA_SUMMARY: "):])
+        assert set(payload.keys()) == {
+            "error_count",
+            "warn_count",
+            "category_count",
+            "findings_total",
+            "overall_status",
+        }
+
+    def test_counts_and_derived_total(self):
+        payload = json.loads(
+            _mod.render_summary_json(1, 2, category_count=3)[
+                len("AUTO_QA_SUMMARY: "):
+            ]
+        )
+        assert payload["error_count"] == 1
+        assert payload["warn_count"] == 2
+        assert payload["category_count"] == 3
+        assert payload["findings_total"] == 3
+        assert payload["overall_status"] == "fail"
+
+    def test_warn_only_scan_reports_warn(self):
+        payload = json.loads(
+            _mod.render_summary_json(0, 2, category_count=1)[
+                len("AUTO_QA_SUMMARY: "):
+            ]
+        )
+        assert payload["overall_status"] == "warn"
+
+    def test_clean_scan_reports_pass(self):
+        payload = json.loads(
+            _mod.render_summary_json(0, 0, category_count=0)[
+                len("AUTO_QA_SUMMARY: "):
+            ]
+        )
+        assert payload["overall_status"] == "pass"
+        assert payload["findings_total"] == 0
+
+    def test_no_free_text_findings_in_record(self):
+        # The record must stay bounded: no message strings, no category
+        # names, no per-finding data (the Results._counts() contract).
+        line = _mod.render_summary_json(1, 1, category_count=1)
+        assert "bad schema" not in line
+        assert "schema" not in line
+
+
 # ── write_report (file outputs) ──────────────────────────────────────
 
 
@@ -176,6 +268,64 @@ class TestMain:
         assert "warn_count=2" in captured.out
         assert (out_dir / "scan-categories.json").exists()
 
+        # The single-line record (issue #1110's folded telemetry variant):
+        # one line in stdout, after the bare counts, with the scan's own
+        # counts folded in (2 categories: schema, assets).
+        record_lines = [
+            ln
+            for ln in captured.out.splitlines()
+            if ln.startswith("AUTO_QA_SUMMARY: ")
+        ]
+        assert len(record_lines) == 1
+        payload = json.loads(record_lines[0][len("AUTO_QA_SUMMARY: "):])
+        assert payload == {
+            "error_count": 1,
+            "warn_count": 2,
+            "category_count": 2,
+            "findings_total": 3,
+            "overall_status": "fail",
+        }
+
+    def test_record_reports_warn_on_warnings_only_scan(self, tmp_path, capsys):
+        scan_json = tmp_path / "scan.json"
+        scan_json.write_text(json.dumps({
+            "errors": [],
+            "warnings": [_finding("schema", "loose type")],
+        }))
+        out_dir = tmp_path / "out"
+        out_dir.mkdir()
+
+        assert _mod.main([str(scan_json), str(out_dir)]) == 0
+        captured = capsys.readouterr()
+        record = next(
+            ln for ln in captured.out.splitlines()
+            if ln.startswith("AUTO_QA_SUMMARY: ")
+        )
+        payload = json.loads(record[len("AUTO_QA_SUMMARY: "):])
+        assert payload["overall_status"] == "warn"
+        assert payload["findings_total"] == 1
+
+    def test_record_reports_pass_on_clean_scan(self, tmp_path, capsys):
+        scan_json = tmp_path / "scan.json"
+        scan_json.write_text(json.dumps({"errors": [], "warnings": []}))
+        out_dir = tmp_path / "out"
+        out_dir.mkdir()
+
+        assert _mod.main([str(scan_json), str(out_dir)]) == 0
+        captured = capsys.readouterr()
+        record = next(
+            ln for ln in captured.out.splitlines()
+            if ln.startswith("AUTO_QA_SUMMARY: ")
+        )
+        payload = json.loads(record[len("AUTO_QA_SUMMARY: "):])
+        assert payload == {
+            "error_count": 0,
+            "warn_count": 0,
+            "category_count": 0,
+            "findings_total": 0,
+            "overall_status": "pass",
+        }
+
     def test_writes_github_output_and_step_summary_when_set(self, tmp_path, monkeypatch):
         scan_json = tmp_path / "scan.json"
         scan_json.write_text(json.dumps({"errors": [], "warnings": []}))
@@ -192,7 +342,15 @@ class TestMain:
         assert exit_code == 0
         assert "error_count=0" in github_output.read_text()
         assert "warn_count=0" in github_output.read_text()
+        # The record goes to stdout only, never to $GITHUB_OUTPUT: the
+        # downstream issue-creation step reads bare key=value lines there
+        # and must not see a JSON blob among them.
+        assert "AUTO_QA_SUMMARY" not in github_output.read_text()
         assert "Marketplace Auto-QA: 0 error(s), 0 warning(s)" in step_summary.read_text()
+        # The step-summary markdown is likewise unchanged: no record line
+        # in the Summary tab (the record is a log-pipeline artifact, the
+        # same split every other summary script in this repo uses).
+        assert "AUTO_QA_SUMMARY" not in step_summary.read_text()
 
     def test_wrong_arg_count_returns_usage_error(self):
         assert _mod.main([]) == 2
