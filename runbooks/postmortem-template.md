@@ -84,6 +84,14 @@ or [`auto-qa-pipeline-failure.md`](./auto-qa-pipeline-failure.md) were followed.
 
 ## Action Items
 
+<!-- For a content incident (the registry-incident-response.md scope), this table
+     must reference, at minimum: whether required_status_checks should be enabled
+     for Validate JSON / Marketplace Quality Gate (see .github/branch-protection-policy.md),
+     and any additional validation needed in validate_marketplace.py to catch this
+     class of issue earlier. See registry-incident-response.md#postmortem-template,
+     which names this section; tests/postmortem-template-drift.test.mjs pins both
+     the name and the two mandated rows. -->
+
 | Action | Type | Owner | Due | Issue |
 |--------|------|-------|-----|-------|
 |        | prevent/detect/mitigate/process | | | |

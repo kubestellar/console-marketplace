@@ -164,8 +164,11 @@ Use this for any incident that reached `main` and was user-visible for more than
 Do not draft an ad-hoc postmortem — use the single source of truth,
 [`postmortem-template.md`](./postmortem-template.md), and file the completed copy at
 `runbooks/postmortems/YYYY-MM-DD-<short-title>.md` per its instructions. That template's
-**Follow-up actions** section should reference, at minimum:
+**Action Items** section should reference, at minimum:
 - Whether `required_status_checks` should be enabled for `Validate JSON` /
   `Marketplace Quality Gate` (see `.github/branch-protection-policy.md`)
 - Any additional validation needed in `validate_marketplace.py` to catch this class of issue
   earlier (static/cross-repo mode instead of relying on the nightly full scan)
+
+(`tests/postmortem-template-drift.test.mjs` fails CI if the section name quoted here
+drifts from the template again, or if either mandated bullet above is dropped.)
