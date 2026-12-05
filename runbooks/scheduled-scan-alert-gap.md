@@ -463,9 +463,14 @@ done
    completions it should have caught). The only reliable detection surface is a
    **scheduled patrol that queries the Actions API** (`gh api .../actions/runs`
    filtered on `conclusion == "startup_failure"`, as the manual command above
-   does); console-kb#3980 carries a full spec for one. Any such patrol, like the
-   watch-list edit, lives under `.github/workflows/` and needs the `workflows`
-   permission to land.
+   does); the spec's tested script half is committed here as
+   `scripts/startup_failure_patrol.sh` (issue #1110 step 1; its `list-runs` mode
+   is exactly the manual command, regression-tested by
+   `scripts/test_startup_failure_patrol.sh`). A landed, security-reviewed
+   reference for the workflow half is kubestellar/homebrew-tap PR #835 (hardened
+   by homebrew-tap#836/#838); the folded original spec is in console-kb#3980.
+   The workflow half, like the watch-list edit, lives under
+   `.github/workflows/` and needs the `workflows` permission to land.
    **The escalation threshold, made explicit:** a burst day on which 100% of this
    repository's `pull_request_target` runs fail (the conveniences never run at all
    that day, as on 2026-12-04) crosses "materially delays PR processing" — on the
