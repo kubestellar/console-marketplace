@@ -60,11 +60,15 @@ test('runbook incident-class section stays linked from SLO.md and README', () =>
   }
 });
 
-test('SLO 12 tracks the burst class and states its unmet status', () => {
+test('SLO 12 tracks the burst class and names the landed patrol', () => {
   assert.ok(slo.includes('| 12 |'), 'SLO.md lost its SLO 12 row for the startup_failure burst class');
   assert.ok(
-    /\| 12 \|[^\n]*\*\*not met\*\*/.test(slo),
-    'SLO 12 row no longer states it is not met; if an alert now covers the burst class, update the runbook section and this test together',
+    /\| 12 \|[^\n]*\*\*met since 2026-12-05\*\*/.test(slo),
+    'SLO 12 row no longer states the patrol landed; if the patrol was removed or replaced, update the runbook section and this test together',
+  );
+  assert.ok(
+    slo.includes('startup-failure-patrol.yml'),
+    'SLO 12 no longer names the patrol workflow as its detection mechanism',
   );
 });
 
