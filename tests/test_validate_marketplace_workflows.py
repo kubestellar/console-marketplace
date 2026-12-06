@@ -389,7 +389,7 @@ class TestSkipListInvariants:
     def test_real_repo_run_is_clean_with_exactly_three_skips(self):
         """Running the arm against the real repository produces no
         errors and no warnings — the gate lands green, with exactly the
-        three #1140 skip notes and the six grouped passes visible. When
+        three #1140 skip notes and the grouped passes visible. When
         the workflow half of #1140 lands, deleting the skip entries in
         the same change keeps this at zero notes (and the stale-waiver
         guard fires if it does not)."""
@@ -403,7 +403,9 @@ class TestSkipListInvariants:
         assert {n.split("`")[1] for n in notes} == {
             "marketplace-auto-qa.yml", "scorecard.yml", "stale.yml",
         }
-        assert len(passes) == 6
+        # Six at the #1147 landing; seven once the #1111 patrol workflow
+        # (schedule-triggered, carries its own group) joins the tree.
+        assert len(passes) == 7
 
     def test_every_push_or_schedule_workflow_is_grouped_or_skipped(self):
         """No push/schedule-triggered workflow outside the skip-list may
