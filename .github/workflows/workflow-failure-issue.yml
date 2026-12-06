@@ -23,6 +23,7 @@ on:
       - "TypeScript Unit Tests"
       - "Console Render Smoke Test"
       - "Console Registry Drift Check"
+      - "Startup Failure Patrol"
     # NOTE: this workflow must NOT list itself here — GitHub rejects a
     # workflow_run self-reference as an invalid workflow file, which made
     # every push create a startup_failure run (see #970 regression).
