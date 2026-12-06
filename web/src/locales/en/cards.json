@@ -77,7 +77,7 @@
     "title": "CRI-O",
     "description": "Shows CRI-O container runtime status"
   },
-  "crossplane_status": {
+  "crossplane_managed_resources": {
     "title": "Crossplane",
     "description": "Displays Crossplane composite resource and provider status"
   },
@@ -328,10 +328,6 @@
     "issueName": "{{category}} {{status}}",
     "issueMessage": "OpenKruise {{category}} {{name}} is in {{status}} state"
   },
-  "opentelemetry_status": {
-    "title": "OpenTelemetry",
-    "description": "Shows OpenTelemetry collector and instrumentation status"
-  },
   "openyurt_status": {
     "title": "OpenYurt",
     "description": "Displays OpenYurt edge node pool and tunnel status"
@@ -367,6 +363,10 @@
   "operator_framework_status": {
     "title": "Operator Framework",
     "description": "Shows OLM operator subscription and install plan status"
+  },
+  "otel_status": {
+    "title": "OpenTelemetry",
+    "description": "Shows OpenTelemetry collector and instrumentation status"
   },
   "pod_issues": {
     "title": "Pod Issues",
