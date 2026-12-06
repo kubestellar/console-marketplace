@@ -119,6 +119,88 @@ class TestStaticModeGithubSummary:
         assert "Card Quality Matrix" not in text
 
 
+class TestSingleSummaryRecordPerRun:
+    """A non-json CLI run must emit exactly one MARKETPLACE_QUALITY_SUMMARY
+    line, and it must be the summary_line() shape (carrying ``mode``).
+
+    print_summary() used to print its own mode-less copy of the record right
+    before the CLI printed summary_line(), so every human-mode run emitted
+    two records with different key sets (issue #1132). These tests pin the
+    single-record contract at the level a CI log reader sees it: the full
+    stdout of one validator invocation.
+    """
+
+    def test_static_mode_stdout_has_exactly_one_record_with_mode(
+        self, monkeypatch, tmp_path, capsys
+    ):
+        base = _make_marketplace(
+            tmp_path,
+            registry={
+                "presets": [],
+                "themes": [],
+                "dashboards": [],
+                "updatedAt": datetime.now(timezone.utc).isoformat(),
+            },
+        )
+        code = _run_main(
+            monkeypatch,
+            ["--mode", "static", "--marketplace-path", str(base)],
+        )
+        assert code == 0
+        out = capsys.readouterr().out
+        records = [
+            line for line in out.splitlines()
+            if line.startswith("MARKETPLACE_QUALITY_SUMMARY: ")
+        ]
+        # The one-record contract: a grep for the prefix in a step log
+        # returns exactly one line per validator invocation. Two lines
+        # here is the regression issue #1132 fixed.
+        assert len(records) == 1, (
+            f"expected exactly 1 MARKETPLACE_QUALITY_SUMMARY line, got "
+            f"{len(records)}: {records}"
+        )
+        record = json.loads(
+            records[0][len("MARKETPLACE_QUALITY_SUMMARY: "):]
+        )
+        # The surviving record is the summary_line() shape: it carries the
+        # mode key (the mode-less print_summary() copy was the duplicate).
+        assert record["mode"] == "static"
+        assert record["exit_code"] == 0
+
+    def test_json_mode_record_goes_to_stderr_only(self, monkeypatch, tmp_path, capsys):
+        """--json mode keeps stdout clean JSON: the record goes to stderr
+        exactly once there too (the pre-existing contract, unchanged)."""
+        base = _make_marketplace(
+            tmp_path,
+            registry={
+                "presets": [],
+                "themes": [],
+                "dashboards": [],
+                "updatedAt": datetime.now(timezone.utc).isoformat(),
+            },
+        )
+        code = _run_main(
+            monkeypatch,
+            ["--mode", "static", "--json", "--marketplace-path", str(base)],
+        )
+        assert code == 0
+        captured = capsys.readouterr()
+        # Stdout is pure JSON (no record line mixed in).
+        assert "MARKETPLACE_QUALITY_SUMMARY" not in captured.out
+        payload = json.loads(captured.out)
+        assert payload["exit_code"] == 0
+        # Stderr carries exactly one record, with mode.
+        stderr_records = [
+            line for line in captured.err.splitlines()
+            if line.startswith("MARKETPLACE_QUALITY_SUMMARY: ")
+        ]
+        assert len(stderr_records) == 1
+        record = json.loads(
+            stderr_records[0][len("MARKETPLACE_QUALITY_SUMMARY: "):]
+        )
+        assert record["mode"] == "static"
+
+
 class TestGithubSummaryEmptyTable:
     def test_cross_repo_summary_with_empty_table_skips_append(
         self, monkeypatch, tmp_path
