@@ -32,6 +32,7 @@ from .checks_schema import (
     check_naming_conventions as _check_naming_conventions,
     check_registry_consistency as _check_registry_consistency,
     check_registry_sha256 as _check_registry_sha256,
+    check_preset_metadata_consistency as _check_preset_metadata_consistency,
 )
 from .checks_console import (
     check_card_type_existence as _check_card_type_existence,
@@ -77,6 +78,7 @@ def main(
     check_naming_conventions=_check_naming_conventions,
     check_registry_consistency=_check_registry_consistency,
     check_registry_sha256=_check_registry_sha256,
+    check_preset_metadata_consistency=_check_preset_metadata_consistency,
     check_card_type_existence=_check_card_type_existence,
     check_i18n_keys=_check_i18n_keys,
     check_cors_proxy=_check_cors_proxy,
@@ -129,6 +131,7 @@ def main(
     # in every mode so the PR gate catches a registry PR that adds or
     # edits an entry without the field, not just the nightly scan.
     check_registry_sha256(base, results)
+    check_preset_metadata_consistency(base, results)
     check_duplication(base, results)
     # Requirement 3 of Marketplace v2 (docs/MARKETPLACE-V2-ACCEPTANCE.md):
     # shared controls for row-listing card families. Runs in every mode so
