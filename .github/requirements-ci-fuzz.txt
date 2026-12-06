@@ -11,6 +11,11 @@
 # re-running the download command and updating this whole file).
 # Transitive deps are pinned too: --require-hashes mode requires every
 # installed package (direct and transitive) to carry an == pin and a hash.
+# That includes deps whose markers only fire on the runner's interpreter:
+# referencing declares `typing-extensions>=4.4.0; python_version < "3.13"`,
+# so on the 3.11 runner the pin must be present even though a local dry-run
+# on a newer Python skips it (markers evaluate against the running
+# interpreter, not the --python-version target).
 atheris==2.3.0 \
     --hash=sha256:e4e43d1ee4760916a84ff73c9c6cf9ac6eee80fc030479bbed43fe0b8e994981
 jsonschema==4.23.0 \
@@ -23,6 +28,8 @@ referencing==0.37.0 \
     --hash=sha256:381329a9f99628c9069361716891d34ad94af76e461dcb0335825aecc7692231
 rpds-py==2026.9.1 \
     --hash=sha256:136a1c3fe4402b7008bc81cb62ee538481795b61a7e83df88dff3b3f02b726ff
+typing-extensions==4.16.0 \
+    --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8
 pytest==9.0.3 \
     --hash=sha256:2c5efc453d45394fdd706ade797c0a81091eccd1d6e4bccfcd476e2b8e0ab5d9
 iniconfig==2.3.1 \

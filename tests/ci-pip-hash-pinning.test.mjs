@@ -76,7 +76,7 @@ test('the two workflows install from their hash-pinned requirements files', () =
     const text = readWorkflow(workflow);
     assert.match(
       text,
-      new RegExp(`pip install --require-hashes --only-binary :all: -r \\.github/${requirements.replace(/\./g, '\\.')}`),
+      new RegExp(`pip install --require-hashes --only-binary :all: -r \\.github/${requirements.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`),
       `${workflow} lost its --require-hashes install; restore it from issue #1130's spec (pip install --require-hashes --only-binary :all: -r .github/${requirements})`,
     );
   }
