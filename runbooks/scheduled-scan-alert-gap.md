@@ -325,7 +325,9 @@ The multi-repo window was **not** two hours: sibling
 `startup_failure` runs were still being created after 11:51Z (console-kb,
 homebrew-tap, kubestellar-mcp, console, and docs all show runs in the 10:20-11:51Z
 range), i.e. **20+ hours sustained from 02:54:36Z** (first `docs` run) through the
-end of 2026-12-04, and every
+end of 2026-12-04 - and the condition then ran for two further full days (see the
+Dec-5 and Dec-6 sections below: roughly 54 hours org-wide through the 2026-12-06
+~09:15Z verification, still 100% in every checked sibling) - and every
 `pull_request_target` run in every checked `kubestellar/*` repository on 2026-12-04
 failed the same way (docs 5/5, homebrew-tap 12/12, kubestellar-mcp 15/15, console and
 console-kb likewise 100% on every page checked). The last org-wide
@@ -338,25 +340,62 @@ automation conveniences did not run on any PR event in this repository.
 ### The 2026-12-05 recurrence (the second consecutive 100% day)
 
 The condition did not clear overnight: **every `pull_request_target` run on
-2026-12-05 also failed `startup_failure` — 48 of 48 runs through the 22:34:07Z
-event** (measured 2026-12-05T23:25Z; the day was still producing events at
-verification), 20 PR-event clusters on 13 branches, spanning 00:03:28Z (four
-minutes 51 seconds after the last Dec-4 event) through at least 22:34:07Z
-(newest triple: runs [47577624315](https://github.com/kubestellar/console-marketplace/actions/runs/47577624315),
+2026-12-05 also failed `startup_failure` - 54 of 54 runs through the 23:50:27Z
+event** (the day's full, closed total; the earlier "48 of 48 through 22:34:07Z"
+figure in [issue #1125](https://github.com/kubestellar/console-marketplace/issues/1125)
+was that issue's 23:25Z same-day snapshot, and the day kept producing events for
+another 25 minutes), 24 PR-event clusters on 15 branches, spanning 00:03:28Z (four
+minutes 51 seconds after the last Dec-4 event) through 23:50:27Z. Newest triples:
+runs [47577624315](https://github.com/kubestellar/console-marketplace/actions/runs/47577624315),
 [47577625371](https://github.com/kubestellar/console-marketplace/actions/runs/47577625371),
 [47577626435](https://github.com/kubestellar/console-marketplace/actions/runs/47577626435)
-on branch `strategy/unified-controls-gate`, zero jobs, 404 logs — the same
-signature, re-verified on all three). Per workflow: Copilot PR Automation 20,
-Greetings 15, AI Fix with Copilot 13. Zero `pull_request_target` successes either
+(22:34:05-07Z, branch `strategy/unified-controls-gate`), then the two post-snapshot
+clusters [47584271125](https://github.com/kubestellar/console-marketplace/actions/runs/47584271125),
+[47584272192](https://github.com/kubestellar/console-marketplace/actions/runs/47584272192),
+[47584273232](https://github.com/kubestellar/console-marketplace/actions/runs/47584273232)
+(23:47:14-16Z, branch `ops/burst-day-counts-1125` - the count-record fix's own
+branch) and [47584547536](https://github.com/kubestellar/console-marketplace/actions/runs/47584547536),
+[47584549480](https://github.com/kubestellar/console-marketplace/actions/runs/47584549480),
+[47584550810](https://github.com/kubestellar/console-marketplace/actions/runs/47584550810)
+(23:50:25-27Z, branch `architect/preset-metadata-consistency-1124`), all zero
+jobs, 404 logs - the same signature. Per workflow: Copilot PR Automation 22,
+Greetings 17, AI Fix with Copilot 15. Zero `pull_request_target` successes either
 day; the last success in this repository remains the 2026-12-01 Greetings run
-cited above. Sibling same-day rates at the same verification: console 513/513,
+cited above. Sibling same-day rates at the 23:25Z verification: console 513/513,
 console-kb 94/94, docs 97/97, kubestellar-mcp 66/66, homebrew-tap 115/115 — the
 org-wide, cross-repo classification is unchanged, and with it the response
 guidance: no workflow churn here. This second consecutive 100% day is what
 crossed the escalation threshold below and produced
 [issue #1110](https://github.com/kubestellar/console-marketplace/issues/1110)'s
 detector proposal; the corrected count record is
-[issue #1125](https://github.com/kubestellar/console-marketplace/issues/1125).
+[issue #1125](https://github.com/kubestellar/console-marketplace/issues/1125),
+and the three-day continuation (including this day's closed total) is
+[issue #1140](https://github.com/kubestellar/console-marketplace/issues/1140).
+
+### The 2026-12-06 continuation (the third consecutive 100% day)
+
+The condition ran into a **third consecutive 100% day**: as of the
+~09:15Z verification, **every `pull_request_target` run on 2026-12-06 had
+failed `startup_failure` - 22 of 22 runs through the 09:11:29Z event** (the day
+was still producing events at filing), 10 PR-event clusters on 8 branches
+(`architect/preset-metadata-consistency-1124`, `outreach/new-dashboard-card-types`,
+`telemetry/fuzz-corpus-themes-1110`, `sec/fix-pip-hash-1130`, `sec/patrol-1110`,
+`telemetry/single-quality-summary-1132`, `scanner/unflag-implemented-presets`,
+`quality/port-workflow-paths-gate`), spanning 00:36:40Z through at least
+09:11:29Z (newest triple: runs [47631779853](https://github.com/kubestellar/console-marketplace/actions/runs/47631779853),
+[47631780871](https://github.com/kubestellar/console-marketplace/actions/runs/47631780871),
+[47631781782](https://github.com/kubestellar/console-marketplace/actions/runs/47631781782),
+all three workflows, zero jobs - verified: `GET .../runs/47631781782/jobs`
+returns `total_count: 0`). Sibling same-day rates at the same verification were
+again 100% (console 100+, console-kb 27, docs 47, kubestellar-mcp 37,
+homebrew-tap 38), which extends the org-wide condition that started
+2026-12-04 02:54:36Z to roughly 54 hours - superseding this section's earlier
+"20+ hours" duration claim. Zero `pull_request_target` successes in this
+repository for five days (last success 2026-12-01T06:28:15Z). The
+external/cross-repo classification, and with it the response guidance (no
+workflow churn here), is unchanged by the third day: the sibling check still
+shows the same-minute correlation in every repository. The count record for
+this day is [issue #1140](https://github.com/kubestellar/console-marketplace/issues/1140).
 
 Signature (verified on all three runs): zero jobs (`GET .../runs/<id>/jobs` returns
 `total_count: 0`), zero check runs, and 404 on the run-logs endpoint — a run rejected
@@ -472,11 +511,13 @@ done
    next such day, file the detection-proposal issue rather than waiting for a
    multi-day streak. A shorter burst with any successful `pull_request_target` run
    does not cross it. The threshold was crossed on 2026-12-05, the second
-   consecutive 100% day (48 of 48 runs through the 22:34Z event — see the
+   consecutive 100% day (54 of 54 runs through the 23:50:27Z event - see the
    [2026-12-05 recurrence section](#the-2026-12-05-recurrence-the-second-consecutive-100-day)
    above), which is why [issue #1110](https://github.com/kubestellar/console-marketplace/issues/1110)
    proposed the detector rather than waiting for a multi-day streak; the day's
-   count record is [issue #1125](https://github.com/kubestellar/console-marketplace/issues/1125).
+   count record is [issue #1125](https://github.com/kubestellar/console-marketplace/issues/1125),
+   closed at 54/54 by [issue #1140](https://github.com/kubestellar/console-marketplace/issues/1140),
+   which also records the third consecutive 100% day (2026-12-06).
 
 ## Recording the Incident
 
