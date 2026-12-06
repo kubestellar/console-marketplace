@@ -1,0 +1,42 @@
+# Hash-pinned Python dependencies for fuzz.yml's "Install fuzzing
+# dependencies" step. Generated with:
+#   pip download atheris==2.3.0 jsonschema==4.23.0 pytest==9.0.3 \
+#     --only-binary :all: --python-version 3.11 --implementation cp \
+#     --abi cp311 --platform manylinux2014_x86_64 -d <dir>
+# then recording the sha256 of every downloaded wheel. With
+# --require-hashes pip refuses any artifact whose hash is absent, so a
+# re-uploaded or compromised artifact at a pinned version cannot execute
+# in CI. Bump versions deliberately and refresh every hash in the same
+# change (transitive versions float, so a dependency bump means
+# re-running the download command and updating this whole file).
+# Transitive deps are pinned too: --require-hashes mode requires every
+# installed package (direct and transitive) to carry an == pin and a hash.
+# That includes deps whose markers only fire on the runner's interpreter:
+# referencing declares `typing-extensions>=4.4.0; python_version < "3.13"`,
+# so on the 3.11 runner the pin must be present even though a local dry-run
+# on a newer Python skips it (markers evaluate against the running
+# interpreter, not the --python-version target).
+atheris==2.3.0 \
+    --hash=sha256:e4e43d1ee4760916a84ff73c9c6cf9ac6eee80fc030479bbed43fe0b8e994981
+jsonschema==4.23.0 \
+    --hash=sha256:fbadb6f8b144a8f8cf9f0b89ba94501d143e50411a1278633f56a7acf7fd5566
+attrs==26.1.0 \
+    --hash=sha256:c647aa4a12dfbad9333ca4e71fe62ddc36f4e63b2d260a37a8b83d2f043ac309
+jsonschema-specifications==2025.9.1 \
+    --hash=sha256:98802fee3a11ee76ecaca44429fda8a41bff98b00a0f2838151b113f210cc6fe
+referencing==0.37.0 \
+    --hash=sha256:381329a9f99628c9069361716891d34ad94af76e461dcb0335825aecc7692231
+rpds-py==2026.9.1 \
+    --hash=sha256:136a1c3fe4402b7008bc81cb62ee538481795b61a7e83df88dff3b3f02b726ff
+typing-extensions==4.16.0 \
+    --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8
+pytest==9.0.3 \
+    --hash=sha256:2c5efc453d45394fdd706ade797c0a81091eccd1d6e4bccfcd476e2b8e0ab5d9
+iniconfig==2.3.1 \
+    --hash=sha256:9121e2c1fdb355232495be3194c8dfe87ccc2d5dee45947b78e68f499790d7a7
+packaging==26.4 \
+    --hash=sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2
+pluggy==1.7.0 \
+    --hash=sha256:7dd7b0d8832ba3cb632c306926ded123429211b83641b35dc5c41ad2d34f9bec
+pygments==2.21.0 \
+    --hash=sha256:2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9
