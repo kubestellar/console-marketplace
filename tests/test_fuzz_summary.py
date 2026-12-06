@@ -2,10 +2,14 @@
 
 Covers the standalone CI-observability summary script for the `fuzz.yml`
 gap tracked in issue #597 (same gap class as validate-json.yml #621). The
-script is not wired into any workflow (see
-runbooks/fuzz-yml-ci-summary-gap.md for why), so these tests exercise it
-directly against synthetic fixture repos and the fixed edge-case list.
+script is wired into `fuzz.yml`'s "Fuzzing observability summary" step
+(`if: always()`, see runbooks/fuzz-yml-ci-summary-gap.md); these tests
+exercise it directly against synthetic fixture repos and the fixed
+edge-case list, plus the corpus-surface parity with `check_json_syntax`
+(issue #1110's folded telemetry variant: themes were absent from the
+corpus while the syntax check scanned them).
 """
+import inspect
 import json
 import os
 
@@ -60,6 +64,25 @@ class TestCorpusFuzzing:
         _mod.run_corpus_fuzzing(root, result)
         assert result.corpus_count == 4
         assert result.corpus_failed == 0
+
+    def test_valid_theme_file_is_counted(self, tmp_path):
+        # Issue #1110's folded telemetry variant: `themes/*.json` files are
+        # part of the repo's JSON surface (check_json_syntax scans them), so
+        # a theme fixture must land in the corpus count. Red before the fix:
+        # the theme file was silently skipped and this counted only the
+        # registry (corpus_count == 1).
+        root = _make_repo(
+            tmp_path,
+            {
+                "registry.json": json.dumps({"items": []}),
+                "themes/midnight-blue.json": json.dumps({"id": "midnight-blue"}),
+            },
+        )
+        result = _mod.FuzzResult()
+        _mod.run_corpus_fuzzing(root, result)
+        assert result.corpus_count == 2
+        assert result.corpus_failed == 0
+        assert result.errors == []
 
     def test_invalid_json_corpus_file_is_a_failure(self, tmp_path):
         root = _make_repo(tmp_path, {"registry.json": "{not valid json"})
@@ -234,3 +257,54 @@ class TestMain:
             rc = _mod.main(["--repo-root", root])
         assert rc == 1
         assert '"fuzzer_status": "fail"' in capsys.readouterr().out
+
+
+# ── Corpus-surface parity with check_json_syntax ─────────────────────────
+
+
+class TestCorpusSurfaceParity:
+    """The corpus must cover every JSON surface the syntax check scans.
+
+    `check_json_syntax` (the quality gate's canonical "all JSON files"
+    check) scans `registry.json`, `PRESET_DIRS`, `dashboards/*/dashboard.json`
+    and `THEME_GLOB`. `FUZZ_SUMMARY`'s `corpus_count` is the record of what
+    a run tested; if the corpus drops a surface the syntax check still
+    scans, the record under-reports the surface with no signal (issue
+    #1110's folded telemetry variant: `themes/*.json` was absent from
+    `CORPUS_GLOBS` while `check_json_syntax` scanned it, so every run since
+    #723 reported 76 instead of 78).
+    """
+
+    def test_corpus_covers_every_syntax_check_pattern(self):
+        from scripts.validate_marketplace_lib import checks_schema
+
+        syntax_patterns = set(
+            ["registry.json", *checks_schema.PRESET_DIRS,
+             "dashboards/*/dashboard.json", checks_schema.THEME_GLOB]
+        )
+        corpus_patterns = set(_mod.CORPUS_GLOBS)
+        missing = syntax_patterns - corpus_patterns
+        assert not missing, (
+            f"CORPUS_GLOBS is missing {sorted(missing)}, which "
+            f"check_json_syntax still scans: FUZZ_SUMMARY.corpus_count "
+            f"under-reports the repo's JSON surface. Add the missing "
+            f"pattern(s) to CORPUS_GLOBS in scripts/fuzz_summary.py."
+        )
+
+    def test_theme_glob_is_shared_not_duplicated(self):
+        # The anti-drift rule PRESET_DIRS established (#853): one constant
+        # defined in checks_schema, imported everywhere else. Value equality
+        # (not identity) because fuzz_summary.py runs standalone via its own
+        # sys.path bootstrap, so pytest can hold two module instances of
+        # checks_schema at once; what matters is that the corpus entry
+        # tracks the constant's value, not that both names are one object.
+        from scripts.validate_marketplace_lib.checks_schema import THEME_GLOB
+
+        assert THEME_GLOB in _mod.CORPUS_GLOBS
+        src = inspect.getsource(_mod)
+        assert "from validate_marketplace_lib.checks_schema import" in src
+        assert f'THEME_GLOB = "{THEME_GLOB}"' not in src, (
+            "fuzz_summary.py re-defined THEME_GLOB as a bare string instead "
+            "of importing it from checks_schema; the next rename there "
+            "would silently drop themes from the corpus again (issue #1110)"
+        )

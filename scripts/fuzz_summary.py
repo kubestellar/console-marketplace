@@ -13,9 +13,13 @@ the applied workflow diff.
 
 This module re-implements the corpus-mutation testing and edge-case testing
 `fuzz.yml` already runs (mutating each of this repo's own fixed JSON
-surfaces -- registry.json, dashboards/*/dashboard.json, presets/*.json,
-card-presets/*.json -- via truncation and extra-character insertion, plus a
-fixed list of JSON edge cases) as a standalone, unit-testable script. It does
+surfaces -- registry.json, dashboards/*/dashboard.json, the PRESET_DIRS
+preset globs, and themes/*.json -- via truncation and extra-character
+insertion, plus a fixed list of JSON edge cases) as a standalone,
+unit-testable script. The corpus surface is pinned to cover every JSON
+pattern `check_json_syntax` scans; themes were originally absent from it
+(every run's corpus_count under-reported the surface by the theme-file
+count until the folded telemetry variant on issue #1110 added them). It does
 NOT invoke atheris itself (that remains a subprocess step in the workflow);
 instead it accepts that step's pass/fail result via `--fuzzer-status` /
 `FUZZER_STATUS` so the final summary can report on the whole job. It emits:
@@ -54,17 +58,20 @@ from dataclasses import dataclass, field
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from step_summary_io import write_step_summary  # noqa: E402
-from validate_marketplace_lib.checks_schema import PRESET_DIRS  # noqa: E402
+from validate_marketplace_lib.checks_schema import PRESET_DIRS, THEME_GLOB  # noqa: E402
 
 # Bounded, fixed list of this repo's own JSON surfaces -- never derived from
 # user input -- matching the corpus glob already used by fuzz.yml. The
 # `presets/*.json` and `card-presets/*.json` entries come from
-# `PRESET_DIRS` (single source of truth, see issue #853) so this corpus
-# list can't drift from the quality-gate's own preset globs.
+# `PRESET_DIRS` and the `themes/*.json` entry from `THEME_GLOB` (single
+# sources of truth, see issue #853 and the folded telemetry variant on
+# issue #1110) so this corpus list can't drift from the quality-gate's
+# own asset globs.
 CORPUS_GLOBS = [
     "registry.json",
     "dashboards/*/dashboard.json",
     *PRESET_DIRS,
+    THEME_GLOB,
 ]
 
 # Bounded, fixed list of edge cases -- identical to the ones fuzz.yml's
