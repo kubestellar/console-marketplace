@@ -79,11 +79,11 @@ class Results:
         return "\n".join(lines)
 
     def _counts(self):
-        """Bounded counts/status shared by print_summary()'s inline JSON
-        record and summary_line(). Only fixed counts/enums go here (no
-        free-text error/warning messages), so callers that add fields
-        (e.g. summary_line()'s "mode") can spread this dict and still get a
-        fixed-size record regardless of registry size or failure volume.
+        """Bounded counts/status backing summary_line()'s JSON record.
+        Only fixed counts/enums go here (no free-text error/warning
+        messages), so callers that add fields (e.g. summary_line()'s
+        "mode") can spread this dict and still get a fixed-size record
+        regardless of registry size or failure volume.
         """
         return {
             "error_count": len(self.errors),
@@ -109,11 +109,12 @@ class Results:
         if self.timings:
             timing_str = ", ".join(f"{s}={t:.2f}s" for s, t in self.timings)
             print(f"Timing: {timing_str}, total={self.total_duration:.2f}s")
-        # Single-line, grep-friendly JSON record for CI-log tooling. Only
-        # bounded counts/status go here (never raw error/warning messages,
-        # which are free-text and unbounded) so this stays a fixed-size
-        # record regardless of registry size or failure volume.
-        print(f"MARKETPLACE_QUALITY_SUMMARY: {json.dumps(self._counts())}")
+        # NOTE: no machine-readable record here. The single
+        # MARKETPLACE_QUALITY_SUMMARY line is printed once per run by the
+        # CLI via summary_line() (which adds `mode`); print_summary()
+        # used to print its own mode-less copy underneath it, so every
+        # non-json run emitted two records with different key sets
+        # (issue #1132). Keep it that way: exactly one record per run.
 
     def to_json(self):
         return {

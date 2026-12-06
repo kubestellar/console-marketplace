@@ -240,10 +240,16 @@ class TestResultsExitCodesAndSummary:
         assert "OK    [schema] valid" in out
         assert "1 error(s), 1 warning(s), 1 passed" in out
 
-    def test_print_summary_emits_grep_friendly_json_record(self, capsys):
-        """print_summary() must also emit a single-line, bounded JSON
-        record (MARKETPLACE_QUALITY_SUMMARY: {...}) so CI log tooling can
-        grep for leveled counts without parsing the free-text summary."""
+    def test_print_summary_emits_no_json_record(self, capsys):
+        """print_summary() must NOT emit the machine-readable record.
+
+        The single MARKETPLACE_QUALITY_SUMMARY line is printed once per run
+        by the CLI via summary_line() (which adds `mode`). print_summary()
+        used to print its own mode-less copy underneath it, so every
+        non-json run emitted two records with different key sets
+        (issue #1132). This test pins that the inline copy cannot return:
+        print_summary() is the free-text human view only.
+        """
         r = _mod_results.Results()
         r.error("json", "bad")
         r.warn("naming", "meh")
@@ -252,12 +258,26 @@ class TestResultsExitCodesAndSummary:
         r.record_timing("static", 1.5)
         r.print_summary()
         out = capsys.readouterr().out
-        summary_line = next(
-            line for line in out.splitlines()
-            if line.startswith("MARKETPLACE_QUALITY_SUMMARY: ")
+        assert not any(
+            line.startswith("MARKETPLACE_QUALITY_SUMMARY: ")
+            for line in out.splitlines()
         )
-        record = json.loads(summary_line[len("MARKETPLACE_QUALITY_SUMMARY: "):])
+
+    def test_summary_line_emits_grep_friendly_json_record_with_mode(self):
+        """summary_line() is the one machine-readable record: single line,
+        bounded counts, and the `mode` key the CLI passes (issue #1132)."""
+        r = _mod_results.Results()
+        r.error("json", "bad")
+        r.warn("naming", "meh")
+        r.note("info", "ctx")
+        r.ok("schema", "valid")
+        r.record_timing("static", 1.5)
+        line = r.summary_line("static")
+        assert line.startswith("MARKETPLACE_QUALITY_SUMMARY: ")
+        assert "\n" not in line
+        record = json.loads(line[len("MARKETPLACE_QUALITY_SUMMARY: "):])
         assert record == {
+            "mode": "static",
             "error_count": 1,
             "warning_count": 1,
             "info_count": 1,
