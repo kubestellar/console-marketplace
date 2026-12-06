@@ -425,12 +425,11 @@
       "tags": [
         "cncf",
         "graduated",
-        "service-mesh",
-        "help-wanted"
+        "service-mesh"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/3",
       "difficulty": "intermediate",
       "skills": [
@@ -454,12 +453,11 @@
       "tags": [
         "cncf",
         "graduated",
-        "runtime",
-        "help-wanted"
+        "runtime"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/4",
       "difficulty": "advanced",
       "skills": [
@@ -504,12 +502,11 @@
       "tags": [
         "cncf",
         "graduated",
-        "orchestration",
-        "help-wanted"
+        "orchestration"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/6",
       "difficulty": "intermediate",
       "skills": [
@@ -533,12 +530,11 @@
       "tags": [
         "cncf",
         "graduated",
-        "observability",
-        "help-wanted"
+        "observability"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/7",
       "difficulty": "beginner",
       "skills": [
@@ -562,12 +558,11 @@
       "tags": [
         "cncf",
         "graduated",
-        "app-definition",
-        "help-wanted"
+        "app-definition"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/8",
       "difficulty": "advanced",
       "skills": [
@@ -613,12 +608,11 @@
       "tags": [
         "cncf",
         "graduated",
-        "service-mesh",
-        "help-wanted"
+        "service-mesh"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/10",
       "difficulty": "intermediate",
       "skills": [
@@ -642,12 +636,11 @@
       "tags": [
         "cncf",
         "graduated",
-        "runtime",
-        "help-wanted"
+        "runtime"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/11",
       "difficulty": "advanced",
       "skills": [
@@ -671,12 +664,11 @@
       "tags": [
         "cncf",
         "graduated",
-        "storage",
-        "help-wanted"
+        "storage"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/12",
       "difficulty": "advanced",
       "skills": [
@@ -700,12 +692,11 @@
       "tags": [
         "cncf",
         "graduated",
-        "storage",
-        "help-wanted"
+        "storage"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/13",
       "difficulty": "advanced",
       "skills": [
@@ -729,12 +720,11 @@
       "tags": [
         "cncf",
         "graduated",
-        "serverless",
-        "help-wanted"
+        "serverless"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/14",
       "difficulty": "beginner",
       "skills": [
@@ -757,12 +747,11 @@
       "tags": [
         "cncf",
         "graduated",
-        "security",
-        "help-wanted"
+        "security"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/15",
       "difficulty": "intermediate",
       "skills": [
@@ -807,12 +796,11 @@
       "tags": [
         "cncf",
         "graduated",
-        "storage",
-        "help-wanted"
+        "storage"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/17",
       "difficulty": "intermediate",
       "skills": [
@@ -836,12 +824,11 @@
       "tags": [
         "cncf",
         "graduated",
-        "security",
-        "help-wanted"
+        "security"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/18",
       "difficulty": "intermediate",
       "skills": [
@@ -865,12 +852,11 @@
       "tags": [
         "cncf",
         "graduated",
-        "security",
-        "help-wanted"
+        "security"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/19",
       "difficulty": "intermediate",
       "skills": [
@@ -916,12 +902,11 @@
       "tags": [
         "cncf",
         "graduated",
-        "runtime",
-        "help-wanted"
+        "runtime"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/21",
       "difficulty": "intermediate",
       "skills": [
@@ -945,12 +930,11 @@
       "tags": [
         "cncf",
         "graduated",
-        "provisioning",
-        "help-wanted"
+        "provisioning"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/22",
       "difficulty": "intermediate",
       "skills": [
@@ -973,12 +957,11 @@
       "tags": [
         "cncf",
         "graduated",
-        "orchestration",
-        "help-wanted"
+        "orchestration"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/23",
       "difficulty": "beginner",
       "skills": [
@@ -1152,12 +1135,11 @@
       "tags": [
         "cncf",
         "incubating",
-        "app-definition",
-        "help-wanted"
+        "app-definition"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/30",
       "difficulty": "intermediate",
       "skills": [
@@ -1181,12 +1163,11 @@
       "tags": [
         "cncf",
         "incubating",
-        "app-definition",
-        "help-wanted"
+        "app-definition"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/31",
       "difficulty": "beginner",
       "skills": [
@@ -1209,12 +1190,11 @@
       "tags": [
         "cncf",
         "incubating",
-        "security",
-        "help-wanted"
+        "security"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/32",
       "difficulty": "intermediate",
       "skills": [
@@ -1237,12 +1217,11 @@
       "tags": [
         "cncf",
         "incubating",
-        "networking",
-        "help-wanted"
+        "networking"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/33",
       "difficulty": "advanced",
       "skills": [
@@ -1287,12 +1266,11 @@
       "tags": [
         "cncf",
         "incubating",
-        "observability",
-        "help-wanted"
+        "observability"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/35",
       "difficulty": "intermediate",
       "skills": [
@@ -1385,12 +1363,11 @@
       "tags": [
         "cncf",
         "incubating",
-        "orchestration",
-        "help-wanted"
+        "orchestration"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/39",
       "difficulty": "intermediate",
       "skills": [
@@ -1463,12 +1440,11 @@
       "tags": [
         "cncf",
         "incubating",
-        "runtime",
-        "help-wanted"
+        "runtime"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/42",
       "difficulty": "intermediate",
       "skills": [
@@ -1492,12 +1468,11 @@
       "tags": [
         "cncf",
         "incubating",
-        "app-definition",
-        "help-wanted"
+        "app-definition"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/43",
       "difficulty": "intermediate",
       "skills": [
@@ -1542,12 +1517,11 @@
       "tags": [
         "cncf",
         "incubating",
-        "storage",
-        "help-wanted"
+        "storage"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/45",
       "difficulty": "intermediate",
       "skills": [
@@ -1571,12 +1545,11 @@
       "tags": [
         "cncf",
         "incubating",
-        "streaming",
-        "help-wanted"
+        "streaming"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/47",
       "difficulty": "beginner",
       "skills": [
@@ -1628,12 +1601,11 @@
       "tags": [
         "cncf",
         "incubating",
-        "app-definition",
-        "help-wanted"
+        "app-definition"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/49",
       "difficulty": "beginner",
       "skills": [
@@ -1656,12 +1628,11 @@
       "tags": [
         "cncf",
         "incubating",
-        "security",
-        "help-wanted"
+        "security"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/50",
       "difficulty": "intermediate",
       "skills": [
@@ -1764,12 +1735,11 @@
       "tags": [
         "cncf",
         "incubating",
-        "streaming",
-        "help-wanted"
+        "streaming"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/54",
       "difficulty": "intermediate",
       "skills": [
@@ -1816,12 +1786,11 @@
       "tags": [
         "cncf",
         "incubating",
-        "orchestration",
-        "help-wanted"
+        "orchestration"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/56",
       "difficulty": "intermediate",
       "skills": [
