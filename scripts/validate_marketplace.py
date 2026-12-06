@@ -87,6 +87,10 @@ from validate_marketplace_lib.url_safety import (
     check_pinned_content,
 )
 from validate_marketplace_lib.checks_duplication import check_duplication
+from validate_marketplace_lib.checks_controls import (
+    UNIFIED_CONTROLS_SKIP,
+    check_unified_controls,
+)
 from validate_marketplace_lib.report import (
     check_registry_staleness,
     check_theme_consistency,
@@ -116,6 +120,7 @@ def main():
         check_download_urls=check_download_urls,
         check_pinned_content=check_pinned_content,
         check_duplication=check_duplication,
+        check_unified_controls=check_unified_controls,
         check_registry_staleness=check_registry_staleness,
         check_theme_consistency=check_theme_consistency,
         check_cncf_coverage=check_cncf_coverage,

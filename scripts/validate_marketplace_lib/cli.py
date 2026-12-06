@@ -43,6 +43,7 @@ from .url_safety import (
     check_pinned_content as _check_pinned_content,
 )
 from .checks_duplication import check_duplication as _check_duplication
+from .checks_controls import check_unified_controls as _check_unified_controls
 from .report import (
     check_registry_staleness as _check_registry_staleness,
     check_theme_consistency as _check_theme_consistency,
@@ -81,6 +82,7 @@ def main(
     check_download_urls=_check_download_urls,
     check_pinned_content=_check_pinned_content,
     check_duplication=_check_duplication,
+    check_unified_controls=_check_unified_controls,
     check_registry_staleness=_check_registry_staleness,
     check_theme_consistency=_check_theme_consistency,
     check_cncf_coverage=_check_cncf_coverage,
@@ -122,6 +124,11 @@ def main(
     check_registry_consistency(base, results)
     check_preset_metadata_consistency(base, results)
     check_duplication(base, results)
+    # Requirement 3 of Marketplace v2 (docs/MARKETPLACE-V2-ACCEPTANCE.md):
+    # shared controls for row-listing card families. Runs in every mode so
+    # the fast static job (marketplace-quality.yml) gates it, not just the
+    # nightly scan.
+    check_unified_controls(base, results)
     # Content-integrity gate for the SHA-pinned downloadUrls (issue
     # #1070): runs after the file-existence checks it depends on. The
     # verdict also feeds check_registry_staleness below — a pin that

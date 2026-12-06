@@ -31,12 +31,12 @@ A card that falls back to demo data must say so on screen (the `isDemoData` badg
 - **Demo payload shape (Gated, this repository)**: `web/src/components/cards/demoDataShape.test.ts` and the per-card `demoData.test.ts` files pin the required fields and value types of each local card family's demo payload, and run in this repository's vitest CI. This covers the six card families with components here; preset-only entries have no demo payload in this repository to check.
 - **Live-vs-demo parity (Rubric)**: nothing automated performs a live-vs-demo comparison — five of the six local hooks are demo-only stubs (`useDemoOnlyCard`), and `openyurt_status`'s live fetch is opt-in behind a build flag — so whether a demo payload matches what the fetcher actually returns is verified at review time. The reviewer rubric requires demo data that parses to the same shape the fetcher returns, and confirms the demo badge appears when the fetcher is offline in a local Console.
 
-### 3. Unified controls (status: Open — Gated when the validator check lands)
+### 3. Unified controls (status: Gated)
 
 Cards that list, filter, sort, or paginate their rows use the shared controls components (`CardControlsHeader` / the `ResourceControlsHeader` wrapper in `web/src/components/cards/shared/`), not per-card re-implementations, so every card in the catalog has the same cluster-filter, search, sort, page-size, and pagination affordances.
 
-- **Current state**: `kubeflow_status` and `openkruise_status` use `ResourceControlsHeader`; `buildpacks-status`, `coredns_status`, and `openyurt_status` use only `CardSearchInput`/`CardPaginationFooter`; `notary_status` uses only `CardPaginationFooter`. The gap is tracked as a checklist item in #1079.
-- **Planned enforcement**: a `check_unified_controls` arm in `scripts/validate_marketplace.py`, following the same warn/error and skip-list conventions as the existing checks. Until it lands, the reviewer rubric covers new cards: a new card family that renders a row list uses the shared header.
+- **Enforced today**: `check_unified_controls` in `scripts/validate_marketplace_lib/checks_controls.py`, wired into every mode (the fast static job in `marketplace-quality.yml` gates it, not just the nightly scan). It scans each card family's production source for the shared header symbols (`ResourceControlsHeader`, `CardControlsHeader`, `CardControlsRow`); a family without one fails the gate unless it carries an entry in the `UNIFIED_CONTROLS_SKIP` skip-list naming a tracking issue and a reason. The skip is visible — it emits a report note, never a silent pass — and both stale directions are errors: a waiver whose family no longer exists, and a waiver for a family that has since conformed (the #1091 lesson: a check that no longer fires must not keep looking like it does). Test files are excluded from the conformance scan (they reference the symbols by definition), and the source-level scope is deliberate: whether the shared controls are *wired* correctly is the per-family vitest suite's job; this arm only enforces which component renders them, which is statically decidable.
+- **Current state**: `kubeflow_status` and `openkruise_status` conform via `ResourceControlsHeader`; `buildpacks-status`, `coredns_status`, and `openyurt_status` use only `CardSearchInput`/`CardPaginationFooter`, and `notary_status` uses only `CardPaginationFooter` — those four carry explicit skip-list entries pointing at the adoption work tracked in #1079. Closing the requirement fully means adopting the shared header in those four and deleting their skip entries (the gate then holds the line: a new non-conforming family fails CI, and deleting a skip entry before adopting the header fails CI too).
 
 ### 4. Install links for all card presets (status: Gated)
 
@@ -49,15 +49,15 @@ Every registry entry resolves to an installable target: the `downloadUrl` points
 
 A new preset, dashboard, theme, or card family is reviewed against a written rubric rather than ad-hoc reviewer judgment, so the quality bar does not depend on which maintainer happens to review.
 
-- **Enforced today**: the [preset review rubric in CONTRIBUTING.md](../CONTRIBUTING.md#preset-review-rubric). The rubric is the single place a marketplace preset's demo data gets reviewed since the #1091 retirement (see requirement 2 — whose badge wiring and demo payload shape halves are CI-gated; the live-vs-demo parity half is rubric-only).
+- **Enforced today**: the [preset review rubric in CONTRIBUTING.md](../CONTRIBUTING.md#preset-review-rubric), referenced by the PR template (`.github/pull_request_template.md`) so every PR opens with a rubric self-check in front of the author. The rubric is the single place a marketplace preset's demo data gets reviewed since the #1091 retirement (see requirement 2 — whose badge wiring and demo payload shape halves are CI-gated; the live-vs-demo parity half is rubric-only).
 - **Non-goals**: the rubric does not gate themes and dashboards beyond the existing schema and shape checks; those submissions stay on the manual verification checklist that CONTRIBUTING already defines.
 
 ## Definition of done for the roadmap item
 
 The console ROADMAP's Marketplace v2 line can be marked delivered when:
 
-- [ ] Requirements 1, 2, and 4 keep their Gated status on `main` (no retirement without a documented replacement, per the #1091 lesson: a check that parses nothing must be deleted, not left green).
-- [ ] Requirement 3 moves from Open to Gated: the `check_unified_controls` validator arm lands and the six existing card families either conform or carry explicit skip-list entries with reasons.
-- [ ] Requirement 5's rubric is in CONTRIBUTING.md and referenced by the PR template or review guidance.
+- [x] Requirements 1, 2, and 4 keep their Gated status on `main` (no retirement without a documented replacement, per the #1091 lesson: a check that parses nothing must be deleted, not left green).
+- [x] Requirement 3 moved from Open to Gated: the `check_unified_controls` validator arm (`scripts/validate_marketplace_lib/checks_controls.py`) has landed, and the six existing card families either conform (`kubeflow_status`, `openkruise_status`) or carry explicit skip-list entries with reasons (`buildpacks-status`, `coredns_status`, `notary_status`, `openyurt_status`, all pointing at #1079). Full delivery of the *controls* themselves — adopting the shared header in the four skip-listed families and deleting their entries — remains tracked in the #1079 checklist; the gate now enforces the floor and holds it.
+- [x] Requirement 5's rubric is in CONTRIBUTING.md and referenced by the PR template (`.github/pull_request_template.md`).
 
 The epic #1079 carries the per-deliverable checklist; this document is the definition the checklist items are measured against.
