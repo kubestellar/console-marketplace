@@ -213,6 +213,18 @@ def test_live_registry_satisfies_console_contract():
     assert ok and f"{len(entries)} registry entries" in ok[0], results.passes
 
 
+def test_malformed_registry_json_returns_silently(tmp_path):
+    # An unparseable registry.json is check_json_syntax's error; this
+    # check stays quiet rather than crashing.
+    base = tmp_path / "mp"
+    base.mkdir()
+    (base / "registry.json").write_text("{not json")
+    results = Results()
+    check_registry_sha256(str(base), results)
+    assert results.errors == []
+    assert results.passes == []
+
+
 def test_cli_static_mode_runs_the_check(tmp_path):
     """The PR gate (static mode) must run the check, not only the nightly."""
     base = _make_base(
