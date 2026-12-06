@@ -38,6 +38,7 @@ Add an entry to `registry.json`:
   "author": "your-github-username",
   "version": "1.0.0",
   "downloadUrl": "https://raw.githubusercontent.com/kubestellar/console-marketplace/main/dashboards/my-awesome-dashboard/dashboard.json",
+  "sha256": "<sha256 of dashboards/my-awesome-dashboard/dashboard.json>",
   "tags": ["monitoring", "production"],
   "cardCount": 6,
   "type": "dashboard"
@@ -45,6 +46,15 @@ Add an entry to `registry.json`:
 ```
 
 Leave the `downloadUrl` ref exactly as shown (`main` for a new entry): CI re-checks it, and the registry's SHA pins are refreshed in one mechanical step by a maintainer after merge (see [Re-pinning the registry](#re-pinning-the-registry)). Do not hand-pin a commit SHA yourself.
+
+The `sha256` field is the file's SHA-256 digest (64 lowercase hex chars), computed over the file you added:
+
+```bash
+shasum -a 256 dashboards/my-awesome-dashboard/dashboard.json   # macOS
+sha256sum dashboards/my-awesome-dashboard/dashboard.json      # Linux
+```
+
+Console's installer refuses to install any entry without it (`MissingIntegrityError`), so the PR gate fails on an entry that omits it or whose hash does not match the file.
 
 Before opening a PR, validate that your `registry.json` change is well-formed and that the entry fields line up with the file you added:
 
@@ -96,13 +106,14 @@ The `card_type` must be a card type registered in the Console. The complete, aut
   "author": "your-github-username",
   "version": "1.0.0",
   "downloadUrl": "https://raw.githubusercontent.com/kubestellar/console-marketplace/main/card-presets/pod-health-monitor.json",
+  "sha256": "<sha256 of card-presets/pod-health-monitor.json>",
   "tags": ["monitoring", "pods"],
   "cardCount": 1,
   "type": "card-preset"
 }
 ```
 
-Leave the `downloadUrl` ref as `main` for a new entry; see [Re-pinning the registry](#re-pinning-the-registry) for how the SHA pins are cut.
+Leave the `downloadUrl` ref as `main` for a new entry; see [Re-pinning the registry](#re-pinning-the-registry) for how the SHA pins are cut. The `sha256` field is the preset file's SHA-256 digest and is required by Console's installer (see the dashboard section above for how to compute it).
 
 ## Submitting a Theme
 
@@ -131,6 +142,7 @@ Include `themeColors` for the preview dots shown in the marketplace:
   "author": "your-github-username",
   "version": "1.0.0",
   "downloadUrl": "https://raw.githubusercontent.com/kubestellar/console-marketplace/main/themes/my-theme.json",
+  "sha256": "<sha256 of themes/my-theme.json>",
   "tags": ["dark", "warm"],
   "cardCount": 0,
   "type": "theme",
@@ -138,7 +150,7 @@ Include `themeColors` for the preview dots shown in the marketplace:
 }
 ```
 
-Leave the `downloadUrl` ref as `main` for a new entry; see [Re-pinning the registry](#re-pinning-the-registry).
+Leave the `downloadUrl` ref as `main` for a new entry; see [Re-pinning the registry](#re-pinning-the-registry). The `sha256` field is the theme file's SHA-256 digest and is required by Console's installer (see the dashboard section above for how to compute it).
 
 ## Re-pinning the registry
 
@@ -157,6 +169,9 @@ for section in ('items', 'presets'):
         entry['downloadUrl'] = re.sub(
             r'(raw\\.githubusercontent\\.com/kubestellar/console-marketplace/)[^/]+',
             r'\\g<1>' + pin, entry['downloadUrl'])
+        path = entry['downloadUrl'].split('/console-marketplace/')[1].split('/', 1)[1]
+        import hashlib
+        entry['sha256'] = hashlib.sha256(open(path, 'rb').read()).hexdigest()
 registry['updatedAt'] = __import__('datetime').datetime.now(
     __import__('datetime').timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 json.dump(registry, open('registry.json', 'w'), indent=2)
@@ -164,7 +179,7 @@ PY
 git add registry.json && git commit -m "chore: re-pin registry downloadUrls"
 ```
 
-The single-SHA invariant (`tests/test_registry_single_sha_invariant.py`) requires all SHA-pinned entries to share one SHA, so re-pin every entry in the same commit, never a subset.
+The single-SHA invariant (`tests/test_registry_single_sha_invariant.py`) requires all SHA-pinned entries to share one SHA, so re-pin every entry in the same commit, never a subset. The snippet above also refreshes every entry's `sha256` alongside the pin, because the integrity gate (`check_registry_sha256`) fails when a content edit lands without its hash — run the re-pin after every content change, not only URL changes.
 
 ## Testing Your Submission Locally
 
