@@ -8,11 +8,12 @@ callers and for the ~25 test modules that load it via
 ``importlib.util.spec_from_file_location``.
 
 Modules, grouped by concern:
-  results        — ``Results`` tracking/reporting class, SUMMARY_PREFIX
-  ts_parsing     — TS/registry/descriptor parsing helpers
-  checks_schema  — JSON schema/structure checks (static mode)
-  checks_console — console cross-repo consistency checks
-  url_safety     — SSRF-safe download URL validation
-  report         — quality table + theme/registry/CNCF drift reports
-  cli            — argparse-based ``main()`` entry point
+  results         — ``Results`` tracking/reporting class, SUMMARY_PREFIX
+  ts_parsing      — TS/registry/descriptor parsing helpers
+  checks_schema   — JSON schema/structure checks (static mode)
+  checks_console  — console cross-repo consistency checks
+  checks_controls — shared-controls conformance (Marketplace v2 req 3)
+  url_safety      — SSRF-safe download URL validation
+  report          — quality table + theme/registry/CNCF drift reports
+  cli             — argparse-based ``main()`` entry point
 """
