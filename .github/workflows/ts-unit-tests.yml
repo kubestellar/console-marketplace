@@ -6,6 +6,7 @@ on:
       - 'web/src/**'
       - 'vitest.marketplace.config.ts'
       - 'tsconfig.marketplace.json'
+      - '.github/actions/checkout-console-pin/**'
       - '.github/workflows/ts-unit-tests.yml'
   push:
     branches: [main]
@@ -13,6 +14,7 @@ on:
       - 'web/src/**'
       - 'vitest.marketplace.config.ts'
       - 'tsconfig.marketplace.json'
+      - '.github/actions/checkout-console-pin/**'
       - '.github/workflows/ts-unit-tests.yml'
 
 concurrency:
