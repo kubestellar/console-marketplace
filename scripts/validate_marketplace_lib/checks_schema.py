@@ -418,3 +418,146 @@ def get_all_marketplace_card_types(base):
             if "card_type" in card:
                 card_types.add(card["card_type"])
     return card_types
+
+
+def check_preset_metadata_consistency(base, results):
+    """Tie a card preset's display name/description across its three sites.
+
+    A card preset's user-visible name and description are maintained
+    independently in three places (issue #1124):
+
+    1. ``registry.json`` ``presets[].name``/``description`` -- what the
+       console Marketplace tile renders (``item.name``/``item.description``).
+    2. The preset file's ``title`` (and, when carried, ``description``) --
+       what the installed card's header shows (console's install flow puts
+       the payload's ``title`` on the new card).
+    3. ``web/src/locales/en/cards.json`` ``<card_type>.title`` -- a third
+       copy whose only consumer is the i18n gate's preset-only branch.
+
+    Nothing compared the values: the registry-consistency arm checks file
+    existence and downloadUrl paths, and the i18n arm checks only that *a*
+    key exists. This check pins the first two sites together (name ==
+    title; both-carried descriptions equal) and the third against the
+    preset file (locale title == preset title), so the copies cannot drift
+    apart silently. Fields that exist on only one side are out of scope:
+    the 63 CNCF presets that carry a description only in ``registry.json``
+    pass untouched, so the gate turns on without a bulk back-fill.
+    """
+    registry_data, err = load_json(os.path.join(base, "registry.json"))
+    if err:
+        # check_registry_consistency already reported the parse error.
+        return
+
+    cards_locale_path = os.path.join(
+        base, "web", "src", "locales", "en", "cards.json"
+    )
+    cards_locale = {}
+    if os.path.isfile(cards_locale_path):
+        locale_data, locale_err = load_json(cards_locale_path)
+        if not locale_err and isinstance(locale_data, dict):
+            cards_locale = locale_data
+
+    # Load every preset file once, keyed by registry id, so shared
+    # card_types can be detected before the locale comparison.
+    presets_by_id = {}
+    titles_by_card_type = {}
+    for item in registry_data.get("presets", []):
+        item_id = item.get("id", "<no-id>")
+        item_type = item.get("type", "")
+        if item_type != "card-preset" or not isinstance(item_id, str):
+            continue
+
+        # Locate the preset file by the same path rules the
+        # registry-consistency arm uses (presets/ then card-presets/).
+        preset_path = None
+        for rel in (os.path.join("presets", f"{item_id}.json"),
+                    os.path.join("card-presets", f"{item_id}.json")):
+            candidate = os.path.join(base, rel)
+            if os.path.isfile(candidate):
+                preset_path = candidate
+                break
+        if preset_path is None:
+            # File existence is check_registry_consistency's finding.
+            continue
+
+        preset, preset_err = load_json(preset_path)
+        if preset_err or not isinstance(preset, dict):
+            # Parse errors are check_json_syntax's finding.
+            continue
+
+        presets_by_id[item_id] = preset
+        card_type = preset.get("card_type")
+        if isinstance(card_type, str):
+            titles_by_card_type.setdefault(card_type, set()).add(
+                preset.get("title")
+            )
+
+    checked = 0
+    for item in registry_data.get("presets", []):
+        item_id = item.get("id", "<no-id>")
+        if item_id not in presets_by_id:
+            continue
+
+        preset = presets_by_id[item_id]
+        checked += 1
+        preset_title = preset.get("title")
+        preset_desc = preset.get("description")
+
+        # Site 1 vs site 2: the tile name must equal the installed card's
+        # title (cilium shipped "Cilium Status" on the tile and "Cilium"
+        # on the installed card).
+        registry_name = item.get("name")
+        if (isinstance(preset_title, str) and isinstance(registry_name, str)
+                and preset_title != registry_name):
+            results.error(
+                "preset-metadata",
+                f"Registry preset '{item_id}': name {registry_name!r} does "
+                f"not match the preset file's title {preset_title!r} - the "
+                f"marketplace tile and the installed card render different "
+                f"names",
+            )
+
+        # Descriptions: compared only when BOTH sides carry one, so the
+        # registry-only descriptions (63 CNCF presets) stay out of scope.
+        registry_desc = item.get("description")
+        if (isinstance(preset_desc, str) and preset_desc != ""
+                and isinstance(registry_desc, str) and registry_desc != ""
+                and preset_desc != registry_desc):
+            results.error(
+                "preset-metadata",
+                f"Registry preset '{item_id}': registry description "
+                f"{registry_desc[:60]!r}... does not match the preset "
+                f"file's description {preset_desc[:60]!r}...",
+            )
+
+        # Site 3 vs site 2: the locale title must agree with the preset
+        # file it mirrors (pod_issues shipped locale "Pod Issues" against
+        # preset "Pod Health Monitor"). Only compared when the locale copy
+        # exists AND the card_type maps to exactly one distinct preset
+        # title: cluster_health and kubeflow_status are each shared by two
+        # legitimately differently-titled presets (first-party recipe vs
+        # CNCF catalog entry), and a card_type-keyed locale key cannot
+        # mirror both; a missing locale copy is the i18n gate's finding.
+        card_type = preset.get("card_type")
+        if isinstance(card_type, str) and len(
+            titles_by_card_type.get(card_type, set())
+        ) == 1:
+            locale_entry = cards_locale.get(card_type)
+            if isinstance(locale_entry, dict):
+                locale_title = locale_entry.get("title")
+                if (isinstance(locale_title, str)
+                        and isinstance(preset_title, str)
+                        and locale_title != preset_title):
+                    results.error(
+                        "preset-metadata",
+                        f"Registry preset '{item_id}': cards.json locale "
+                        f"title {locale_title!r} for card_type "
+                        f"{card_type!r} does not match the preset file's "
+                        f"title {preset_title!r}",
+                    )
+
+    results.ok(
+        "preset-metadata",
+        f"Checked {checked} card-preset entries for name/description "
+        f"consistency across registry, preset file, and cards.json locale",
+    )
