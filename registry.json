@@ -16,7 +16,8 @@
         "production"
       ],
       "cardCount": 6,
-      "type": "dashboard"
+      "type": "dashboard",
+      "sha256": "eb800f712a7a551fca9fe0ffe3ed3cb4cca3b9927bf63b161e428f92afd7d864"
     },
     {
       "id": "security-audit",
@@ -32,7 +33,8 @@
         "rbac"
       ],
       "cardCount": 5,
-      "type": "dashboard"
+      "type": "dashboard",
+      "sha256": "754c4ac018097d38f7b2f861ab4af0328dee04caebd546daa6b58003a3707c43"
     },
     {
       "id": "gitops-pipeline",
@@ -49,7 +51,8 @@
         "deployments"
       ],
       "cardCount": 5,
-      "type": "dashboard"
+      "type": "dashboard",
+      "sha256": "3d884c6340fb9375c4ad30b233da0d333275d21da98e05ab9fa90e719240ddf6"
     }
   ],
   "presets": [
@@ -67,7 +70,8 @@
         "health"
       ],
       "cardCount": 1,
-      "type": "card-preset"
+      "type": "card-preset",
+      "sha256": "c3d0459cc6e9295c96f8f29e64bf7b5bad9507dec8f473f76b40b5d332a426e1"
     },
     {
       "id": "warning-event-stream",
@@ -83,7 +87,8 @@
         "alerts"
       ],
       "cardCount": 1,
-      "type": "card-preset"
+      "type": "card-preset",
+      "sha256": "0a022c5bc3545bcf71b5aa7c31d9d0522f081ccc84aec04a1ce88f2d1ff7dc37"
     },
     {
       "id": "cluster-overview",
@@ -99,7 +104,8 @@
         "health"
       ],
       "cardCount": 1,
-      "type": "card-preset"
+      "type": "card-preset",
+      "sha256": "742752de8fb08c1f1bd9580f5b6d8d880d580c8bbe3b58eb9c5b0d043a3b0322"
     },
     {
       "id": "kubeflow-monitoring",
@@ -116,12 +122,13 @@
         "monitoring"
       ],
       "cardCount": 1,
-      "type": "card-preset"
+      "type": "card-preset",
+      "sha256": "8d8735089989c2ec26c952a401c229ba29d9ad447fb13b4b69ee2d0088205ab0"
     },
     {
       "id": "midnight-blue",
       "name": "Midnight Blue",
-      "description": "Deep blue theme with navy tones and teal accents — a calmer alternative to the default space theme.",
+      "description": "Deep blue theme with navy tones and teal accents \u2014 a calmer alternative to the default space theme.",
       "author": "community",
       "version": "1.0.0",
       "downloadUrl": "https://raw.githubusercontent.com/kubestellar/console-marketplace/6e95e8795623ae3d707fd5bc8aa62a7681e3b293/themes/midnight-blue.json",
@@ -138,12 +145,13 @@
         "#6366f1",
         "#10b981",
         "#06b6d4"
-      ]
+      ],
+      "sha256": "826a92c0fdbdcb998117708d84443c7a1b43f4758992020ef23fb5cc58deac3c"
     },
     {
       "id": "amber-glow",
       "name": "Amber Glow",
-      "description": "Warm amber and orange tones on a dark background — cozy and easy on the eyes for late-night ops.",
+      "description": "Warm amber and orange tones on a dark background \u2014 cozy and easy on the eyes for late-night ops.",
       "author": "community",
       "version": "1.0.0",
       "downloadUrl": "https://raw.githubusercontent.com/kubestellar/console-marketplace/6e95e8795623ae3d707fd5bc8aa62a7681e3b293/themes/amber-glow.json",
@@ -160,7 +168,8 @@
         "#ef4444",
         "#10b981",
         "#06b6d4"
-      ]
+      ],
+      "sha256": "6659876020d108642890486173407a86ef53dc758f45a1fbd58095d1f9a693ff"
     },
     {
       "id": "cncf-kubernetes",
@@ -183,7 +192,8 @@
         "maturity": "graduated",
         "category": "Orchestration",
         "website": "https://kubernetes.io"
-      }
+      },
+      "sha256": "d7fbbdd8f868fca75b60c1081d329f4f6582d2dad60f0ca3f5518f4bd2f5f4c1"
     },
     {
       "id": "cncf-helm",
@@ -206,7 +216,8 @@
         "maturity": "graduated",
         "category": "App Definition",
         "website": "https://helm.sh"
-      }
+      },
+      "sha256": "4cf07d3130296f0fc909e4d6e742c05b494f394a2d66f37f71333d204341141c"
     },
     {
       "id": "cncf-argo",
@@ -229,7 +240,8 @@
         "maturity": "graduated",
         "category": "App Definition",
         "website": "https://argoproj.github.io/cd"
-      }
+      },
+      "sha256": "40285d0267bc8b15195390cad7a2ac3d0485a870d41fe903147a3b6e29821c17"
     },
     {
       "id": "cncf-prometheus",
@@ -252,7 +264,8 @@
         "maturity": "graduated",
         "category": "Observability",
         "website": "https://prometheus.io"
-      }
+      },
+      "sha256": "6a8c68ee15761c0a24bf435309c4b1090333c24ffddf4a61b46b3418bab50a6e"
     },
     {
       "id": "cncf-opa",
@@ -275,7 +288,8 @@
         "maturity": "graduated",
         "category": "Security",
         "website": "https://www.openpolicyagent.org"
-      }
+      },
+      "sha256": "2030370a321a8cee46c641f9c61b6607d32c1f414c84633139e2298d650d7b27"
     },
     {
       "id": "cncf-falco",
@@ -298,7 +312,8 @@
         "maturity": "graduated",
         "category": "Security",
         "website": "https://falco.org"
-      }
+      },
+      "sha256": "92efccb88282961ef04e63ecddc0204e2e8061941781032be692953d659da4e7"
     },
     {
       "id": "cncf-cert-manager",
@@ -321,7 +336,8 @@
         "maturity": "graduated",
         "category": "Security",
         "website": "https://cert-manager.io"
-      }
+      },
+      "sha256": "1e2a63e1f62b71aaf25bb4421a36d5a4df3cb94fb045f7558f587a0a36b19700"
     },
     {
       "id": "cncf-istio",
@@ -344,7 +360,8 @@
         "maturity": "graduated",
         "category": "Service Mesh",
         "website": "https://istio.io"
-      }
+      },
+      "sha256": "c5bb83b73fb9b9b557f23b4c1fd5be47b74320b82a061657e4d05a37e56724f9"
     },
     {
       "id": "cncf-kyverno",
@@ -367,7 +384,8 @@
         "maturity": "incubating",
         "category": "Security",
         "website": "https://kyverno.io"
-      }
+      },
+      "sha256": "4bce33fa6e6aa2898966e67816dad06347f98794c5f7744f3ade53a904df85b9"
     },
     {
       "id": "cncf-kubescape",
@@ -390,7 +408,8 @@
         "maturity": "incubating",
         "category": "Security",
         "website": "https://kubescape.io"
-      }
+      },
+      "sha256": "221dd28de9a7cd3e15250ada96acb7f3c89f070d679c51962e26e002c478d3e5"
     },
     {
       "id": "cncf-opencost",
@@ -413,7 +432,8 @@
         "maturity": "incubating",
         "category": "Observability",
         "website": "https://opencost.io"
-      }
+      },
+      "sha256": "41ca9a789171d454697c79a976fb1268f5ca72621eaff0646004acba714363ec"
     },
     {
       "id": "cncf-envoy",
@@ -441,7 +461,8 @@
         "maturity": "graduated",
         "category": "Service Mesh",
         "website": "https://www.envoyproxy.io"
-      }
+      },
+      "sha256": "9dfe747b97790111205ab6299088f4c5e5dd1562570091ed1838e1a3d0bc3f54"
     },
     {
       "id": "cncf-containerd",
@@ -469,7 +490,8 @@
         "maturity": "graduated",
         "category": "Runtime",
         "website": "https://containerd.io"
-      }
+      },
+      "sha256": "cbdfb52e72a1ad96641145a5bffebedef1bc9baa3ff3e2056c72d0fac5645f50"
     },
     {
       "id": "cncf-coredns",
@@ -490,7 +512,8 @@
         "maturity": "graduated",
         "category": "Orchestration",
         "website": "https://coredns.io"
-      }
+      },
+      "sha256": "12b46b935ef50f202e212a0b234373613e7e922de658eab7b5c87e00c8274b66"
     },
     {
       "id": "cncf-etcd",
@@ -518,7 +541,8 @@
         "maturity": "graduated",
         "category": "Orchestration",
         "website": "https://etcd.io"
-      }
+      },
+      "sha256": "33832ad50e8b4fc11ed1aeffb288b41a2251dbc77b68121193a34016a01b660a"
     },
     {
       "id": "cncf-fluentd",
@@ -546,7 +570,8 @@
         "maturity": "graduated",
         "category": "Observability",
         "website": "https://www.fluentd.org"
-      }
+      },
+      "sha256": "9cd202b038f59f831d7b5707b283cd55b20d5952f2618e8558049e958eb1c724"
     },
     {
       "id": "cncf-grpc",
@@ -574,7 +599,8 @@
         "maturity": "graduated",
         "category": "App Definition",
         "website": "https://grpc.io"
-      }
+      },
+      "sha256": "e41de970c77a08c76081b7b73bfe2366252578ef7b3ff290769ac9453f66d4ba"
     },
     {
       "id": "cncf-jaeger",
@@ -596,7 +622,8 @@
         "category": "Observability",
         "website": "https://www.jaegertracing.io"
       },
-      "authorGithub": "Pranjal6955"
+      "authorGithub": "Pranjal6955",
+      "sha256": "74390fb12990622885c8b237877a5a0c97a28dc0bddf162b12d56d50c8ac226d"
     },
     {
       "id": "cncf-linkerd",
@@ -624,7 +651,8 @@
         "maturity": "graduated",
         "category": "Service Mesh",
         "website": "https://linkerd.io"
-      }
+      },
+      "sha256": "1fa4acd7bf71002346e260644cb9aa5e9746960f94de54c752a327d56efd56e8"
     },
     {
       "id": "cncf-crio",
@@ -652,7 +680,8 @@
         "maturity": "graduated",
         "category": "Runtime",
         "website": "https://cri-o.io"
-      }
+      },
+      "sha256": "8e6ac641365532a609e58b0d10142bd2786af0e095c7c3b7bfe3171fb8c81395"
     },
     {
       "id": "cncf-tikv",
@@ -680,7 +709,8 @@
         "maturity": "graduated",
         "category": "Storage",
         "website": "https://tikv.org"
-      }
+      },
+      "sha256": "97fdd11f238bea94d71bb6d36f66eb46243866166a53fc989533a0fe71efc8f9"
     },
     {
       "id": "cncf-vitess",
@@ -708,7 +738,8 @@
         "maturity": "graduated",
         "category": "Storage",
         "website": "https://vitess.io"
-      }
+      },
+      "sha256": "fe0978834a7aeb7b57dd368aedd3461f5d6faded9c03b0a0d80f3fc5e29d3fc7"
     },
     {
       "id": "cncf-cloudevents",
@@ -735,7 +766,8 @@
         "maturity": "graduated",
         "category": "Serverless",
         "website": "https://cloudevents.io"
-      }
+      },
+      "sha256": "3e3a58255e328ef6d6c51b2ba81c2555b3825c7e37ad8d19e0ff8dc921ef58cd"
     },
     {
       "id": "cncf-tuf",
@@ -762,7 +794,8 @@
         "maturity": "graduated",
         "category": "Security",
         "website": "https://theupdateframework.io"
-      }
+      },
+      "sha256": "c9c6b82ee661ee76302c35ab5817ee55719f68922a18e1c8671533c3fe7b2682"
     },
     {
       "id": "cncf-harbor",
@@ -784,7 +817,8 @@
         "maturity": "graduated",
         "category": "Provisioning",
         "website": "https://goharbor.io"
-      }
+      },
+      "sha256": "55f4609ebab5aad64ac1fa1757950945f79604d8c161d0ad36f2e87c7e8b0c99"
     },
     {
       "id": "cncf-rook",
@@ -812,7 +846,8 @@
         "maturity": "graduated",
         "category": "Storage",
         "website": "https://rook.io"
-      }
+      },
+      "sha256": "3745095a944cc16fdeefe27c97bde97265ada5d94351ddc2c96e04e337266fce"
     },
     {
       "id": "cncf-spiffe",
@@ -840,7 +875,8 @@
         "maturity": "graduated",
         "category": "Security",
         "website": "https://spiffe.io"
-      }
+      },
+      "sha256": "25a8e95b830d5afc602dc874dbe30e3982d5109de114aa9ea55ec7184bb46d95"
     },
     {
       "id": "cncf-spire",
@@ -868,7 +904,8 @@
         "maturity": "graduated",
         "category": "Security",
         "website": "https://spiffe.io/spire"
-      }
+      },
+      "sha256": "a3337bd5d78508f99577b293de4ede8ab6e168c71f09aa8764e574fbdb77922d"
     },
     {
       "id": "cncf-cubefs",
@@ -890,7 +927,8 @@
         "maturity": "graduated",
         "category": "Storage",
         "website": "https://cubefs.io"
-      }
+      },
+      "sha256": "94e499d8282ac9544c30ba594a749a7936179a890194900d37715d7a5eaea8e6"
     },
     {
       "id": "cncf-dapr",
@@ -918,7 +956,8 @@
         "maturity": "graduated",
         "category": "Runtime",
         "website": "https://dapr.io"
-      }
+      },
+      "sha256": "1ad8e91206a029d4cbc4e68822df4303a8b0dffbfb95caea38bdff1354e3b431"
     },
     {
       "id": "cncf-dragonfly",
@@ -945,7 +984,8 @@
         "maturity": "graduated",
         "category": "Provisioning",
         "website": "https://d7y.io"
-      }
+      },
+      "sha256": "7127b90b481e29e7ccc995666fcd2915077dad32af7afcca25e495464980575c"
     },
     {
       "id": "cncf-keda",
@@ -973,7 +1013,8 @@
         "maturity": "graduated",
         "category": "Orchestration",
         "website": "https://keda.sh"
-      }
+      },
+      "sha256": "37d856c65ee0439f9557ea3aac340e2781b9c1305d2b94bf9a54348b7f7439d4"
     },
     {
       "id": "cncf-knative",
@@ -995,7 +1036,8 @@
         "maturity": "graduated",
         "category": "Serverless",
         "website": "https://knative.dev"
-      }
+      },
+      "sha256": "763c256979d71c4f2df268e6dc4c0c5fc1664d334a629bf3d13cffbee4493a9d"
     },
     {
       "id": "cncf-cilium",
@@ -1020,7 +1062,8 @@
         "maturity": "graduated",
         "category": "Network",
         "website": "https://cilium.io"
-      }
+      },
+      "sha256": "ed29da4684acfa4a9a88653c9fa80373fbdcc95519c10ba4a6bbb7c241ad9c28"
     },
     {
       "id": "cncf-crossplane",
@@ -1048,7 +1091,8 @@
         "maturity": "graduated",
         "category": "Provisioning",
         "website": "https://crossplane.io"
-      }
+      },
+      "sha256": "f3ea18609a8fd2159bf7379320ab805850feb348a272ce232347c54019be478d"
     },
     {
       "id": "cncf-flux",
@@ -1071,7 +1115,8 @@
         "maturity": "graduated",
         "category": "App Definition",
         "website": "https://fluxcd.io"
-      }
+      },
+      "sha256": "31ca7cef583d278835b0ab159e485ee646fb17afb8dc3eef159d882f94cc2ff6"
     },
     {
       "id": "cncf-in-toto",
@@ -1093,7 +1138,8 @@
         "maturity": "graduated",
         "category": "Security",
         "website": "https://in-toto.io"
-      }
+      },
+      "sha256": "b4c22da47a45a0dafec62392af4716ce062bf136682c66d763db99d644153b4b"
     },
     {
       "id": "cncf-opentelemetry",
@@ -1121,7 +1167,8 @@
         "maturity": "graduated",
         "category": "Observability",
         "website": "https://opentelemetry.io"
-      }
+      },
+      "sha256": "9b68da2486f0c4288a3e0f7bd516ab340df0a1549247ff541521933d0e41ef9e"
     },
     {
       "id": "cncf-backstage",
@@ -1149,7 +1196,8 @@
         "maturity": "incubating",
         "category": "App Definition",
         "website": "https://backstage.io"
-      }
+      },
+      "sha256": "42e4f78a45dc73b62645f199c4084ce9d5e82ebe116974d3552d91c118fcaafe"
     },
     {
       "id": "cncf-buildpacks",
@@ -1176,7 +1224,8 @@
         "maturity": "incubating",
         "category": "App Definition",
         "website": "https://buildpacks.io"
-      }
+      },
+      "sha256": "9b910f9cf3db15f000c3cf3346fb458c81badbf17eff7f4f373f22c935e97972"
     },
     {
       "id": "cncf-cloud-custodian",
@@ -1203,7 +1252,8 @@
         "maturity": "incubating",
         "category": "Security",
         "website": "https://cloudcustodian.io"
-      }
+      },
+      "sha256": "43a1b7dd18bfb481f582cc1f94e2e1606eb76aadd8f42b01d41e507196264315"
     },
     {
       "id": "cncf-cni",
@@ -1231,7 +1281,8 @@
         "maturity": "incubating",
         "category": "Networking",
         "website": "https://www.cni.dev"
-      }
+      },
+      "sha256": "f4aa0d6dd515498c8cb39d8baf2ea1e32056d274210887647342e23c106688a9"
     },
     {
       "id": "cncf-contour",
@@ -1252,7 +1303,8 @@
         "maturity": "incubating",
         "category": "Networking",
         "website": "https://projectcontour.io"
-      }
+      },
+      "sha256": "fef1b5a8c5a678dd50be3929a7f788afaddb3c58001f81cad654c2cdfa4bdff5"
     },
     {
       "id": "cncf-cortex",
@@ -1280,7 +1332,8 @@
         "maturity": "incubating",
         "category": "Observability",
         "website": "https://cortexmetrics.io"
-      }
+      },
+      "sha256": "f6514468cfdcb794eda1629f9fa521748efa31139b9262b4d950aa796be6b79b"
     },
     {
       "id": "cncf-chaos-mesh",
@@ -1302,7 +1355,8 @@
         "maturity": "incubating",
         "category": "Runtime",
         "website": "https://chaos-mesh.org"
-      }
+      },
+      "sha256": "c01d8f04dd7da58f903d70cdd44b332e3c310fbaa99736e12dee3c44737e11ab"
     },
     {
       "id": "cncf-fluid",
@@ -1324,7 +1378,8 @@
         "maturity": "incubating",
         "category": "Storage",
         "website": "https://fluid-cloudnative.github.io"
-      }
+      },
+      "sha256": "7d5a375bb13a0f7b183d3577256196bc363ebe3aefe2951bb85245ed822fd7cf"
     },
     {
       "id": "cncf-kserve",
@@ -1349,7 +1404,8 @@
         "maturity": "incubating",
         "category": "Runtime",
         "website": "https://kserve.github.io/kserve"
-      }
+      },
+      "sha256": "5b9f9adaa9fb75ef2c6fd125a8202001d85ce16a814f7d60fd972a2f1eb04196"
     },
     {
       "id": "cncf-karmada",
@@ -1377,7 +1433,8 @@
         "maturity": "incubating",
         "category": "Orchestration",
         "website": "https://karmada.io"
-      }
+      },
+      "sha256": "a96a12945d944c73695331a35bbd84ba3369b1ddd38dd972ec1b0e3d9b3e95e5"
     },
     {
       "id": "cncf-keycloak",
@@ -1401,7 +1458,8 @@
         "maturity": "incubating",
         "category": "Security",
         "website": "https://www.keycloak.org"
-      }
+      },
+      "sha256": "f50e18afa13c37b0ca2e6ab365ae04ec00bc8054e66a184b8dfbe2959139bac6"
     },
     {
       "id": "cncf-kubeflow",
@@ -1426,7 +1484,8 @@
         "maturity": "incubating",
         "category": "Runtime",
         "website": "https://www.kubeflow.org"
-      }
+      },
+      "sha256": "d70a813f0371f3b2137ba6d5c901df3d0de32a9928a1d4dc10af3c7e24754554"
     },
     {
       "id": "cncf-kubevirt",
@@ -1454,7 +1513,8 @@
         "maturity": "incubating",
         "category": "Runtime",
         "website": "https://kubevirt.io"
-      }
+      },
+      "sha256": "d56729964529e9bf7ff8c3483ba8ccd65d42f025e23e015c7cef8fced2ade2eb"
     },
     {
       "id": "cncf-kubevela",
@@ -1482,7 +1542,8 @@
         "maturity": "incubating",
         "category": "App Definition",
         "website": "https://kubevela.io"
-      }
+      },
+      "sha256": "9385a5f89a446ee101b4b008612096a90b63a9c43e8f701aeb724c2575dc8984"
     },
     {
       "id": "cncf-lima",
@@ -1503,7 +1564,8 @@
         "maturity": "incubating",
         "category": "Runtime",
         "website": "https://lima-vm.io"
-      }
+      },
+      "sha256": "7e56b7e84c130c1bb2b8a836a61a4d4a289267b119453b18b517dd7b36d636af"
     },
     {
       "id": "cncf-longhorn",
@@ -1531,7 +1593,8 @@
         "maturity": "incubating",
         "category": "Storage",
         "website": "https://longhorn.io"
-      }
+      },
+      "sha256": "ed862b28c29a3f7f99b70ea951fd4326f9db064c2c38e042861c555b52b3102a"
     },
     {
       "id": "cncf-nats",
@@ -1559,7 +1622,8 @@
         "maturity": "incubating",
         "category": "Streaming",
         "website": "https://nats.io"
-      }
+      },
+      "sha256": "f321f7260732b2e3d5885b0d3f742674d55eca9a932290d2cf333df9d8ee1642"
     },
     {
       "id": "cncf-notary",
@@ -1587,7 +1651,8 @@
         "maturity": "incubating",
         "category": "Security",
         "website": "https://notaryproject.dev"
-      }
+      },
+      "sha256": "257c06ad924ae8d93eaa6e44a1617e277fa1ae6a5af0efbf4718c33ee8df7518"
     },
     {
       "id": "cncf-openfeature",
@@ -1614,7 +1679,8 @@
         "maturity": "incubating",
         "category": "App Definition",
         "website": "https://openfeature.dev"
-      }
+      },
+      "sha256": "c6d2afaaa83813a2dc8565ea751119b75817e1b3ab830aea811e76e7f50073bf"
     },
     {
       "id": "cncf-openfga",
@@ -1642,7 +1708,8 @@
         "maturity": "incubating",
         "category": "Security",
         "website": "https://openfga.dev"
-      }
+      },
+      "sha256": "924b991220e4f0b16e6e2510e4dabe05b2864be48ab3802243820482beb39522"
     },
     {
       "id": "cncf-openkruise",
@@ -1667,7 +1734,8 @@
         "maturity": "incubating",
         "category": "Orchestration",
         "website": "https://openkruise.io"
-      }
+      },
+      "sha256": "cfcdfc1f060fdfebc83ecd6265001c8867e5e18913ec7f78a8753fafd6b96d7f"
     },
     {
       "id": "cncf-openyurt",
@@ -1692,7 +1760,8 @@
         "maturity": "incubating",
         "category": "Orchestration",
         "website": "https://openyurt.io"
-      }
+      },
+      "sha256": "9aa325cb515935b9092a225aa94e4e03d7c4334171d2d9f62f2ad73fba15aebf"
     },
     {
       "id": "cncf-operator-framework",
@@ -1721,7 +1790,8 @@
         "maturity": "incubating",
         "category": "App Definition",
         "website": "https://operatorframework.io"
-      }
+      },
+      "sha256": "3f657650b90f5baafeebd439d4cc8db34ed0edcd81e0438346d53e5a66fc9aa1"
     },
     {
       "id": "cncf-strimzi",
@@ -1749,7 +1819,8 @@
         "maturity": "incubating",
         "category": "Streaming",
         "website": "https://strimzi.io"
-      }
+      },
+      "sha256": "2a0b337fbd7b5d243561f1d0d040a77e9b923d67244854be2044249e6124ee94"
     },
     {
       "id": "cncf-thanos",
@@ -1772,7 +1843,8 @@
         "maturity": "incubating",
         "category": "Observability",
         "website": "https://thanos.io"
-      }
+      },
+      "sha256": "88632a9d4f0f56c133cf9898e2b5258ac95240b41f07836b379d5f8a2b99f722"
     },
     {
       "id": "cncf-volcano",
@@ -1800,7 +1872,8 @@
         "maturity": "incubating",
         "category": "Orchestration",
         "website": "https://volcano.sh"
-      }
+      },
+      "sha256": "6acd9a66bf9a706b394c3296f49577f2c0e6cc4bb36d7dcdf1397ac68725c378"
     },
     {
       "id": "cncf-wasmcloud",
@@ -1822,7 +1895,8 @@
         "maturity": "incubating",
         "category": "Runtime",
         "website": "https://wasmcloud.com"
-      }
+      },
+      "sha256": "ac95ebbbe4cfb7aa75c311ce576f72473fe28823e3ad502ddfceb30f40ce7234"
     },
     {
       "id": "cncf-artifact-hub",
@@ -1844,7 +1918,8 @@
         "maturity": "incubating",
         "category": "App Definition",
         "website": "https://artifacthub.io"
-      }
+      },
+      "sha256": "209f002c3c74ba54d62ac6933dcf4d535645e3f108faf4410938ccf7c0a3921f"
     },
     {
       "id": "cncf-metal3",
@@ -1865,7 +1940,8 @@
         "maturity": "incubating",
         "category": "Provisioning",
         "website": "https://metal3.io"
-      }
+      },
+      "sha256": "98298fbc7853b3673b3b86b0bad8db6180d71f8b33f2a75ffa05305928b3b4a3"
     },
     {
       "id": "cncf-flatcar",
@@ -1887,7 +1963,8 @@
         "maturity": "incubating",
         "category": "Provisioning",
         "website": "https://www.flatcar.org"
-      }
+      },
+      "sha256": "857b80f6f06adb6094d4f0ddb14f1fa7ba3b32c7b77f8eccd889e051c236e36a"
     }
   ]
 }

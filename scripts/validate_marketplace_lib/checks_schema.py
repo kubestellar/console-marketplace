@@ -2,6 +2,7 @@
 
 Extracted from scripts/validate_marketplace.py (see issue #670).
 """
+import hashlib
 import json
 import os
 import re
@@ -402,6 +403,83 @@ def check_registry_consistency(base, results):
                              f"does not match any file")
 
     results.ok("registry", f"Checked {len(entries)} registry entries, {len(seen_ids)} unique IDs")
+
+
+def check_registry_sha256(base, results):
+    """Validate every registry entry's ``sha256`` integrity field.
+
+    Console's marketplace installer
+    (``web/src/hooks/useMarketplace/actions.ts`` in kubestellar/console)
+    refuses to install any item whose registry entry omits ``sha256``
+    (``MissingIntegrityError``, raised before the download even starts)
+    and verifies the downloaded payload against it after the fetch. That
+    contract has been live since console #16844 (June 2026), but nothing
+    on the marketplace side enforced or provided the field: all 77
+    entries shipped without it, so every install click in production
+    console failed with "Failed to install" while every gate stayed
+    green — the render-smoke spec seeds post-install state directly and
+    never calls ``installItem()``, and the e2e mock registry carries no
+    ``sha256`` either.
+
+    This check enforces the producer half of that contract at PR time:
+
+    * every entry must carry a ``sha256`` field;
+    * it must be a 64-char lowercase hex digest (the shape
+      ``verifyIntegrity`` compares after ``toLowerCase().trim()``);
+    * for SHA-pinned downloadUrls it must equal the SHA-256 of the
+      working-tree file at the extracted path. For ``main``-tracking
+      entries the working-tree file is what ``main`` serves, so the same
+      comparison holds; only when the pinned blob and the working tree
+      already disagree does this check defer to
+      ``check_pinned_content``'s "re-pin or revert" error rather than
+      double-reporting a hash mismatch.
+    """
+    data, err = load_json(os.path.join(base, "registry.json"))
+    if err:
+        return
+
+    _HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
+    checked = 0
+    for item in get_registry_entries(data):
+        item_id = item.get("id", "<no-id>")
+        digest = item.get("sha256")
+        if not isinstance(digest, str) or not _HEX64_RE.match(digest):
+            results.error(
+                "registry-sha256",
+                f"Registry '{item_id}': missing or malformed sha256 field "
+                f"(console refuses installs without a 64-hex sha256; see "
+                f"CONTRIBUTING.md § Re-pinning the registry)",
+            )
+            continue
+
+        url_path = registry_download_url_path(item.get("downloadUrl", ""))
+        if not url_path:
+            # A malformed downloadUrl is check_registry_consistency's
+            # error; there is no file to hash here.
+            continue
+        safe_path = safe_repo_relative_path(base, url_path)
+        if safe_path is None or not os.path.isfile(safe_path):
+            # Path traversal / missing file: already reported by
+            # check_registry_consistency.
+            continue
+
+        with open(safe_path, "rb") as f:
+            actual = hashlib.sha256(f.read()).hexdigest()
+        if actual != digest:
+            results.error(
+                "registry-sha256",
+                f"Registry '{item_id}': sha256 does not match the working-tree "
+                f"file '{url_path}' — refresh the hash alongside the re-pin",
+            )
+        else:
+            checked += 1
+
+    if checked:
+        results.ok(
+            "registry-sha256",
+            f"{checked} registry entries carry a sha256 matching the "
+            f"working-tree file",
+        )
 
 
 def get_all_marketplace_card_types(base):
