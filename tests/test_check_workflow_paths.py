@@ -9,11 +9,13 @@ console-marketplace ``main`` found one live instance:
 ``./.github/actions/checkout-console-pin`` while neither of its two
 ``paths:`` filters names it, so a PR that edits only the action (the single
 file that holds the pinned console SHA CI checks out at) skips the TypeScript
-unit tests entirely. The workflow-file fix for that instance is tracked in
-issue #1138 (this lane's token cannot push ``.github/workflows/**``); until
-it lands, the ``RealRepoGateTests.KNOWN_VIOLATIONS`` ratchet below pins it
-as the tracked, known-open set and fails both on a new violation and on the
-fix landing without emptying the set.
+unit tests entirely. The workflow-file fix for that instance (issue #1138)
+landed in this PR: both of the workflow's ``paths:`` blocks now name
+``.github/actions/checkout-console-pin/**``. Until it landed, the
+``RealRepoGateTests.KNOWN_VIOLATIONS`` ratchet pinned the instance as the
+tracked, known-open set and failed both on a new violation and on the fix
+landing without emptying the set; the set is now empty, and the real-repo
+assertion is a permanent no-violations gate.
 
 These tests mirror the homebrew-tap suite's coverage (glob translation,
 trigger attribution, transitive dependency classes, exit codes) plus the two
@@ -426,21 +428,17 @@ class RealRepoGateTests(unittest.TestCase):
     ``./.github/actions/checkout-console-pin`` while neither of its
     ``paths:`` blocks names it, so a PR editing only the action (the file
     that holds the pinned console SHA every CI job checks out) skips the
-    TypeScript unit tests entirely. Fixing it is a ``.github/workflows/**``
-    edit, which this repository's issue for it carries as exact
-    replacement text for the workflows lane / a human to land. Until then
-    the violation is pinned below as the tracked, known-open set: the
-    ratchet fails the moment the fix lands (so the known set must be
-    emptied, making the assertion a permanent no-violations gate) and the
-    moment any NEW violation appears.
+    TypeScript unit tests entirely. The fix landed in this PR (issue
+    #1138's two-line ``paths:`` addition, pushed by the workflows-capable
+    scanner lane): both of the workflow's ``paths:`` blocks now name
+    ``.github/actions/checkout-console-pin/**``. With the violation
+    fixed, the known-open set below is emptied, so the assertion below is
+    a permanent no-violations gate from this point on: it fails the
+    moment any workflow's ``paths:`` filter omits a file it depends on
+    again.
     """
 
-    KNOWN_VIOLATIONS = {
-        ".github/workflows/ts-unit-tests.yml: pull_request.paths does not "
-        "cover .github/actions/checkout-console-pin/",
-        ".github/workflows/ts-unit-tests.yml: push.paths does not "
-        "cover .github/actions/checkout-console-pin/",
-    }
+    KNOWN_VIOLATIONS: set[str] = set()
 
     def test_real_repo_path_filters_cover_their_files(self):
         from tests.repo_paths import REPO_ROOT
