@@ -1,8 +1,6 @@
 {
   "format": "kc-card-preset-v1",
-  "card_type": "crossplane_status",
+  "card_type": "crossplane_managed_resources",
   "title": "Crossplane",
-  "config": {},
-  "_placeholder": true,
-  "_help_wanted": "This card preset is a placeholder. See the associated GitHub issue for implementation instructions."
+  "config": {}
 }
