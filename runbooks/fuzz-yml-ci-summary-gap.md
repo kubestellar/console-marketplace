@@ -42,6 +42,32 @@ for the original finding.
 - You are a maintainer looking to close [issue #597](https://github.com/kubestellar/console-marketplace/issues/597)
   and want the exact diff to apply, without waiting on another automated attempt.
 
+## Interpreting `corpus_count` Across Time
+
+The corpus glob list is `CORPUS_GLOBS` in
+[`scripts/fuzz_summary.py`](../scripts/fuzz_summary.py): `registry.json`,
+`dashboards/*/dashboard.json`, the `PRESET_DIRS` preset globs, and
+`themes/*.json` (via `THEME_GLOB` in
+[`validate_marketplace_lib/checks_schema.py`](../scripts/validate_marketplace_lib/checks_schema.py),
+the same single-source-of-truth rule `PRESET_DIRS` follows). The corpus is
+pinned to cover every JSON surface `check_json_syntax` scans, and
+`tests/test_fuzz_summary.py`'s `TestCorpusSurfaceParity` fails CI if the two
+pattern lists diverge.
+
+`corpus_count` therefore moves when the repo's JSON surface moves, and it
+jumped once by design:
+
+- **Before 2026-12-06**: 76 — `themes/*.json` was absent from `CORPUS_GLOBS`
+  while `check_json_syntax` still scanned it, so every run's record
+  under-reported the surface by the theme-file count (2 then:
+  `themes/amber-glow.json`, `themes/midnight-blue.json`). Tracked as the
+  folded telemetry variant on [issue #1110](https://github.com/kubestellar/console-marketplace/issues/1110).
+- **From 2026-12-06**: 78 — themes added to the corpus.
+
+When comparing `corpus_count` values from run logs of different ages, check
+which side of that date each run falls on before reading a delta as a
+registry change.
+
 ## Applied Diff (historical reference)
 
 Validated against `.github/workflows/fuzz.yml` at commit `c3d7da5`. Adds a step

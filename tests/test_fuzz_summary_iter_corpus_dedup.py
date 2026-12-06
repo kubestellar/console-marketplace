@@ -4,7 +4,7 @@
 The generator walks a fixed list of glob patterns and deduplicates paths
 via a ``seen`` set so a file that matches two patterns is only yielded
 once. In the real ``CORPUS_GLOBS`` (``registry.json``, ``dashboards/*/dashboard.json``,
-``presets/*.json``, ``card-presets/*.json``) the patterns never overlap, so
+``presets/*.json``, ``card-presets/*.json``, ``themes/*.json``) the patterns never overlap, so
 the "path IS in seen — skip" branch (``fuzz_summary.py``: `if path not in
 seen:` → back to the outer ``for pattern`` loop) is never exercised by
 real corpus fixtures. That is the last uncovered branch in the module

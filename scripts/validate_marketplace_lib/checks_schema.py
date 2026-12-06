@@ -17,11 +17,18 @@ from .ts_parsing import find_json_files, load_json
 # renamed one) can't silently drop out of half the checks.
 PRESET_DIRS = ["presets/*.json", "card-presets/*.json"]
 
+# Single source of truth for the theme-file glob. `check_json_syntax`
+# scans this pattern, `scripts/fuzz_summary.py`'s corpus must cover
+# everything that check scans (issue #1110's folded telemetry variant),
+# and any future "all themes" check should reuse this constant for the
+# same anti-drift reason PRESET_DIRS exists.
+THEME_GLOB = "themes/*.json"
+
 
 def check_json_syntax(base, results):
     """Validate all JSON files parse correctly."""
     patterns = ["registry.json", *PRESET_DIRS,
-                "dashboards/*/dashboard.json", "themes/*.json"]
+                "dashboards/*/dashboard.json", THEME_GLOB]
     files = find_json_files(base, patterns)
 
     for f in files:
