@@ -34,10 +34,13 @@ fixed keys only (error_count, warn_count, category_count, findings_total,
 overall_status) -- the same CI-observability contract every other workflow
 in this repo already has (`MARKETPLACE_QUALITY_SUMMARY:`,
 `FUZZ_SUMMARY:`, `VALIDATE_JSON_SUMMARY:`, `PYTHON_UNIT_TESTS_SUMMARY:` /
-`TS_UNIT_TESTS_SUMMARY:`, `REGISTRY_DRIFT_SUMMARY:`,
-`RENDER_SMOKE_SUMMARY:`; this was the last one missing, issue #1110's
-folded telemetry variant). Only bounded counts and one status enum go in
-the record (never free-text findings), mirroring the bounding contract
+`TS_UNIT_TESTS_SUMMARY:`, `REGISTRY_DRIFT_SUMMARY:` (not yet wired: the
+script exists and is unit-tested but `console-registry-drift.yml` still
+runs its inline heredoc, so no run has emitted the record; issue #1110's
+folded telemetry variant tracks the wiring), `RENDER_SMOKE_SUMMARY:`; this
+was the last one missing, issue #1110's folded telemetry variant). Only
+bounded counts and one status enum go in the record (never free-text
+findings), mirroring the bounding contract
 `validate_marketplace_lib.results.Results._counts()` documents, so the
 line stays fixed-size regardless of registry size or failure volume.
 

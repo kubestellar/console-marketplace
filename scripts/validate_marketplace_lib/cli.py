@@ -44,6 +44,7 @@ from .url_safety import (
 )
 from .checks_duplication import check_duplication as _check_duplication
 from .checks_controls import check_unified_controls as _check_unified_controls
+from .checks_workflows import check_workflow_concurrency as _check_workflow_concurrency
 from .report import (
     check_registry_staleness as _check_registry_staleness,
     check_theme_consistency as _check_theme_consistency,
@@ -83,6 +84,7 @@ def main(
     check_pinned_content=_check_pinned_content,
     check_duplication=_check_duplication,
     check_unified_controls=_check_unified_controls,
+    check_workflow_concurrency=_check_workflow_concurrency,
     check_registry_staleness=_check_registry_staleness,
     check_theme_consistency=_check_theme_consistency,
     check_cncf_coverage=_check_cncf_coverage,
@@ -133,6 +135,10 @@ def main(
     # the fast static job (marketplace-quality.yml) gates it, not just the
     # nightly scan.
     check_unified_controls(base, results)
+    # Concurrency-group gate for push/schedule-triggered workflows
+    # (issue #1140): runs in every mode beside the other file-shape
+    # checks so the fast static job gates it, not just the nightly scan.
+    check_workflow_concurrency(base, results)
     # Content-integrity gate for the SHA-pinned downloadUrls (issue
     # #1070): runs after the file-existence checks it depends on. The
     # verdict also feeds check_registry_staleness below — a pin that

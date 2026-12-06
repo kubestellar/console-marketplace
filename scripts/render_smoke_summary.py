@@ -14,7 +14,10 @@ the step log by hand. This gap mirrors the same class already closed for
 ``fuzz.yml`` (``FUZZ_SUMMARY:``), ``validate-json.yml``
 (``VALIDATE_JSON_SUMMARY:``), the unit-test workflows
 (``PYTHON_UNIT_TESTS_SUMMARY:`` / ``TS_UNIT_TESTS_SUMMARY:``) and
-``console-registry-drift.yml`` (``REGISTRY_DRIFT_SUMMARY:``).
+``console-registry-drift.yml`` (``REGISTRY_DRIFT_SUMMARY:`` -- not yet
+wired: ``scripts/registry_drift_summary.py`` exists and is unit-tested,
+but the workflow still runs its inline heredoc, so no run has emitted the
+record; issue #1110's folded telemetry variant tracks the wiring).
 
 This module computes the statically-derivable half of that record from this
 repo's own committed files -- the data-driven sample
