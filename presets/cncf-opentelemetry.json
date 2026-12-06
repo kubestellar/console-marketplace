@@ -1,8 +1,6 @@
 {
   "format": "kc-card-preset-v1",
-  "card_type": "opentelemetry_status",
+  "card_type": "otel_status",
   "title": "OpenTelemetry",
-  "config": {},
-  "_placeholder": true,
-  "_help_wanted": "This card preset is a placeholder. See the associated GitHub issue for implementation instructions."
+  "config": {}
 }
