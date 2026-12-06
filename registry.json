@@ -1032,12 +1032,11 @@
       "tags": [
         "cncf",
         "graduated",
-        "provisioning",
-        "help-wanted"
+        "provisioning"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/26",
       "difficulty": "intermediate",
       "skills": [
@@ -1106,12 +1105,11 @@
       "tags": [
         "cncf",
         "graduated",
-        "observability",
-        "help-wanted"
+        "observability"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/29",
       "difficulty": "intermediate",
       "skills": [
