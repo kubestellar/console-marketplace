@@ -19,22 +19,21 @@ import test from 'node:test';
 //
 // These tests pin that state so it cannot persist or regress silently.
 // They follow the convention tests/registry-drift-summary-wiring-drift.test.mjs
-// set for a change whose workflow-file half cannot be pushed by this lane:
-// the NOT-YET-WIRED state is pinned too, so the half of the change that
-// lives under .github/workflows/ (which needs the workflows permission to
-// land) cannot be forgotten once this suite is on main.
+// set for a change whose workflow-file half lands in a later phase: the
+// not-yet-wired state was pinned until the workflow half landed, so the
+// half of the change living under .github/workflows/ (which needs the
+// workflows permission to change) could not be forgotten.
 //
-// PHASED LANDING:
-//   - phase 1 (this PR): the hash-pinned requirements files and this test
-//     suite land on main. The workflow edits are NOT live yet, so the
-//     three PHASE-2 assertions below pin the not-yet-wired state.
-//   - phase 2 (the issue this PR files): a workflows-permission lane
-//     applies the two exact workflow edits the issue specifies (replace
-//     each bare `pip install pkg==ver` line with
-//     `pip install --require-hashes --only-binary :all: -r ...`, and add
-//     the requirements file to python-unit-tests.yml's path filters).
-//     WHEN PHASE 2 LANDS, flip the three PHASE-2 assertions in this file
-//     in the SAME change (each names what to flip).
+// PHASED LANDING (both phases now landed, issue #1130):
+//   - phase 1 (PR #1131): the hash-pinned requirements files and this test
+//     suite landed on main, pinning the not-yet-wired workflow state.
+//   - phase 2 (PR #1131's follow-up commit): the workflow edits landed -
+//     each bare `pip install pkg==ver` line became
+//     `pip install --require-hashes --only-binary :all: -r ...`, and the
+//     requirements file joined python-unit-tests.yml's path filters. The
+//     three PHASE-2 assertions flipped with them and now enforce the
+//     wired state: the offenders scan below fails on any new bare pip
+//     install in any workflow.
 
 const workflowsDir = new URL('../.github/workflows/', import.meta.url);
 const WORKFLOW_PINNING = [
@@ -50,35 +49,35 @@ function readRequirements(name) {
   return readFileSync(new URL(`../.github/${name}`, import.meta.url), 'utf8');
 }
 
-test('the two workflows still install pip packages WITHOUT --require-hashes (phase 2 pending)', () => {
-  // PHASE-2 ASSERTION: while the workflow half has not landed, fuzz.yml and
-  // python-unit-tests.yml still carry their bare `pip install pkg==ver`
-  // lines (the files live under .github/workflows/, which needs the
-  // workflows permission to change). This pins the not-yet-wired state so
-  // the gap stays visible in CI instead of silently persisting.
-  // WHEN PHASE 2 LANDS: replace this test's body with the offenders scan
-  // (fail on any workflow line matching /^ *pip install (?!--upgrade pip)(?!--require-hashes)/)
-  // in the SAME change that applies the workflow edits.
-  for (const [workflow] of WORKFLOW_PINNING) {
-    const text = readWorkflow(workflow);
-    assert.match(
-      text,
-      /^ *pip install (?!--upgrade pip)(?!--require-hashes)[a-z]+==.*$/m,
-      `${workflow} no longer carries a bare version-pinned pip install; if the --require-hashes edit landed, flip this PHASE-2 assertion to the offenders scan in the same change`,
+test('no workflow installs pip packages without --require-hashes (offenders scan)', () => {
+  // Phase 2 landed (issue #1130): fuzz.yml and python-unit-tests.yml now
+  // install from hash-pinned requirements files. This scan keeps the
+  // contract: any new `pip install pkg==ver` line in ANY workflow fails
+  // here, naming the fix (add the package to the relevant requirements
+  // file with a sha256 hash, or a new requirements file plus a test row).
+  for (const name of readdirSync(workflowsDir)) {
+    if (!name.endsWith('.yml')) continue;
+    const text = readFileSync(new URL(`${workflowsDir}${name}`, import.meta.url), 'utf8');
+    const offenders = text.split('\n').filter((line) => /^ *pip install (?!--upgrade pip)(?!--require-hashes)/.test(line));
+    assert.strictEqual(
+      offenders.length,
+      0,
+      `${name} installs pip packages without --require-hashes: ${offenders.join('; ')}. Pin the package in a committed requirements file (pkg==ver --hash=sha256:...) and install with --require-hashes --only-binary :all: -r`,
     );
   }
 });
 
-test('the two workflows do NOT yet reference their requirements files (phase 2 pending)', () => {
-  // PHASE-2 ASSERTION: pins the unwired half. WHEN PHASE 2 LANDS: change
-  // this to assert.match on /pip install --require-hashes.*-r \.github\/<requirements>/
-  // for both workflows, in the same change that applies the workflow edits.
+test('the two workflows install from their hash-pinned requirements files', () => {
+  // Phase 2 landed (issue #1130): both workflows now carry the
+  // --require-hashes install lines. This pins them so a revert to bare
+  // version pins fails here (the offenders scan above catches new lines;
+  // this catches the two known workflows losing their wiring).
   for (const [workflow, requirements] of WORKFLOW_PINNING) {
     const text = readWorkflow(workflow);
-    assert.doesNotMatch(
+    assert.match(
       text,
-      /--require-hashes/,
-      `${workflow} already carries a --require-hashes install: phase 2 landed. Flip this test and the other PHASE-2 assertions in the same change (the requirements file it should reference is .github/${requirements})`,
+      new RegExp(`pip install --require-hashes --only-binary :all: -r \\.github/${requirements.replace(/\./g, '\\.')}`),
+      `${workflow} lost its --require-hashes install; restore it from issue #1130's spec (pip install --require-hashes --only-binary :all: -r .github/${requirements})`,
     );
   }
 });
@@ -125,17 +124,15 @@ test('requirements files pin all four historically unpinned CI packages', () => 
   }
 });
 
-test('python-unit-tests.yml path filters do NOT yet include the requirements file (phase 2 pending)', () => {
-  // PHASE-2 ASSERTION: the path-filter edit is part of the workflow half.
-  // Without it, an edit to the requirements file alone never runs the
-  // suite that consumes it (the same gap class the patrol tests caught
-  // for the shell suites, issue #1116). WHEN PHASE 2 LANDS: change this to
-  // assert.ok(count >= 2) on the same match in the same change.
+test('python-unit-tests.yml path filters include the requirements file', () => {
+  // Phase 2 landed (issue #1130): the requirements file is in both the
+  // pull_request and push path lists, so an edit to it alone still runs
+  // the suite that consumes it (the same gap class the patrol tests
+  // caught for the shell suites, issue #1116).
   const text = readWorkflow('python-unit-tests.yml');
   const count = (text.match(/- '\.github\/requirements-ci-unit\.txt'/g) || []).length;
-  assert.strictEqual(
-    count,
-    0,
-    'python-unit-tests.yml already lists .github/requirements-ci-unit.txt in its path filters: phase 2 landed. Flip this PHASE-2 assertion to require count >= 2 in the same change',
+  assert.ok(
+    count >= 2,
+    `python-unit-tests.yml must list .github/requirements-ci-unit.txt in both its pull_request and push path filters (found ${count}; an edit to the requirements file alone must still run the node suite that consumes it)`,
   );
 });

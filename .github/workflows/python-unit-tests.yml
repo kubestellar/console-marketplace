@@ -10,6 +10,7 @@ on:
       - 'pytest.ini'
       - '.coveragerc'
       - '.github/workflows/python-unit-tests.yml'
+      - '.github/requirements-ci-unit.txt'
   push:
     branches: [main]
     paths:
@@ -19,6 +20,7 @@ on:
       - 'pytest.ini'
       - '.coveragerc'
       - '.github/workflows/python-unit-tests.yml'
+      - '.github/requirements-ci-unit.txt'
   workflow_dispatch:
 
 concurrency:
@@ -63,9 +65,15 @@ jobs:
         run: node --experimental-test-coverage --test 'tests/**/*.test.mjs'
 
       - name: Install dependencies
+        # --require-hashes: pip verifies every artifact (direct and
+        # transitive) against the committed sha256 list before running
+        # setup code, so a re-uploaded or compromised artifact at a
+        # pinned version cannot execute in CI. Bump versions in
+        # .github/requirements-ci-unit.txt and refresh every hash in the
+        # same change (the file header has the regeneration command).
         run: |
           python -m pip install --upgrade pip
-          pip install pytest==9.0.3 coverage==7.6.10 requests==2.33.0
+          pip install --require-hashes --only-binary :all: -r .github/requirements-ci-unit.txt
 
       - name: Run tests with coverage
         run: |

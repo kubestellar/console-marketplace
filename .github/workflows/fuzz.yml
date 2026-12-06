@@ -35,9 +35,15 @@ jobs:
           python-version: '3.11'
 
       - name: Install fuzzing dependencies
+        # --require-hashes: pip verifies every artifact (direct and
+        # transitive) against the committed sha256 list before running
+        # setup code, so a re-uploaded or compromised artifact at a
+        # pinned version cannot execute in CI. Bump versions in
+        # .github/requirements-ci-fuzz.txt and refresh every hash in the
+        # same change (the file header has the regeneration command).
         run: |
           python -m pip install --upgrade pip
-          pip install atheris==2.3.0 jsonschema==4.23.0 pytest==9.0.3
+          pip install --require-hashes --only-binary :all: -r .github/requirements-ci-fuzz.txt
 
       - name: Prepare fuzz target
         run: |
