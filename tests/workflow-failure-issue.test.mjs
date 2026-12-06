@@ -162,14 +162,29 @@ test('the runbook records the 2026-10-19/20 red-main window for render-smoke', (
 // org-wide duration, and the escalation threshold. These keep the docs from
 // sliding back to the shorter first-observation window.
 
-test('the incident-class section records the all-day 2026-12-04 recurrence', () => {
+test('the incident-class section records the full-day 2026-12-04 recurrence', () => {
   assert.ok(
-    runbook.includes('28 of 28 runs, zero\nsuccesses, across 11 PR events on 8 branches'),
+    runbook.includes('49 of 49 runs, zero\nsuccesses, across 21 PR events on 14 branches'),
     'the incident-class section no longer records the full-day in-repo count; re-verify against the Actions API before rewording',
   );
   assert.ok(
-    /8\+ hours sustained from 02:54:36Z/.test(runbook),
+    runbook.includes('spanning 04:12:39Z through\n**23:58:38Z**'),
+    'the incident-class section no longer records the midnight end of the Dec 4 burst; the 09:56Z figure was a same-morning snapshot (issue #1125)',
+  );
+  assert.ok(
+    /20\+ hours sustained from 02:54:36Z/.test(runbook),
     'the org-wide duration claim changed; re-verify against the sibling repositories before rewording',
+  );
+});
+
+test('the incident-class section records the 2026-12-05 second consecutive 100% day', () => {
+  assert.ok(
+    /48 of 48 runs through the 22:34:07Z\s*event/.test(runbook),
+    'the incident-class section no longer records the Dec 5 recurrence count; re-verify against the Actions API before rewording (issue #1125)',
+  );
+  assert.ok(
+    /47577624315/.test(runbook),
+    'the newest Dec 5 burst triple run ID is no longer cited as evidence',
   );
 });
 
