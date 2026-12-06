@@ -177,14 +177,37 @@ test('the incident-class section records the full-day 2026-12-04 recurrence', ()
   );
 });
 
-test('the incident-class section records the 2026-12-05 second consecutive 100% day', () => {
+test('the incident-class section records the 2026-12-05 second consecutive 100% day, closed', () => {
   assert.ok(
-    /48 of 48 runs through the 22:34:07Z\s*event/.test(runbook),
-    'the incident-class section no longer records the Dec 5 recurrence count; re-verify against the Actions API before rewording (issue #1125)',
+    /54 of 54 runs through the 23:50:27Z\s*event/.test(runbook),
+    'the incident-class section no longer records the closed Dec 5 recurrence count; re-verify against the Actions API before rewording (issues #1125/#1140)',
   );
   assert.ok(
     /47577624315/.test(runbook),
-    'the newest Dec 5 burst triple run ID is no longer cited as evidence',
+    'the 22:34Z Dec 5 burst triple run ID is no longer cited as evidence',
+  );
+  assert.ok(
+    /47584550810/.test(runbook),
+    'the day-closing Dec 5 burst triple run ID (23:50:27Z) is no longer cited as evidence',
+  );
+});
+
+test('the incident-class section records the 2026-12-06 third consecutive 100% day', () => {
+  assert.ok(
+    /22 of 22 runs through the 09:11:29Z\s*event/.test(runbook),
+    'the incident-class section no longer records the Dec 6 continuation count; re-verify against the Actions API before rewording (issue #1140)',
+  );
+  assert.ok(
+    /47631781782/.test(runbook),
+    'the newest Dec 6 burst triple run ID is no longer cited as evidence',
+  );
+  assert.ok(
+    runbook.includes('### The 2026-12-06 continuation (the third consecutive 100% day)'),
+    'the Dec 6 continuation section heading was renamed; update the SLO 12 row and README that reference the three-day record',
+  );
+  assert.ok(
+    /\[issue #1140\]/.test(runbook),
+    'the runbook no longer cites issue #1140, the three-day count record',
   );
 });
 
