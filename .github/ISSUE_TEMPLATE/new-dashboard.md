@@ -12,15 +12,15 @@ labels: new-dashboard
 <!-- What does this dashboard monitor? Who is it for? -->
 
 ## Cards Included
-<!-- List the card types used -->
-- [ ] clusters-card
-- [ ] pods-card
-- [ ] deployments-card
-- [ ] services-card
-- [ ] events-card
-- [ ] nodes-card
-- [ ] security-issues-card
-- [ ] helm-releases-card
+<!-- List the card types used. Values are the snake_case card_type ids from Console's card registry (the same values your exported dashboard JSON uses in its card_type fields); the full list is in Console's card-registry-manifest.json. -->
+- [ ] cluster_health
+- [ ] pod_issues
+- [ ] deployment_status
+- [ ] service_status
+- [ ] event_stream
+- [ ] node_status
+- [ ] security_issues
+- [ ] helm_release_status
 - [ ] other: ___
 
 ## Tags
