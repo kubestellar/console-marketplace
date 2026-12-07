@@ -47,7 +47,7 @@ from urllib.parse import urlparse
 # or importlib.util.spec_from_file_location as done by the test suite).
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from validate_marketplace_lib.results import Results, SUMMARY_PREFIX
+from validate_marketplace_lib.results import Results, SUMMARY_PREFIX, _md_escape
 from validate_marketplace_lib.ts_parsing import (
     load_json,
     find_json_files,

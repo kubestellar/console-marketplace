@@ -226,6 +226,75 @@ class TestResultsExitCodesAndSummary:
         assert "#### Info" not in md
         assert "0 error(s)" in md
 
+    def test_summary_md_escapes_hostile_fields(self):
+        """summary_md() must not render PR-controlled strings raw (issue #1178).
+
+        Check messages interpolate file paths and registry ids a PR
+        controls, and summary_md() writes them into the run's
+        $GITHUB_STEP_SUMMARY (marketplace-quality.yml, every PR) and the
+        auto-qa issue bodies. Unescaped, a name carrying a backtick breaks
+        out of the inline-code span, a pipe splits a table row, and
+        bracketed link syntax renders live (the class fixed on
+        homebrew-tap #836/#847/#862, console-kb #2637 and console #25337).
+        The boundary is the renderer, not each message construction site:
+        every interpolated fragment of a check message is PR-controlled,
+        so the renderer treats the whole message as untrusted input - the
+        same rationale tap's validate_formulae.py _write_step_summary
+        documents for its identical _md_escape.
+        """
+        hostile = "ev`il|[b](https:evil.example)&<i>"
+        r = _mod_results.Results()
+        r.error("json-syntax", f"`{hostile}`: Invalid JSON: boom")
+        r.warn("theme-schema", f"`themes/{hostile}.json`: missing key")
+        r.note("registry", f"Registry entry id '{hostile}' is invalid")
+        md = r.summary_md()
+        # No live link syntax, no raw HTML, no code-span break-out:
+        assert "[b](https:evil.example)" not in md
+        assert "<i>" not in md
+        assert f"`{hostile}`" not in md
+        # The hostile fields render entity-escaped (reader still sees them):
+        assert "ev&#96;il" in md
+        assert "&#91;b&#93;(https:evil.example)" in md
+        assert "&amp;&lt;i&gt;" in md
+
+    def test_summary_md_benign_fields_render_unchanged(self):
+        """Metacharacter-free messages render byte-identical (issue #1178).
+
+        A summary whose messages carry no markdown metacharacters must
+        stay exactly what it was before the escaping rule, so the fix
+        cannot perturb normal triage reading.
+        """
+        r = _mod_results.Results()
+        r.error("json-syntax", "dashboards/sre-overview/dashboard.json: Invalid JSON: boom")
+        r.warn("registry", "Registry 'cncf-kubernetes' is stale")
+        r.note("info", "context")
+        md = r.summary_md()
+        assert "- **[json-syntax]** dashboards/sre-overview/dashboard.json: Invalid JSON: boom" in md
+        assert "- **[registry]** Registry 'cncf-kubernetes' is stale" in md
+
+    def test_md_escape_entity_table(self):
+        """_md_escape implements the landed shared rule (issue #1178).
+
+        The entity table and ordering mirror tap's lib_emit_summary.sh /
+        console's lib_md_escape.sh / this repo's patrol md_escape_field:
+        backslash doubled FIRST (the console-kb #2637 ordering bug), pipe
+        escaped LAST.
+        """
+        _md_escape = _mod_results._md_escape
+        assert _md_escape("&") == "&amp;"
+        assert _md_escape("<") == "&lt;"
+        assert _md_escape(">") == "&gt;"
+        assert _md_escape("`") == "&#96;"
+        assert _md_escape("[") == "&#91;"
+        assert _md_escape("]") == "&#93;"
+        assert _md_escape("|") == "\\|"
+        assert _md_escape("\\") == "\\\\"
+        # Backslash-before-pipe renders as escaped backslash + escaped
+        # pipe (no unescaped pipe survives to split a table cell):
+        assert _md_escape("a\\|b") == "a\\\\\\|b"
+        # Benign passthrough:
+        assert _md_escape("dashboards/sre-overview/dashboard.json") == "dashboards/sre-overview/dashboard.json"
+
     def test_print_summary(self, capsys):
         r = _mod_results.Results()
         r.error("json", "bad")
