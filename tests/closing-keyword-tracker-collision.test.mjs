@@ -22,22 +22,32 @@ import test from 'node:test';
 // the head commit message of the default branch is scanned for a
 // closing keyword (close/closes/closed/fix/fixes/fixed/resolve/
 // resolves/resolved) followed by a number that the repository's own
-// docs still name as the OPEN wiring tracker for the still-unwired
-// REGISTRY_DRIFT_SUMMARY record. On a PR branch the same scan runs
-// against the PR's own commits, so a colliding commit message fails
-// the "Validator Unit Tests" job BEFORE the merge closes the tracker,
-// not after.
+// docs still name as an OPEN tracker. On a PR branch the same scan
+// runs against the PR's own commits, so a colliding commit message
+// fails the "Validator Unit Tests" job BEFORE the merge closes the
+// tracker, not after.
 //
-// The protected set is extracted from the same five doc sites the
-// doc-drift test pins (runbooks/auto-qa-pipeline-failure.md,
-// runbooks/SLO.md, README.md, and the two script docstrings), so the
-// two suites cannot disagree about what counts as a live tracker. The
-// wiring landed 2026-12-07 and the citations flipped to the wired
-// state, so the protected set is now empty and this suite guards the
-// retired state: it still scans for closing keywords (the default-
-// branch history scan below stays armed for any future protected
-// set), and a doc site re-introducing a present-tense tracker
-// citation fails the presence test so the suite is re-armed for it.
+// The protected set is a TRACKER-CONTRACT REGISTRY (issue #1176), not
+// a single citation phrase: each entry is a (contract phrase, doc
+// sites) pair naming what the docs say a tracker is FOR, and the
+// extraction matches any registered phrase. The first version of this
+// suite derived its set from one regex for the REGISTRY_DRIFT_SUMMARY
+// wiring chain only; that wiring landed 2026-12-07, the set went
+// empty, and the same day the two LIVE tracker classes were
+// collateral-closed five times with zero protection: the burst
+// count-record tracker (issue 1171, closed 13:07:16Z by a PR whose
+// commit message said Refs, after the opening relay rewrote the
+// citation to a closing keyword) and the liveness-spec tracker (issue
+// 1169, closed three times: a PR keyword whose own line said "the
+// workflow half stays open there", then twice by the hive's
+// closed-by-merged-pr sweep). Keying protection to the contract
+// rather than to one class's citation shape means a new tracker class
+// is protected the moment its docs state its contract in a registered
+// phrase, not the moment someone grows a new regex for it.
+//
+// The registry's doc sites stay the extraction surface so this suite
+// and the doc-drift suites cannot disagree about what counts as a
+// live tracker.
 
 const DEFAULT_BRANCH = 'main';
 
@@ -45,29 +55,93 @@ function git(args) {
   return execFileSync('git', args, { encoding: 'utf8' });
 }
 
-// The doc sites that name the open wiring tracker, mirroring
-// tests/registry-drift-summary-doc-drift.test.mjs's site list.
-const TRACKER_DOC_SITES = [
-  'runbooks/auto-qa-pipeline-failure.md',
-  'runbooks/SLO.md',
-  'README.md',
-  'scripts/auto_qa_report.py',
-  'scripts/render_smoke_summary.py',
+// The tracker-contract registry (issue #1176): each entry names the
+// contract phrases that make a cited number a close-resistant tracker,
+// and the doc sites whose present-tense citations carry that contract.
+// A tracker joins the protected set when any registered site cites it
+// with any registered phrase; it leaves when its docs flip to a closed
+// or wired state (the citation disappears).
+const TRACKER_CONTRACTS = [
+  {
+    // The REGISTRY_DRIFT_SUMMARY wiring chain (#1089 -> #1112 -> #1110
+    // -> #1158). The wiring landed 2026-12-07, so this contract's
+    // extraction is empty by design; the phrases stay registered so a
+    // future unwired-record tracker that reuses them is protected.
+    sites: [
+      'runbooks/auto-qa-pipeline-failure.md',
+      'runbooks/SLO.md',
+      'README.md',
+      'scripts/auto_qa_report.py',
+      'scripts/render_smoke_summary.py',
+    ],
+    phrases: [
+      /(?:#|issues\/)(\d+)\)?'?\s?'?s? folded telemetry variant (?:tracks the wiring|now\b|after)/gi,
+    ],
+  },
+  {
+    // The patrol-filed burst count-record tracker (issue #1176's first
+    // live victim: issue 1171, closed 13:07:16Z on 2026-12-07 by a
+    // relay-rewritten Fixes keyword while the runbook still cited it
+    // as "the count record for this day's covered portion" and the
+    // burst was still producing runs). The contract: the issue is the
+    // running count record while the burst condition runs; it closes
+    // when the burst ends and the record is finalized, never by a
+    // PR's citation. The LIVE citation shape is the present-tense
+    // contract sentence - the tracker's number, then within the same
+    // wrapped passage "issue is the count record" - which only the
+    // open record carries: the finalized records (1125, 1140) are
+    // cited as historical facts ("count record is [issue #N]", "closed
+    // at 54/54 by") without the present-tense contract sentence, and
+    // must stay unprotected so their legitimate closes do not fail CI.
+    sites: [
+      'runbooks/scheduled-scan-alert-gap.md',
+      'runbooks/SLO.md',
+      'README.md',
+    ],
+    phrases: [
+      /(?:#|issues\/)(\d+)\)(?:(?!count record).){0,240}?issue is the count record/gi,
+    ],
+  },
+  {
+    // The liveness-spec tracker (issue #1176's second live victim:
+    // issue 1169, closed three times on 2026-12-07 - a PR keyword
+    // whose own line said "the workflow half stays open there", then
+    // the hive's closed-by-merged-pr sweep twice). The contract: the
+    // issue carries the workflow half of a split fix and stays open
+    // until that half lands, whatever its script-half PR cites. The
+    // docs cite it as the never-started class's tracker ("tracked by
+    // issue #1169"), as the spec's home ("the exact YAML is in issue
+    // #1169"), and by its landed tested half ("check-liveness ...
+    // issue #1169") on all three sites.
+    sites: [
+      'runbooks/scheduled-scan-alert-gap.md',
+      'runbooks/SLO.md',
+      'README.md',
+    ],
+    phrases: [
+      /never-started class, tracked by\s*(?:\[[^\]]*\]\([^)]*issues\/|#)(\d+)/gi,
+      /exact YAML is\s*(?:\[[^\]]*\]\([^)]*issues\/|#)?\s*in issue #(\d+)/gi,
+      /check-liveness[^.]{0,40}?(?:#|issues\/)(\d+)/gi,
+    ],
+  },
 ];
 
 function protectedTrackerNumbers() {
   const numbers = new Set();
-  for (const path of TRACKER_DOC_SITES) {
-    let text;
-    try {
-      text = readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
-    } catch {
-      continue;
+  for (const contract of TRACKER_CONTRACTS) {
+    for (const path of contract.sites) {
+      let text;
+      try {
+        text = readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+      } catch {
+        continue;
+      }
+      const flat = text.split('\n').join(' ');
+      for (const phrase of contract.phrases) {
+        phrase.lastIndex = 0; // matchAll clones, but be explicit for reuse
+        for (const match of flat.matchAll(phrase)) numbers.add(match[1]);
+      }
     }
-    const flat = text.split('\n').join(' ');
-    const re =
-      /(?:#|issues\/)(\d+)\)?'?\s?'?s? folded telemetry variant (?:tracks the wiring|now\b|after)/gi;
-    for (const match of flat.matchAll(re)) numbers.add(match[1]);
   }
   return numbers;
 }
@@ -83,17 +157,17 @@ function closingKeywordHits(text, protectedNumbers) {
   return hits;
 }
 
-test('the wiring landed: no doc site names an open wiring tracker', () => {
-  // The wiring landed 2026-12-07 (issue #1112's one-step replacement), so
-  // the not-wired parentheticals were dropped and the protected set is
-  // empty by design. This suite now guards the retired state: if a doc
-  // site re-introduces a present-tense wiring-tracker citation, that is
-  // either rot (the doc-drift suite owns it) or a new tracker for a new
-  // unwired record (re-derive the protected set for it here).
-  assert.equal(
-    protectedTrackerNumbers().size,
-    0,
-    'a doc site names a present-tense wiring tracker again; either the citation rotted (see tests/registry-drift-summary-doc-drift.test.mjs) or a new unwired-record tracker needs this suite re-armed for it',
+test('the registry protects the live tracker classes the docs cite under contract', () => {
+  // The registry's whole point (issue #1176): the retired-state
+  // assertion ("no doc site names an open wiring tracker") is replaced
+  // by a liveness assertion over EVERY registered contract. A closed
+  // protected tracker is the failure this suite exists to surface;
+  // the fetch below converts the manual reopen loop that issue 1169
+  // needed on 2026-12-07 into an automated red on the next push.
+  const protectedNumbers = protectedTrackerNumbers();
+  assert.ok(
+    protectedNumbers.size > 0,
+    'every registered tracker contract extracted an empty set; either all tracker citations flipped to closed/wired states (drop the retired contracts) or the phrase regexes drifted from the docs (re-derive them)',
   );
 });
 
@@ -144,13 +218,56 @@ test('a PR branch carrying the collision shape fails this suite before merge', (
   // be recognized by the scanner, so a PR branch whose own commits carry
   // it goes red in "Validator Unit Tests" before the merge closes the
   // tracker (on a PR branch, HEAD is the branch tip, so the branch-commits
-  // scan above sees it with no since-floor). The protected set is empty
-  // now that the wiring landed, so this pins the scanner against a
-  // synthetic set; a future unwired-record tracker re-arms it by
-  // re-deriving the protected numbers from its own doc sites.
+  // scan above sees it with no since-floor).
   const hits = closingKeywordHits('docs: rotate the citation\nit resolves #1158 open\n', new Set(['1158']));
   assert.ok(
     hits.length === 1 && hits[0] === 'resolves #1158',
     `the scanner must catch the PR #1160 collision shape; got: ${hits.join(', ')}`,
   );
+});
+
+test('a protected tracker that GitHub shows closed fails this suite (the relay-rewrite vector)', { timeout: 20000 }, async () => {
+  // Issue #1176's second structural gap: the PR-body vector. A lane can
+  // write the correct Refs citation in both its commit message and its
+  // prose and still lose the tracker, because the opening relay rewrites
+  // non-closing citations to closing ones (the hive:issue-link-fixed
+  // marker on the count-record PR) and the merge closes the tracker two
+  // seconds later. The commit-message scan above cannot see that vector;
+  // this fetch can. It mirrors the liveness check in
+  // tests/registry-drift-summary-doc-drift.test.mjs (skip visibly on
+  // network failure or anonymous rate limit, never fail a PR on the
+  // network) and turns the manual reopen loop the liveness-spec tracker
+  // needed on 2026-12-07 into an automated red on the next main-push
+  // run, whatever surface closed the tracker.
+  for (const number of protectedTrackerNumbers()) {
+    let response;
+    try {
+      response = await fetch(
+        `https://api.github.com/repos/kubestellar/console-marketplace/issues/${number}`,
+        { headers: { 'User-Agent': 'console-marketplace-tracker-contract-liveness' } },
+      );
+    } catch (error) {
+      console.log(
+        `tracker liveness: SKIPPED for issue #${number} (network unreachable: ${error.message})`,
+      );
+      continue;
+    }
+    if (response.status === 403 || response.status === 429) {
+      // Anonymous rate limit: skip visibly rather than fail a PR on it.
+      console.log(
+        `tracker liveness: SKIPPED for issue #${number} (API rate-limited, HTTP ${response.status})`,
+      );
+      continue;
+    }
+    assert.ok(
+      response.ok,
+      `GitHub API returned HTTP ${response.status} for issue #${number}; fix the URL or the API contract`,
+    );
+    const issue = await response.json();
+    assert.notEqual(
+      issue.state,
+      'closed',
+      `issue #${number} is protected by the tracker-contract registry (its docs cite it as an open tracker), but GitHub shows it closed: reopen it (gh issue reopen ${number} --repo kubestellar/console-marketplace), then check what closed it - a relay-rewritten PR citation (runbooks/main-push-ci-failure-gap.md's closing-keyword section) or the closed-by-merged-pr sweep - and re-file a fresh tracker if the close was collateral`,
+    );
+  }
 });

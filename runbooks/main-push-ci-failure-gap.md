@@ -112,12 +112,32 @@ still open` (or the suite-level collision guard in
 
 **Prevention.** `tests/closing-keyword-tracker-collision.test.mjs` scans
 the default branch's commit messages (and, on a PR branch, the branch's own
-commits) for a closing keyword aimed at a number the docs still cite as the
-open wiring tracker, failing the same `Validator Unit Tests` job BEFORE the
-merge can close the tracker. The PR-description vector has no such guard
-(the scanner reads git history, and a PR body does not exist in it; the
-liveness check in `tests/registry-drift-summary-doc-drift.test.mjs` still
-catches the state after the fact, which is what auto-files the red run).
+commits) for a closing keyword aimed at a number the docs still cite as an
+open tracker under a registered contract, failing the same `Validator Unit
+Tests` job BEFORE the merge can close the tracker. The protected set is the
+suite's tracker-contract registry (issue #1176): each entry registers the
+contract phrases that make a cited number close-resistant (the wiring chain
+that retired when its wiring landed, the patrol-filed burst count-record
+tracker's present-tense contract sentence, and the liveness-spec tracker's
+never-started-class citations), so a new tracker class is protected the
+moment its docs state its contract in a registered shape - not the moment
+someone grows a new regex for it. The registry's liveness test fetches each
+protected number and fails when GitHub shows it closed, converting the
+manual reopen loop the liveness-spec tracker needed on 2026-12-07 (closed
+four times in one day: a PR keyword whose own line said the workflow half
+stays open, then the hive's closed-by-merged-pr sweep three times, the last
+despite a `lifecycle/frozen` label) into an automated red on the next push.
+
+The PR-description vector is now guarded after the fact by that same
+liveness test, including the relay-rewrite shape the 2026-12-07 count-record
+close proved: a PR can carry the correct `Refs #N` in both its commit
+message and its prose and still lose the tracker, because the opening
+relay rewrites non-closing citations to closing ones (the
+`hive:issue-link-fixed` marker) and the merge closes the tracker two
+seconds later. The commit-message scan still cannot see a PR body (it
+reads git history, and a PR body does not exist in it), so the writing
+rule below remains the first line of defense and the liveness test is the
+backstop that fires whatever surface closed the tracker.
 For both surfaces the writing rule is the same: when a PR body or commit
 message names a tracker that must stay open, phrase it as "tracked in #N"
 or "issue #N stays open"; never place a closing keyword immediately before
@@ -130,4 +150,11 @@ caused it was keyword 1158"), instead of reproducing the exact phrase. Editing t
 description to remove the keyword match is the only way to unlink an
 already-created keyword link, so check the linked issues before merge
 (`gh pr view N --json closingIssuesReferences`) whenever a PR's prose
-discusses a tracker that must stay open.
+discusses a tracker that must stay open. Because the opening relay may
+rewrite a non-closing citation into a closing one after the PR is
+created (the `hive:issue-link-fixed` marker; the 2026-12-07
+count-record close is the instance), re-run that same check AFTER the
+PR is opened, not only while drafting it: if a tracker that must stay
+open appears in `closingIssuesReferences`, edit the body to break the
+keyword/number adjacency and re-check until the link clears, or the
+merge will close the tracker however careful the commit message was.
