@@ -1,13 +1,15 @@
 """Concurrency-group check for push/schedule-triggered workflows.
 
 ``.github/workflows/scorecard.yml``, ``marketplace-auto-qa.yml`` and
-``stale.yml`` trigger on ``push`` (main) or ``schedule`` with no
+``stale.yml`` triggered on ``push`` (main) or ``schedule`` with no
 top-level ``concurrency:`` group (issue #1140), so overlapping runs of
-the same workflow pile up with nothing cancelling the stale ones —
-observed twice on ``OpenSSF Scorecard`` push runs alone. Every other
-push/schedule-triggered workflow in the repository already carries the
-same three-line group, which is exactly the hand-maintained-list shape
-the repository gates with skip-lists instead of one-off fixes.
+the same workflow piled up with nothing cancelling the stale ones —
+observed twice on ``OpenSSF Scorecard`` push runs alone. The check
+landed with #1147 (#1140's script half) while the three files were
+skip-listed; the workflow half (#1159) added the standard
+three-line group to each and emptied the skip-list, so the gate now
+holds without waivers — the hand-maintained-list shape the repository
+gates with skip-lists instead of one-off fixes.
 
 Scope: a workflow that triggers on ``push`` or ``schedule`` MUST carry
 a top-level ``concurrency:`` group. ``workflow_dispatch``-only
@@ -31,28 +33,14 @@ WORKFLOWS_DIR = os.path.join(".github", "workflows")
 BURST_TRIGGERS = ("push", "schedule")
 
 # Skip-list entries: workflow file name -> (tracking issue, reason).
-# The workflow-file half of #1140 (adding the standard concurrency
-# block to these three) needs the workflows permission; until it lands,
-# the gap stays visible here as a note naming this issue. Delete each
-# entry in the same change that adds the workflow's group — the
+# The workflow-file half of #1140 landed via #1159 (the standard
+# concurrency block on scorecard, marketplace-auto-qa and stale), so
+# the skip-list is empty: every push/schedule-triggered workflow
+# carries a group and the gate holds without waivers. An entry here
+# names a tracking issue and keeps the gap visible as a note; delete
+# it in the same change that adds the workflow's group — the
 # stale-skip guards below fire otherwise.
-WORKFLOW_CONCURRENCY_SKIP = {
-    "scorecard.yml": (
-        "#1140",
-        "push + weekly schedule triggers with no concurrency group; the "
-        "block lands with the workflow half of #1140",
-    ),
-    "marketplace-auto-qa.yml": (
-        "#1140",
-        "nightly schedule trigger with no concurrency group; the block "
-        "lands with the workflow half of #1140",
-    ),
-    "stale.yml": (
-        "#1140",
-        "daily schedule trigger with no concurrency group; the block "
-        "lands with the workflow half of #1140",
-    ),
-}
+WORKFLOW_CONCURRENCY_SKIP = {}
 
 # Top-level keys of a workflow file that can follow the ``on:`` block.
 _NEXT_KEY = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*:", re.M)
