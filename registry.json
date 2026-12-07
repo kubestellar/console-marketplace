@@ -1465,9 +1465,9 @@
       "id": "cncf-kubeflow",
       "name": "Kubeflow",
       "description": "Kubeflow pipeline runs, experiment tracking, and ML workflow status.",
-      "author": "kubestellar",
+      "author": "Community",
       "authorGithub": "XxSURYANSHxX",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "downloadUrl": "https://raw.githubusercontent.com/kubestellar/console-marketplace/af56dc0b9cd6f1ddc5ca44328f25688090a2ec2b/presets/cncf-kubeflow.json",
       "tags": [
         "cncf",
@@ -1475,17 +1475,25 @@
         "runtime",
         "ml",
         "pipelines",
-        "monitoring"
+        "monitoring",
+        "help-wanted"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "available",
+      "status": "help-wanted",
       "cncfProject": {
         "maturity": "incubating",
         "category": "Runtime",
         "website": "https://www.kubeflow.org"
       },
-      "sha256": "d70a813f0371f3b2137ba6d5c901df3d0de32a9928a1d4dc10af3c7e24754554"
+      "sha256": "d70a813f0371f3b2137ba6d5c901df3d0de32a9928a1d4dc10af3c7e24754554",
+      "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/41",
+      "difficulty": "intermediate",
+      "skills": [
+        "TypeScript",
+        "React",
+        "Kubeflow Pipelines API"
+      ]
     },
     {
       "id": "cncf-kubevirt",
