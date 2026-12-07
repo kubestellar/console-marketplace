@@ -73,6 +73,28 @@ resolves #1158 open"; kubestellar-prow's merge landed that message and
 GitHub closed #1158 two seconds later. The chain #1089 -> #1112 -> #1110
 -> #1158 is the same class, four times, each on a different pushable half.
 
+**Second vector (2026-12-07, run 47740035547, auto-filed issue #1165): the
+PR description itself.** A closing keyword anywhere in a pull request's
+description links that PR to the named issue, and merging a linked PR into
+the default branch closes the linked issue, regardless of what the rest of
+the body says (a `Refs #N` line in the same body does not unlink the
+keyword match) and regardless of whether any commit message is clean.
+PR #1164, the guard PR for the commit-message vector above, had a clean
+commit message (every mention phrased as "issue #1158 -", "reopening
+#1158", "the #1089 -> ... -> #1158 chain") and its collision guard passed
+green on the PR head (run 47738290754). But PR #1164's own description
+quoted the incident phrase twice in prose - a closing keyword directly in
+front of the tracker number, the exact shape the Prevention section warns
+about - which linked #1164 to the tracker at PR creation (the `connected`
+event on #1158's timeline, 02:46:06Z), and
+the merge at 03:06:16Z closed the tracker two seconds later. The fifth
+collateral close in the chain came from the PR written to prevent the
+fourth. Corroborating semantics: GitHub's "Linking a pull request to an
+issue" documentation states the keywords are honored in "a supported
+keyword in the pull request's description ... or in a commit message", and
+that editing the description to remove the keyword is the only way to
+unlink a keyword-created link.
+
 **Triage.** If the failing test is `the wiring tracker named by the docs is
 still open` (or the suite-level collision guard in
 `tests/closing-keyword-tracker-collision.test.mjs` names a tracker):
@@ -92,6 +114,20 @@ still open` (or the suite-level collision guard in
 the default branch's commit messages (and, on a PR branch, the branch's own
 commits) for a closing keyword aimed at a number the docs still cite as the
 open wiring tracker, failing the same `Validator Unit Tests` job BEFORE the
-merge can close the tracker. When writing a PR or commit message that names
-a tracker that must stay open, phrase it as "tracked in #N" or "issue #N
-stays open"; never place a closing keyword immediately before the number.
+merge can close the tracker. The PR-description vector has no such guard
+(the scanner reads git history, and a PR body does not exist in it; the
+liveness check in `tests/registry-drift-summary-doc-drift.test.mjs` still
+catches the state after the fact, which is what auto-files the red run).
+For both surfaces the writing rule is the same: when a PR body or commit
+message names a tracker that must stay open, phrase it as "tracked in #N"
+or "issue #N stays open"; never place a closing keyword immediately before
+the number. When quoting an incident whose cause was a closing keyword, in
+a PR body, a commit message, or an issue comment on a PR, break the
+keyword/number adjacency so the quote cannot link: name the number in
+words ("a closing keyword in front of the tracker number"), quote the
+keyword without the number, or split the reference ("the phrase that
+caused it was keyword 1158"), instead of reproducing the exact phrase. Editing the PR
+description to remove the keyword match is the only way to unlink an
+already-created keyword link, so check the linked issues before merge
+(`gh pr view N --json closingIssuesReferences`) whenever a PR's prose
+discusses a tracker that must stay open.
