@@ -134,7 +134,7 @@ on the alert's watch list at all, rather than being added to it by a later PR.
 | `fuzz.yml` | Mon 03:00 | A real Atheris crash now fails the step and the run (the `\|\| true` swallow is fixed); `workflow-failure-issue.yml` files/updates a `workflow-failure`-labeled issue on a `schedule`/`workflow_dispatch` failure | Issues search: `label:workflow-failure "JSON Fuzzing" in:title`, or Actions → `JSON Fuzzing` → latest run |
 | `codeql.yml` | Mon 04:00 | `workflow-failure-issue.yml` files/updates a `workflow-failure`-labeled issue on a `schedule`/`workflow_dispatch` failure | Issues search: `label:workflow-failure "CodeQL Analysis" in:title`, or Actions → `CodeQL Analysis` → latest run |
 | `scorecard.yml` | Mon 06:00 | `workflow-failure-issue.yml` files/updates a `workflow-failure`-labeled issue on a `schedule`/`workflow_dispatch` failure | Issues search: `label:workflow-failure "OpenSSF Scorecard" in:title`, or Actions → `OpenSSF Scorecard` → latest run |
-| `startup-failure-patrol.yml` | Daily 08:13 UTC | The patrol queries the Actions API for `pull_request_target` runs concluded `startup_failure` over a 26-hour lookback and files/comments a deduplicated `workflow-failure`-labeled issue (the only viable detector: a `workflow_run` arm can never observe a `startup_failure` source run). Its own ordinary failures alert via `workflow-failure-issue.yml`, which watches `Startup Failure Patrol`; a patrol that stops running entirely is the never-started class, covered by the patrol's `check-liveness` mode (see [the liveness section](#scheduled-workflow-liveness-never-started-class)) | Issues search: `label:workflow-failure "pull_request_target startup_failure burst" in:title`, or Actions → `Startup Failure Patrol` → latest run |
+| `startup-failure-patrol.yml` | Daily 08:13 UTC | The patrol queries the Actions API for `pull_request_target` runs concluded `startup_failure` over a 26-hour lookback and files/comments a deduplicated `workflow-failure`-labeled issue (the only viable detector: a `workflow_run` arm can never observe a `startup_failure` source run). Its own ordinary failures alert via `workflow-failure-issue.yml`, which watches `Startup Failure Patrol`; a patrol that stops running entirely is the never-started class, covered by the workflow's `liveness` job, which runs the patrol script's `check-liveness` mode on the same cron and files a `workflow-failure`-labeled liveness issue (see [the liveness section](#scheduled-workflow-liveness-never-started-class)) | Issues search: `label:workflow-failure "pull_request_target startup_failure burst" in:title`, or Actions → `Startup Failure Patrol` → latest run |
 
 `workflow-failure-issue.yml` only fires on `schedule`/`workflow_dispatch` runs (not on
 `push`/`pull_request` runs of `codeql.yml`/`scorecard.yml`), and only files/comments once
@@ -580,9 +580,9 @@ done
    `Startup Failure Patrol` so the patrol's own ordinary failures alert, and SLO 12
    records the patrol as its detection mechanism. The patrol that *runs and fails*
    is therefore covered; the patrol that *stops running entirely* is the
-   never-started class, covered by the patrol script's own `check-liveness` mode
-   ([below](#scheduled-workflow-liveness-never-started-class)) once its workflow
-   wiring lands (issue #1169).
+   never-started class, covered by the workflow's `liveness` job, which runs the
+   patrol script's `check-liveness` mode on the same cron
+   ([below](#scheduled-workflow-liveness-never-started-class); issue #1169).
    **The escalation threshold, made explicit:** a burst day on which 100% of this
    repository's `pull_request_target` runs fail (the conveniences never run at all
    that day, as on 2026-12-04) crosses "materially delays PR processing" — on the
@@ -617,15 +617,18 @@ can see it. This is the never-started class, tracked by
 the sibling repositories filed the same class for their canaries
 (kubestellar/kubestellar-mcp#1432, kubestellar/homebrew-tap#837).
 
-**Status:** the tested half has landed - `scripts/startup_failure_patrol.sh
+**Status:** both halves have landed. `scripts/startup_failure_patrol.sh
 check-liveness` compares each of the eight scheduled workflows' newest-run age
 against its cron period plus grace (24h + 36h for the dailies, 168h + 36h for
 the weeklies, the constants the landed kubestellar-mcp staleness leg uses), so
 a single missed or delayed run does not page while a stopped workflow pages
-within two periods at most. The workflow wiring that files the
-`workflow-failure`-labeled liveness issue from that output is under
-`.github/workflows/` and needs the `workflows` permission (the exact YAML is
-in issue #1169); until it lands, use the manual check below.
+within two periods at most. The workflow wiring - the `liveness` job in
+`startup-failure-patrol.yml`, riding the patrol's daily 08:13 UTC cron and
+filing/commenting the `workflow-failure`-labeled liveness issue from that
+output - landed 2026-12-07 (issue #1169's workflow half). The manual check
+below remains the final fallback: the patrol's own watch-table row is the belt
+to the liveness job's braces, and if the workflow stops running entirely BOTH
+go silent together, which only the manual invocation can see.
 
 ### Detecting it manually
 
