@@ -112,10 +112,11 @@ repo already has (`MARKETPLACE_QUALITY_SUMMARY:`, `FUZZ_SUMMARY:`,
 `TS_UNIT_TESTS_SUMMARY:`, `RENDER_SMOKE_SUMMARY:`, plus
 `REGISTRY_DRIFT_SUMMARY:` which is **not yet wired**: the
 `console-registry-drift.yml` step still runs its inline heredoc, so no run
-has ever emitted that record; issue [#1110](https://github.com/kubestellar/console-marketplace/issues/1110)'s
-folded telemetry variant tracks the wiring); `marketplace-auto-qa.yml` was
+has ever emitted that record; issue [#1158](https://github.com/kubestellar/console-marketplace/issues/1158)'s
+folded telemetry variant tracks the wiring, after its previous tracker #1110
+closed on the patrol half while this wiring stayed parked); `marketplace-auto-qa.yml` was
 the last one without it (tracked as issue [#1110](https://github.com/kubestellar/console-marketplace/issues/1110)'s folded
-telemetry variant, landed with its script half; no workflow edit was
+telemetry variant at the time, landed with its script half; no workflow edit was
 needed because the scan step already calls the script). The contract is
 pinned by [`tests/auto-qa-summary-drift.test.mjs`](../tests/auto-qa-summary-drift.test.mjs).
 

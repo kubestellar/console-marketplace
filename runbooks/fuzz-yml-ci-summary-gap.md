@@ -61,7 +61,9 @@ jumped once by design:
   while `check_json_syntax` still scanned it, so every run's record
   under-reported the surface by the theme-file count (2 then:
   `themes/amber-glow.json`, `themes/midnight-blue.json`). Tracked as the
-  folded telemetry variant on [issue #1110](https://github.com/kubestellar/console-marketplace/issues/1110).
+  folded telemetry variant on [issue #1110](https://github.com/kubestellar/console-marketplace/issues/1110)
+  at the time (that issue has since closed on its patrol half; the history
+  is preserved here because the fix landed).
 - **From 2026-12-06**: 78 — themes added to the corpus.
 
 When comparing `corpus_count` values from run logs of different ages, check
