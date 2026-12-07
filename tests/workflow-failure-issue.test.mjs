@@ -254,7 +254,7 @@ test('the mutual-watch watcher workflow exists and watches the monitor by name',
   const name = watcher.match(/^name:\s*(.+)$/m)[1].replace(/^['"]|['"]$/g, '');
   assert.equal(name, 'Workflow Failure Watcher', 'the watcher file must keep its name; the monitor watch-list entry matches it by name');
   const trigger = watcher.split('  workflow_run:', 2)[1].split('\n    types:', 1)[0];
-  const watched = [...trigger.matchAll(/^     - ['"]?(.+?)['"]?$/gm)].map((match) => match[1]);
+  const watched = [...trigger.matchAll(/^      - ['"]?(.+?)['"]?$/gm)].map((match) => match[1]);
   assert.deepEqual(
     watched,
     ['Open Issue on Workflow Failure'],
