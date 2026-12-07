@@ -68,7 +68,9 @@
     "cncf-tikv",
     "cncf-tuf",
     "cncf-vitess",
-    "cncf-volcano"
+    "cncf-volcano",
+    "cncf-crossplane",
+    "cncf-opentelemetry"
   ],
   "theme": ["midnight-blue", "amber-glow"]
 }
