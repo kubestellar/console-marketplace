@@ -244,8 +244,8 @@ test('the incident-class section records the 2026-12-07 fourth consecutive 100% 
     'the Dec 7 continuation section heading was renamed or removed; update the SLO 12 row and README that reference the four-day record',
   );
   assert.ok(
-    /all 30\s*`pull_request_target` runs on 2026-12-07 through the 09:54:20Z event/.test(runbook),
-    'the Dec 7 closed count is no longer recorded; re-verify against the Actions API before rewording (issues #1172/#1171)',
+    /all 54\s*`pull_request_target` runs on 2026-12-07 through the 18:07:20Z event/.test(runbook),
+    'the Dec 7 count is no longer recorded at the 23:05Z verification bound (54 through the 18:07:20Z event); re-verify against the Actions API before rewording (issues #1172/#1171)',
   );
 });
 
@@ -322,8 +322,8 @@ test('the README burst row names the patrol as the filing mechanism and the four
   );
   assert.match(
     row,
-    /223\/223/,
-    'the README row must carry the four-day closed total (223/223: 49 + 54 + 90 + 30), not a same-day snapshot total',
+    /247\/247/,
+    'the README row must carry the four-day total at the 23:05Z verification bound (247/247: 49 + 54 + 90 + 54, Dec 7 still open), not a same-day snapshot total',
   );
 });
 
