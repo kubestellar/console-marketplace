@@ -1,0 +1,103 @@
+# SLO 11 half: watches the failure monitor itself. The monitor
+# (.github/workflows/workflow-failure-issue.yml) cannot list its own
+# name in its workflow_run trigger - GitHub rejects that self-reference
+# as an invalid workflow file (#970, reverted by #981) - so this
+# separate watcher takes that role and the pair monitor each other:
+# this file watches "Open Issue on Workflow Failure", and that file's
+# watch list names "Workflow Failure Watcher". Mutual watch between two
+# distinct files is valid; only same-file self-reference is rejected.
+# Decision record: maintainer Option B on #1073 (2026-12-04); landed per
+# issue #1095.
+#
+# The startup_failure conclusion is listed in the gate for the never-
+# started class, but note (kubestellar/console-kb#3980): GitHub does not
+# start a workflow_run-triggered run for a source run that concluded
+# startup_failure, so that arm cannot fire on the org-wide burst class;
+# it is inert, not harmful. The working detector for that class is the
+# scheduled Actions-API patrol (startup-failure-patrol.yml, SLO 12),
+# which is out of scope for this file.
+name: Workflow Failure Watcher
+
+on:
+  workflow_run:
+    workflows:
+      - "Open Issue on Workflow Failure"
+    types:
+      - completed
+
+permissions: read-all  # default read; writes scoped to job below
+
+jobs:
+  watch:
+    permissions:
+      issues: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' ||
+      github.event.workflow_run.conclusion == 'startup_failure'
+    steps:
+      - name: File or update the monitor-down issue
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const run = context.payload.workflow_run;
+            const title = 'Workflow monitor down: Open Issue on Workflow Failure';
+            const body = [
+              '## Monitor Failure',
+              '',
+              'The **Open Issue on Workflow Failure** workflow (the alert mechanism for SLOs 5, 6 and 10) failed.',
+              '',
+              '| Detail | Value |',
+              '|--------|-------|',
+              `| **Conclusion** | \`${run.conclusion}\` |`,
+              `| **Run** | [#${run.id}](${run.html_url}) |`,
+              `| **Trigger** | \`${run.event}\` |`,
+              `| **Branch** | \`${run.head_branch}\` |`,
+              `| **Time** | ${new Date().toISOString()} |`,
+              '',
+              'While it is down, workflow failures it watches raise no issue.',
+              'Triage per [runbooks/workflow-failure-issue-self-monitoring-gap.md](https://github.com/' + context.repo.owner + '/' + context.repo.repo + '/blob/main/runbooks/workflow-failure-issue-self-monitoring-gap.md).',
+              '',
+              '**Do not close** this issue until the monitor passes on `main`.',
+            ].join('\n');
+
+            // github.graphql (actions/github-script) resolves to the response
+            // data directly, not a { data: ... } envelope.
+            const { search } = await github.graphql(
+              `query($q: String!) { search(query: $q, type: ISSUE, first: 5) { issueCount, nodes { ... on Issue { number } } } }`,
+              { q: `repo:${context.repo.owner}/${context.repo.repo} is:issue is:open in:title "${title}"` },
+            );
+            if (search.issueCount > 0) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: search.nodes[0].number,
+                body: '**Still down** - conclusion `' + run.conclusion + '`, run [#' + run.id + '](' + run.html_url + ').',
+              });
+              return;
+            }
+            // workflow/monitor-down does not exist yet; GitHub silently drops
+            // unknown labels on issue create (#691), so ensure it first. Best
+            // effort: a failure here (already exists, or no permission) must
+            // not stop the issue from being filed - the dedup search above is
+            // by title, not label.
+            try {
+              await github.rest.issues.createLabel({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                name: 'workflow/monitor-down',
+                description: 'Automated: the failure monitor itself failed',
+                color: 'b60205',
+              });
+            } catch (labelError) {
+              core.warning(`ensure workflow/monitor-down label: ${labelError.message}`);
+            }
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title,
+              body,
+              labels: ['workflow/monitor-down', 'kind/bug', 'lifecycle/frozen'],
+            });

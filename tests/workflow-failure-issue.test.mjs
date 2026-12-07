@@ -232,3 +232,80 @@ test('SLO 12 and the runbook do not claim a workflow_run arm can detect the clas
     'SLO 12 no longer records that a workflow_run arm can never see startup_failure runs',
   );
 });
+
+// The mutual-watch guards for issue #1095 (SLO 11, the self-monitoring gap):
+// the decided mechanism - maintainer Option B on #1073 - landed as a distinct
+// watcher workflow that watches the monitor by name, with the monitor's own
+// watch list naming the watcher back. These tests pin the wiring so either
+// half of the pair cannot be silently removed: dropping the watch-list entry
+// reopens the gap (no one watches the watcher), and dropping or breaking the
+// watcher file leaves the monitor unwatched while the docs claim it is.
+
+test('the mutual-watch watcher workflow exists and watches the monitor by name', () => {
+  const files = readdirSync(new URL('../.github/workflows/', import.meta.url));
+  assert.ok(
+    files.includes('workflow-failure-watcher.yml'),
+    'workflow-failure-watcher.yml is gone; SLO 11 docs and the runbook claim the mutual-watch watcher landed (issue #1095)',
+  );
+  const watcher = readFileSync(
+    new URL('../.github/workflows/workflow-failure-watcher.yml', import.meta.url),
+    'utf8',
+  );
+  const name = watcher.match(/^name:\s*(.+)$/m)[1].replace(/^['"]|['"]$/g, '');
+  assert.equal(name, 'Workflow Failure Watcher', 'the watcher file must keep its name; the monitor watch-list entry matches it by name');
+  const trigger = watcher.split('  workflow_run:', 2)[1].split('\n    types:', 1)[0];
+  const watched = [...trigger.matchAll(/^     - ['"]?(.+?)['"]?$/gm)].map((match) => match[1]);
+  assert.deepEqual(
+    watched,
+    ['Open Issue on Workflow Failure'],
+    'the watcher must watch exactly the monitor by name (mutual watch, SLO 11); issue #1095',
+  );
+  assert.ok(
+    !watched.includes(name),
+    'the watcher must not watch itself; the same self-reference limit that reverted #970 applies to every workflow_run trigger',
+  );
+});
+
+test('the monitor watch list names the watcher back (mutual watch, SLO 11)', () => {
+  const watchList = workflow.split('  workflow_run:', 2)[1].split('\n    types:', 1)[0];
+  const watchedNames = [...watchList.matchAll(/^      - ['"]?(.+?)['"]?$/gm)].map((match) => match[1]);
+  assert.ok(
+    watchedNames.includes('Workflow Failure Watcher'),
+    'workflow-failure-issue.yml no longer watches Workflow Failure Watcher; the mutual-watch pair is broken and SLO 11 must flip back to not met (issue #1095)',
+  );
+});
+
+test('the monitor gate admits the watcher completions regardless of triggering event', () => {
+  // The watcher runs on workflow_run events, which the monitor's original
+  // gate (schedule/workflow_dispatch/push-to-main) never admits; without
+  // the name branch a failed watcher would be watched by name but never
+  // alerted on, leaving the mutual watch inert.
+  assert.ok(
+    /github\.event\.workflow_run\.name == 'Workflow Failure Watcher'/.test(workflow),
+    "workflow-failure-issue.yml's if: gate no longer admits the watcher's workflow_run completions; the pair's second direction is inert (issue #1095)",
+  );
+});
+
+test('the watcher files under the distinct monitor-down label and freezes the issue', () => {
+  const watcher = readFileSync(
+    new URL('../.github/workflows/workflow-failure-watcher.yml', import.meta.url),
+    'utf8',
+  );
+  assert.match(
+    watcher,
+    /'workflow\/monitor-down', 'kind\/bug', 'lifecycle\/frozen'/,
+    'the watcher must file under workflow/monitor-down (distinct from workflow-failure) with lifecycle/frozen so stale.yml cannot close it',
+  );
+  assert.match(
+    watcher,
+    /createLabel/,
+    'the watcher must ensure the workflow/monitor-down label exists before filing; GitHub silently drops unknown labels (#691)',
+  );
+  // github.graphql in actions/github-script resolves to the response data
+  // directly; a { data: ... } envelope destructure throws on every firing.
+  assert.doesNotMatch(
+    watcher,
+    /const \{ data: \{ data: search \} \} = await github\.graphql/,
+    'the dedup search must destructure github.graphql correctly or the watcher throws instead of filing',
+  );
+});

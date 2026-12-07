@@ -24,6 +24,7 @@ on:
       - "Console Render Smoke Test"
       - "Console Registry Drift Check"
       - "Startup Failure Patrol"
+      - "Workflow Failure Watcher"
     # NOTE: this workflow must NOT list itself here — GitHub rejects a
     # workflow_run self-reference as an invalid workflow file, which made
     # every push create a startup_failure run (see #970 regression).
@@ -42,6 +43,7 @@ jobs:
       github.event.workflow_run.conclusion == 'failure' &&
       (github.event.workflow_run.event == 'schedule' ||
        github.event.workflow_run.event == 'workflow_dispatch' ||
+       github.event.workflow_run.name == 'Workflow Failure Watcher' ||
        (github.event.workflow_run.event == 'push' &&
         github.event.workflow_run.head_branch == 'main'))
     steps:
