@@ -9,6 +9,45 @@ import json
 # parsing the free-text ERROR/WARN/OK lines or invoking --json mode.
 SUMMARY_PREFIX = "MARKETPLACE_QUALITY_SUMMARY:"
 
+# The render-boundary escaping rule for markdown artifacts (issue #1178).
+# Check messages interpolate PR-controlled strings - file paths from the
+# tree, registry ids, theme filenames - and summary_md() writes them into
+# the run's $GITHUB_STEP_SUMMARY (marketplace-quality.yml, every PR) and
+# the auto-qa issue bodies. Unescaped, a name carrying a backtick breaks
+# out of any inline-code span, a pipe splits a table row, and bracketed
+# link syntax renders live. The entity table and the backslash-first,
+# pipe-last ordering mirror the landed bash helpers this class already
+# fixed elsewhere (kubestellar/homebrew-tap scripts/lib_emit_summary.sh
+# md_escape_field, kubestellar/console scripts/lib_md_escape.sh, and this
+# repository's own scripts/startup_failure_patrol.sh md_escape_field).
+_MD_ESCAPE_ENTITIES = (
+    ("\\", "\\\\"),   # first: GFM reads `\x` as an escape for x, so a raw
+                      # backslash before the pipe rule's `\|` output would
+                      # render as backslash + UNescaped pipe and split a
+                      # table cell (the kubestellar/console-kb #2637 bug).
+    ("&", "&amp;"),
+    ("<", "&lt;"),
+    (">", "&gt;"),
+    ("`", "&#96;"),
+    ("[", "&#91;"),
+    ("]", "&#93;"),
+    ("|", "\\|"),     # last: cell cannot split once brackets/angles are inert.
+)
+
+
+def _md_escape(value):
+    """Render ``value`` as inert markdown content (issue #1178).
+
+    Entities render as the literal characters on GitHub, so a reader still
+    sees the original path or id; the markdown metacharacters themselves
+    cannot break out of a code span, split a table row, or plant live
+    link syntax. Benign strings (no metacharacters) pass through
+    byte-identical, which the regression tests pin.
+    """
+    for old, new in _MD_ESCAPE_ENTITIES:
+        value = value.replace(old, new)
+    return value
+
 
 class Results:
     def __init__(self):
@@ -58,17 +97,17 @@ class Results:
         if self.errors:
             lines.append("#### Errors")
             for cat, msg in self.errors:
-                lines.append(f"- **[{cat}]** {msg}")
+                lines.append(f"- **[{_md_escape(cat)}]** {_md_escape(msg)}")
             lines.append("")
         if self.warnings:
             lines.append("#### Warnings")
             for cat, msg in self.warnings:
-                lines.append(f"- **[{cat}]** {msg}")
+                lines.append(f"- **[{_md_escape(cat)}]** {_md_escape(msg)}")
             lines.append("")
         if self.info:
             lines.append("#### Info")
             for cat, msg in self.info:
-                lines.append(f"- **[{cat}]** {msg}")
+                lines.append(f"- **[{_md_escape(cat)}]** {_md_escape(msg)}")
             lines.append("")
         if self.timings:
             lines.append("#### Timing")
