@@ -72,7 +72,9 @@ on the alert's watch list at all, rather than being added to it by a later PR.
 >   ([47780244436](https://github.com/kubestellar/console-marketplace/actions/runs/47780244436),
 >   2026-12-07T08:25:40Z, `success`) auto-filed
 >   [issue #1171](https://github.com/kubestellar/console-marketplace/issues/1171) with
->   75 in-window `startup_failure` runs — see the incident-class section below.
+>   75 in-window `startup_failure` runs — see the incident-class section below,
+>   whose running count record continues on the re-filed tracker
+>   [#1185](https://github.com/kubestellar/console-marketplace/issues/1185).
 >
 > The "Detecting a Failure Today" table below is retained anyway: it remains the
 > fallback for exactly the window the alerting layer cannot cover — while the monitor
@@ -445,7 +447,11 @@ spanning 00:25:17Z-09:54:20Z. The 09:40Z verification saw 27 runs on 8 branches
 through 06:16:17Z and no run since - silence, not recovery, as it turned out:
 three more runs landed at 09:54Z (the patrol-first-firing PR's own event, the
 snapshot-to-closed-total drift the Dec 4/5/6 counts each needed a second pass
-to correct) and the day closed at 30 of 30 across 9 branches. No
+to correct) and the day's count kept growing past that snapshot the same way:
+**the day closed at 53 of 53 across 16 branches** (23 further runs
+12:47:38Z-18:07:20Z, after the 30-through-09:54:20Z snapshot; newest run
+[47886865696](https://github.com/kubestellar/console-marketplace/actions/runs/47886865696),
+zero-jobs signature re-verified). No
 `pull_request_target` run has occurred in this repository since 09:54:20Z as of
 the 12:43Z verification - again silence (no PR events to trigger them), not
 recovery: the siblings kept failing in the same window (console at 12:30:18Z,
@@ -460,10 +466,20 @@ scheduled run ([47780244436](https://github.com/kubestellar/console-marketplace/
 [issue #1171](https://github.com/kubestellar/console-marketplace/issues/1171)
 at 08:25:50Z, labeled `workflow-failure`/`bug`/`lifecycle/frozen`, with all **75
 in-window runs** in its table (48 from Dec 6 + 27 from Dec 7, the window edge
-being the 26-hour lookback from 08:25:40Z, i.e. 2026-12-06 ~06:25Z). The patrol
-issue is the count record for this day's covered portion; the three 09:54Z runs
+being the 26-hour lookback from 08:25:40Z, i.e. 2026-12-06 ~06:25Z). The
+re-filed burst-window tracker is
+[issue #1185](https://github.com/kubestellar/console-marketplace/issues/1185);
+that issue is the count record for the covered portion beyond the first window
+and for every later run until the window closes. It is the successor to the first
+window's record: #1171 was collateral-closed six times on 2026-12-07 (a
+relay-rewritten `Fixes #1171` keyword in PR #1174's body at 13:07:16Z, then
+five sweep/prow re-closes through 21:43:09Z re-firing that immutable
+connection on every later merge touching the connected graph - tracked
+owner-side in #1182), so the record rotated to a fresh tracker with a clean
+timeline under the patrol's exact dedup title. The three 09:54Z runs
 fell outside that first window and are recorded here instead (the day's
-closed total), the same covered-portion/full-day split the Dec-6 count took.
+closed total), the same covered-portion/full-day split the Dec-6 count took;
+the 23 runs after 09:54:20Z are tabled on the new record.
 
 Signature (verified on all three runs): zero jobs (`GET .../runs/<id>/jobs` returns
 `total_count: 0`), zero check runs, and 404 on the run-logs endpoint — a run rejected
@@ -597,11 +613,13 @@ done
    count record is [issue #1125](https://github.com/kubestellar/console-marketplace/issues/1125),
    closed at 54/54 by [issue #1140](https://github.com/kubestellar/console-marketplace/issues/1140),
    which also records the third consecutive 100% day (2026-12-06). The fourth
-   consecutive 100% day (2026-12-07, closed at 30 of 30 runs through the
-   09:54:20Z event) is the
+   consecutive 100% day (2026-12-07, closed at 53 of 53 runs through the
+   18:07:20Z event) is the
    first one the patrol itself detected: its first scheduled run filed
    [issue #1171](https://github.com/kubestellar/console-marketplace/issues/1171)
-   with all 75 in-window runs (see the Dec-7 continuation section above).
+   with all 75 in-window runs (see the Dec-7 continuation section above), and
+   the running record for what came after that first window is the re-filed
+   tracker [issue #1185](https://github.com/kubestellar/console-marketplace/issues/1185).
 
 ## Scheduled workflow liveness (never-started class)
 

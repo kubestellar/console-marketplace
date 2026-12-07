@@ -249,6 +249,45 @@ test('the incident-class section records the 2026-12-07 fourth consecutive 100% 
   );
 });
 
+// The Dec-7 full-day close and the count-record rotation (issue #1185): the
+// day's count kept growing past the 30-through-09:54:20Z snapshot (23 further
+// runs 12:47:38Z-18:07:20Z on 7 branches, the same snapshot-to-closed-total
+// drift every prior burst day needed a second pass to correct), closing at
+// 53 of 53 across 16 branches. The running record rotated from #1171 (six
+// collateral closes on 2026-12-07: a relay-rewritten `Fixes` keyword plus
+// five sweep/prow re-closes re-firing that immutable connection) to the
+// re-filed tracker #1185, filed under the patrol's exact dedup title so the
+// patrol's next run comments there instead of filing a duplicate. These pins
+// keep the rotation from being silently reverted to a closed tracker.
+
+test('the incident-class section closes the Dec 7 count at the full-day total', () => {
+  assert.ok(
+    /the day closed at 53 of 53 across 16 branches/.test(runbook),
+    'the Dec 7 count is no longer closed at 53/53; re-verify against the Actions API before rewording (issue #1185)',
+  );
+  assert.ok(
+    /47886865696/.test(runbook),
+    'the day-closing Dec 7 burst run ID (18:07:20Z) is no longer cited as evidence (issue #1185)',
+  );
+});
+
+test('the incident-class section rotates the count record to the re-filed tracker', () => {
+  assert.ok(
+    /\[issue #1185\]/.test(runbook),
+    'the runbook no longer cites issue #1185, the re-filed count-record tracker (issue #1185)',
+  );
+  assert.ok(
+    /that issue is the count record for the covered portion beyond the first window/.test(
+      runbook.replace(/\s+/g, ' '),
+    ),
+    'the count-record contract sentence no longer names #1185 as the running record; the tracker-contract registry in tests/closing-keyword-tracker-collision.test.mjs protects this citation (issue #1185)',
+  );
+  assert.ok(
+    /six collateral closes|collateral-closed six times/.test(runbook),
+    'the rotation rationale (six collateral closes of #1171) is no longer recorded next to the citation (issue #1185)',
+  );
+});
+
 // The first-firing record (issue #1172): the patrol's first scheduled run fired
 // 2026-12-07T08:25:40Z and auto-filed issue #1171 with 75 in-window runs, and
 // the monitor auto-filed #1148/#1163/#1165 before that. Every "no alert has
