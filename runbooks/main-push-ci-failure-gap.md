@@ -55,3 +55,43 @@ gh run list --repo kubestellar/console-marketplace --branch main --event push \
 
 If a failure is found, open a `[operations]`- or role-appropriate issue immediately
 (do not assume someone else has already noticed) and link the failing run.
+
+## Failure Class: Closing-Keyword Collateral Close (2026-12-07, #1163)
+
+`Validator Unit Tests` can fail on `main` with no code defect at all: a
+wiring-tracker issue the repository's docs cite as OPEN was closed by a
+closing keyword in commit-message PROSE, and the tracker-liveness guard in
+`tests/registry-drift-summary-doc-drift.test.mjs` correctly turned that
+state change red (run 47730949139).
+
+**Mechanism.** GitHub applies closing keywords (`close[s]`/`fix[es]`/
+`resolve[s]` followed by `#N`) from any commit message that lands on the
+default branch, regardless of the PR body's intent. PR #1160's body said
+`Refs #1158` ("no closing keyword, since the parked workflow half keeps the
+variant open"), but its head commit message carried the sentence "...it
+resolves #1158 open"; kubestellar-prow's merge landed that message and
+GitHub closed #1158 two seconds later. The chain #1089 -> #1112 -> #1110
+-> #1158 is the same class, four times, each on a different pushable half.
+
+**Triage.** If the failing test is `the wiring tracker named by the docs is
+still open` (or the suite-level collision guard in
+`tests/closing-keyword-tracker-collision.test.mjs` names a tracker):
+
+1. Confirm the tracker was closed by keyword, not completion: read the
+   issue timeline (`gh api repos/kubestellar/console-marketplace/issues/N/timeline`)
+   and check the closing event's actor is the merge bot and its timestamp
+   matches a merge, with no linked closing PR whose diff actually delivers
+   the tracker's parked half.
+2. Reopen the tracker (`gh issue reopen N --repo kubestellar/console-marketplace`).
+   The docs on main are correct as written; no code change is needed.
+3. Leave one comment on the auto-filed `workflow-failure` issue naming the
+   run, the closed tracker, and the reopen, so the next red run has the
+   context. The issue closes when the workflow passes on `main` again.
+
+**Prevention.** `tests/closing-keyword-tracker-collision.test.mjs` scans
+the default branch's commit messages (and, on a PR branch, the branch's own
+commits) for a closing keyword aimed at a number the docs still cite as the
+open wiring tracker, failing the same `Validator Unit Tests` job BEFORE the
+merge can close the tracker. When writing a PR or commit message that names
+a tracker that must stay open, phrase it as "tracked in #N" or "issue #N
+stays open"; never place a closing keyword immediately before the number.
