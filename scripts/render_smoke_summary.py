@@ -17,7 +17,9 @@ the step log by hand. This gap mirrors the same class already closed for
 ``console-registry-drift.yml`` (``REGISTRY_DRIFT_SUMMARY:`` -- not yet
 wired: ``scripts/registry_drift_summary.py`` exists and is unit-tested,
 but the workflow still runs its inline heredoc, so no run has emitted the
-record; issue #1110's folded telemetry variant tracks the wiring).
+record; issue #1158's folded telemetry variant tracks the wiring, after
+its previous tracker #1110 closed on the patrol half while this wiring
+stayed parked).
 
 This module computes the statically-derivable half of that record from this
 repo's own committed files -- the data-driven sample
