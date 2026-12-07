@@ -13,8 +13,7 @@ and [`main-push-ci-failure-gap.md`](./main-push-ci-failure-gap.md) for the
 original gaps `workflow-failure-issue.yml` was built to close.
 
 ## Current Status
-
-**Gap open.** The two-part fix from [#941](https://github.com/kubestellar/console-marketplace/issues/941)
+**Gap closed: the mutual-watch watcher has landed.** The two-part fix from [#941](https://github.com/kubestellar/console-marketplace/issues/941)
 was applied by [#970](https://github.com/kubestellar/console-marketplace/pull/970)
 (merged 2026-10-13) and then **reverted** by [#981](https://github.com/kubestellar/console-marketplace/pull/981)
 (merged 2026-10-16): GitHub rejects a `workflow_run` workflow that lists its
@@ -25,19 +24,34 @@ workflow forbidding the self-reference.
 
 The two-part diff in #941 must **not** be re-applied as written: the
 `workflow_run` self-reference it depends on is not possible on GitHub Actions.
-The replacement mechanism is **decided but not yet landed**: on 2026-12-04 the
-maintainer chose Option B on [#1073](https://github.com/kubestellar/console-marketplace/issues/1073)
-- a second watcher workflow (`workflow-failure-watcher.yml`) that watches
-`Open Issue on Workflow Failure` by name and files under a distinct label,
-with the monitor's own watch list naming the watcher back, so the pair
-mutually monitor each other and no third layer is needed (mutual watch
-between two distinct files is valid; only same-file self-reference is
-rejected). The decision was orphaned when #1073 closed four minutes later on
-its docs-only half; the live tracker for landing it, with the exact workflow
-replacement text, is [issue #1095](https://github.com/kubestellar/console-marketplace/issues/1095).
-Manual detection below remains the only working mechanism until that lands.
+The decided replacement is **landed**: the maintainer chose Option B on
+[#1073](https://github.com/kubestellar/console-marketplace/issues/1073)
+(2026-12-04) - a second watcher workflow
+([`workflow-failure-watcher.yml`](../.github/workflows/workflow-failure-watcher.yml))
+that watches `Open Issue on Workflow Failure` by name and files a deduplicated
+`workflow/monitor-down`-labeled issue (`lifecycle/frozen`, so `stale.yml`
+cannot close it), with the monitor's own watch list naming the watcher back,
+so the pair mutually monitor each other and no third layer is needed (mutual
+watch between two distinct files is valid; only same-file self-reference is
+rejected). It landed per [issue #1095](https://github.com/kubestellar/console-marketplace/issues/1095),
+the live tracker that carried the exact workflow replacement text.
 
-## Detecting a Failure Manually (the only mechanism while the gap is open)
+**Not yet observed firing.** No `Open Issue on Workflow Failure` run has
+failed on `main` since the watcher landed, so the
+`Workflow monitor down: Open Issue on Workflow Failure` issue it files has
+not been created yet. The first failing monitor run after landing is the
+verification the mechanism works; cite that run number here when it happens.
+
+The watcher's gate also lists `startup_failure`, but that arm is inert for
+the never-started class: GitHub does not start a `workflow_run`-triggered run
+for a source run that concluded `startup_failure`
+(kubestellar/console-kb#3980). The working detector for that class is the
+scheduled Actions-API patrol
+([`startup-failure-patrol.yml`](../.github/workflows/startup-failure-patrol.yml),
+SLO 12).
+
+
+## Detecting a Failure Manually (fallback while the watcher is absent or itself down)
 
 1. Go to the [Actions tab](https://github.com/kubestellar/console-marketplace/actions/workflows/workflow-failure-issue.yml)
    and filter to the `Open Issue on Workflow Failure` workflow.
@@ -58,5 +72,12 @@ This runbook's "Current Status" should be updated whenever the gap's state
 changes on `main`: cite the merging PR and, if the mechanism fired, the run
 number. Do not mark it RESOLVED by re-applying #941's diff; a valid closure
 needs a mechanism that does not rely on a `workflow_run` self-reference
-(the decided mechanism, mutual watch, is tracked in
+(the decided mechanism, mutual watch, landed per
 [issue #1095](https://github.com/kubestellar/console-marketplace/issues/1095)).
+
+If the watcher itself needs changes: it is a distinct file
+(`workflow-failure-watcher.yml`), so unlike the #941 diff it can be edited
+directly - but it must never gain its own name in its `workflow_run` trigger,
+the same self-reference limit that reverted #970. The monitor
+(`workflow-failure-issue.yml`) watches the watcher back by name
+(`Workflow Failure Watcher`); removing that entry reopens this gap.

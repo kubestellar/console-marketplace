@@ -3,27 +3,23 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 // Guards the doc-currency fix for issue #1073: the runbooks must not claim the
-// #970 self-monitoring fix is live on main, because #981 reverted it after
-// GitHub rejected the workflow_run self-reference (every push created a
-// startup_failure run). The runbook and SLO row once said "Fix applied", which
-// would send an operator to re-apply a diff that is a known regression.
+// #970 self-monitoring fix (a workflow_run self-reference) is live on main,
+// because #981 reverted it after GitHub rejected the self-reference (every
+// push created a startup_failure run). The landed replacement is the distinct
+// watcher workflow (mutual watch, #1095), not #970's diff; the assertions
+// below pin that distinction so nobody re-applies the known regression.
 const runbook = readFileSync(
   new URL('../runbooks/workflow-failure-issue-self-monitoring-gap.md', import.meta.url),
   'utf8',
 );
 const slo = readFileSync(new URL('../runbooks/SLO.md', import.meta.url), 'utf8');
 
-test('self-monitoring runbook does not claim the reverted fix is applied', () => {
+test('self-monitoring runbook does not claim the reverted #970 fix is applied', () => {
   const currentStatus = runbook.split('## Current Status', 2)[1].split('\n## ', 1)[0];
-  assert.match(
-    currentStatus,
-    /\*\*Gap open\.\*\*/,
-    'Current Status must state the gap is open, not that a fix is applied',
-  );
   assert.doesNotMatch(
     currentStatus,
     /\*\*Fix applied\.\*\*/,
-    'Current Status must not say "Fix applied" — #981 reverted the #970 fix',
+    'Current Status must not say "Fix applied" — #981 reverted the #970 fix; only the distinct mutual-watch watcher (#1095) closed the gap',
   );
 });
 
@@ -45,16 +41,15 @@ test('SLO row 11 no longer offers the un-appliable #941 diff as the fix', () => 
 
 // The decision-currency guards for issue #1095: the maintainer decided the
 // SLO 11 replacement mechanism (Option B, mutual watch) on #1073 at 15:13Z on
-// 2026-12-04, but #1073 was closed four minutes later by its docs-only half
-// (#1074), which orphaned the decision. These tests pin that the docs record
-// the decision as decided-but-not-landed and point at the live tracker
-// (#1095), so the docs cannot slide back to "a mechanism is yet to be
-// chosen" (an A/B that has been answered) or to claiming the mechanism is
-// live (the #1074 failure mode: docs describing something that does not
-// exist on main). When the watcher lands, these assertions flip with it in
-// the same change, per the convention this file already follows.
+// 2026-12-04, and the mutual-watch watcher landed per #1095. These tests pin
+// that the docs record the mechanism as landed and keep naming it (mutual
+// watch), so the docs cannot slide back to "a mechanism is yet to be
+// chosen" (an A/B that has been answered), to "decided but not yet landed"
+// (the state before the landing), or to describing a mechanism shape that no
+// longer matches the workflow files (the #1074 failure mode: docs describing
+// something that does not exist on main).
 
-test('SLO row 11 records the decided mechanism instead of an open choice', () => {
+test('SLO row 11 records the landed mutual-watch mechanism instead of an open choice', () => {
   const row = slo.split('\n').find((line) => line.startsWith('| 11 |'));
   assert.ok(row, 'SLO table must still have a row 11');
   assert.match(
@@ -67,42 +62,52 @@ test('SLO row 11 records the decided mechanism instead of an open choice', () =>
     /is chosen\*/,
     'SLO 11 must not say a mechanism is still to be chosen; the maintainer decided on 2026-12-04',
   );
-  assert.match(
+  assert.doesNotMatch(
     row,
-    /issue #1095/,
-    'SLO 11 must point at the landed-implementation tracker (#1095), not at closed #1073 alone',
+    /decided but not yet landed/,
+    'SLO 11 must not say the mechanism is decided but not landed; it landed per #1095',
   );
   assert.match(
     row,
-    /not met/,
-    'SLO 11 stays not met until the watcher lands; do not flip it with docs alone (the #1074 failure mode)',
+    /issue #1095/,
+    'SLO 11 must point at the landing tracker (#1095), not at closed #1073 alone',
+  );
+  assert.match(
+    row,
+    /\*\*met with the landing of the mutual-watch pair\*\*/,
+    'SLO 11 must state the row is met with the landing of the mutual-watch pair; docs alone cannot flip it back to not met',
   );
 });
 
-test('the self-monitoring runbook records the decision and its live tracker', () => {
+test('the self-monitoring runbook records the landed decision and its tracker', () => {
   const currentStatus = runbook.split('## Current Status', 2)[1].split('\n## ', 1)[0];
   assert.match(
     currentStatus,
-    /\*\*decided but not yet landed\*\*/,
-    'Current Status must state the mechanism is decided but not landed, not merely that a choice is pending',
+    /\*\*Gap closed: the mutual-watch watcher has landed\.\*\*/,
+    'Current Status must state the gap is closed and the watcher landed, not that the decision is still pending',
   );
   assert.match(
     currentStatus,
     /issue #1095/,
-    'Current Status must cite issue #1095 as the live tracker for landing the decision',
+    'Current Status must cite issue #1095 as the tracker that carried the landing',
   );
   assert.match(
     currentStatus,
     /mutually monitor/,
-    'Current Status must describe the mutual-watch shape of the decided mechanism',
+    'Current Status must describe the mutual-watch shape of the landed mechanism',
+  );
+  assert.match(
+    currentStatus,
+    /Not yet observed firing/,
+    'Current Status must state the watcher has not been observed firing yet, so the first failing run is cited when it happens',
   );
 });
 
-test('the runbook still marks the gap open while the watcher is absent', () => {
+test('the runbook no longer marks the gap open once the watcher has landed', () => {
   const currentStatus = runbook.split('## Current Status', 2)[1].split('\n## ', 1)[0];
-  assert.match(
+  assert.doesNotMatch(
     currentStatus,
     /\*\*Gap open\.\*\*/,
-    'Current Status must keep stating the gap is open; only the landing PR may change this, per the Recovery section',
+    'Current Status must not state the gap is open after the watcher landed, per the Recovery section',
   );
 });
