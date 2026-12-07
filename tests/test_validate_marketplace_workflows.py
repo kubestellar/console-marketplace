@@ -1,13 +1,16 @@
 """Tests for ``check_workflow_concurrency`` (issue #1140).
 
 ``.github/workflows/scorecard.yml``, ``marketplace-auto-qa.yml`` and
-``stale.yml`` trigger on ``push``/``schedule`` with no top-level
-``concurrency:`` group, so overlapping runs of the same workflow pile
+``stale.yml`` triggered on ``push``/``schedule`` with no top-level
+``concurrency:`` group, so overlapping runs of the same workflow piled
 up with nothing cancelling the stale ones (observed twice on OpenSSF
-Scorecard push runs). These tests cover the check in isolation and
-confirm it runs by default as part of ``--mode static`` — the same
-layout the ``check_duplication`` and ``check_unified_controls`` tests
-use (see ``test_validate_marketplace_duplication.py`` and
+Scorecard push runs). The check landed with #1147 while the three files
+were waived; the workflow half (#1159, adding the blocks) landed later
+and emptied the skip-list. These tests cover the check in isolation,
+pin the skip-list-empty state, and confirm it runs by default as part
+of ``--mode static`` — the same layout the ``check_duplication`` and
+``check_unified_controls`` tests use (see
+``test_validate_marketplace_duplication.py`` and
 ``test_validate_marketplace_controls.py``).
 """
 from __future__ import annotations
@@ -369,13 +372,21 @@ class TestCheckWorkflowConcurrencyWiredIntoStatic:
 
 class TestSkipListInvariants:
     """Invariants on the committed skip-list itself, run against the
-    real repository so the three known gaps stay visible and no entry
-    can lose its tracking issue or outlive its workflow."""
+    real repository so a waiver stays shaped (issue + reason) and no
+    entry can outlive its workflow. The list is empty since the
+    workflow half of #1140 landed; these guards hold for any entry a
+    future change re-introduces."""
 
     def _repo_root(self):
         return os.path.abspath(
             os.path.join(os.path.dirname(__file__), "..")
         )
+
+    def test_skip_list_is_empty_after_1140_workflow_half(self):
+        """The three #1140 gaps landed their groups, so no waiver may
+        remain: a surviving entry would hide a regression the gate
+        exists to catch."""
+        assert _mod.WORKFLOW_CONCURRENCY_SKIP == {}
 
     def test_every_skip_entry_has_issue_and_reason(self):
         for workflow, (issue, reason) in _mod.WORKFLOW_CONCURRENCY_SKIP.items():
@@ -386,26 +397,26 @@ class TestSkipListInvariants:
                 f"skip entry `{workflow}` must state a reason"
             )
 
-    def test_real_repo_run_is_clean_with_exactly_three_skips(self):
+    def test_real_repo_run_is_clean_with_no_skips(self):
         """Running the arm against the real repository produces no
-        errors and no warnings — the gate lands green, with exactly the
-        three #1140 skip notes and the grouped passes visible. When
-        the workflow half of #1140 lands, deleting the skip entries in
-        the same change keeps this at zero notes (and the stale-waiver
-        guard fires if it does not)."""
+        errors, no warnings and no skip notes — the workflow half of
+        #1140 landed (concurrency blocks on scorecard, marketplace-auto-qa
+        and stale), so the gate holds with no waivers: every
+        push/schedule-triggered workflow carries a group. The
+        stale-waiver guard fires if a skip entry outlives its group."""
         r = _mod.Results()
         _mod.check_workflow_concurrency(self._repo_root(), r)
         assert r.errors == []
         assert r.warnings == []
         notes = [m for _, m in r.info if "skips the concurrency-group gate" in m]
         passes = [m for _, m in r.passes if "has a top-level concurrency group" in m]
-        assert len(notes) == 3
-        assert {n.split("`")[1] for n in notes} == {
-            "marketplace-auto-qa.yml", "scorecard.yml", "stale.yml",
-        }
+        assert notes == []
+        assert _mod.WORKFLOW_CONCURRENCY_SKIP == {}
         # Six at the #1147 landing; seven once the #1111 patrol workflow
-        # (schedule-triggered, carries its own group) joins the tree.
-        assert len(passes) == 7
+        # (schedule-triggered, carries its own group) joined the tree;
+        # ten once the workflow half of #1140 grouped the remaining
+        # three (scorecard, marketplace-auto-qa, stale).
+        assert len(passes) == 10
 
     def test_every_push_or_schedule_workflow_is_grouped_or_skipped(self):
         """No push/schedule-triggered workflow outside the skip-list may

@@ -24,6 +24,10 @@ on:
         default: false
         type: boolean
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   MAX_ISSUES_PER_RUN: 3
   ISSUE_PREFIX: "[Auto-QA]"
