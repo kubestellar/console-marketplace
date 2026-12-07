@@ -612,8 +612,9 @@ scheduled workflow that **stops running entirely** - GitHub's 60-day
 repository-inactivity auto-disable, a `schedule:` block dropped in a refactor
 (the file stays valid, so actionlint and every drift test pass), or a manual
 disable in the Actions UI - produces no event at all, so none of those layers
-can see it. This is the never-started class, tracked by
-[issue #1169](https://github.com/kubestellar/console-marketplace/issues/1169);
+can see it. This is the never-started class, whose tracker
+[issue #1169](https://github.com/kubestellar/console-marketplace/issues/1169)
+closed when both halves landed (2026-12-07);
 the sibling repositories filed the same class for their canaries
 (kubestellar/kubestellar-mcp#1432, kubestellar/homebrew-tap#837).
 
