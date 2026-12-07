@@ -63,7 +63,7 @@ test('the runbook documents the never-started class with its detector', () => {
   assert.match(
     section,
     /1169/,
-    'the section must cite issue #1169 as the live wiring tracker until the workflow half lands',
+    'the section must cite issue #1169, the class\'s tracker, so the never-started class keeps its issue link',
   );
 });
 
@@ -98,18 +98,18 @@ test('the patrol script ships the check-liveness mode the runbook names', () => 
   );
 });
 
-test('SLO 18 tracks the never-started class and its not-met state', () => {
+test('SLO 18 tracks the never-started class and its wired state', () => {
   const row = slo.split('\n').find((line) => line.startsWith('| 18 |'));
   assert.ok(row, 'SLO table must have a row 18 for the never-started class');
   assert.match(
     row,
     /check-liveness/,
-    'SLO 18 must name the check-liveness mode as the landed tested half',
+    'SLO 18 must name the check-liveness mode as the tested half',
   );
   assert.match(
     row,
-    /not met until the wiring lands/,
-    'SLO 18 must state the not-met state while the workflow wiring is unparked; flip this, the Status Note and the runbook Status paragraph together when it lands',
+    /liveness. job|`liveness` job/,
+    'SLO 18 must name the liveness job in startup-failure-patrol.yml as the wired half; flip this, the Status Note and the runbook Status paragraph together if the wiring is ever removed',
   );
   // The class boundary stays explicit: rows 5-14 cover runs-and-fails,
   // this row covers never-runs; conflating them is how the original
@@ -121,22 +121,22 @@ test('SLO 18 tracks the never-started class and its not-met state', () => {
   );
 });
 
-test('the SLO 18 status note names the parked wiring half', () => {
+test('the SLO 18 status note names the landed wiring half', () => {
   const note = slo
     .split('## Reviewing These SLOs', 2)[0]
     .split('- **SLO 18**', 2)[1];
   assert.ok(
     note,
-    'the SLO Status Notes must carry a SLO 18 bullet while its wiring is parked',
+    'the SLO Status Notes must carry a SLO 18 bullet',
   );
   assert.match(
     note.split('- **SLO')[0],
     /manual fallback/,
-    'the note must point at the manual fallback, the only live detector until the wiring lands',
+    'the note must keep pointing at the manual fallback as the final backstop (both halves go silent together if the workflow stops running entirely)',
   );
 });
 
-test('the README indexes the liveness row with its parked-wiring state', () => {
+test('the README indexes the liveness row with its wired state', () => {
   const readme = readFileSync(
     new URL('../README.md', import.meta.url),
     'utf8',
@@ -160,13 +160,21 @@ test('the README indexes the liveness row with its parked-wiring state', () => {
   );
 });
 
-test('the wiring gap stays honest: the liveness job is not on main yet', () => {
-  // Until issue #1169's workflow half lands, the patrol workflow must not be
-  // described as filing liveness issues, and the workflow file must not grow
-  // a liveness job without the runbook flipping in the same change.
-  assert.doesNotMatch(
+test('the wiring stays honest: the liveness job runs the tested mode', () => {
+  // Issue #1169's workflow half has landed: the patrol workflow's `liveness`
+  // job runs check-liveness. Pin the wired state so it cannot slide back:
+  // the job must keep invoking the mode, and the runbook must keep
+  // describing both halves as landed (flip this test, the runbook Status
+  // paragraph and the Detecting-a-Failure-Today row in the same change if
+  // the job is ever removed again).
+  assert.match(
     workflow,
     /check-liveness/,
-    'startup-failure-patrol.yml runs check-liveness: issue #1169\'s workflow half has landed, so flip this test, the runbook Status paragraph and the Detecting-a-Failure-Today row in the same change',
+    'startup-failure-patrol.yml no longer runs check-liveness: issue #1169\'s workflow half has regressed; restore the liveness job and the runbook Status paragraph together',
+  );
+  assert.match(
+    workflow,
+    /^\s+liveness:\s*$/m,
+    'startup-failure-patrol.yml must keep a dedicated liveness job with its own scoped permissions (actions: read, issues: write)',
   );
 });

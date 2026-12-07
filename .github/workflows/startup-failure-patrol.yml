@@ -160,3 +160,125 @@ jobs:
             --body-file "$BODY_FILE"
 
           rm -f "$BODY_FILE"
+
+  # The never-started-class leg (issue #1169's workflow half; the runbook's
+  # "Scheduled workflow liveness" section and SLO 18 row are the contract).
+  # A scheduled workflow that stops triggering entirely produces no
+  # workflow_run event, so every event-driven alert layer is blind to the
+  # class; this scheduled job is the only automated detector. It rides the
+  # patrol's daily cron rather than a sibling workflow because the patrol
+  # already holds actions:read + issues:write and the dedup pattern, and the
+  # patrol's own watch-table row is the belt to this job's braces (if the
+  # workflow stops running entirely, BOTH go silent together, which is the
+  # manual fallback the runbook documents).
+  # Not a response to the pull_request_target startup_failure burst: this is
+  # new detection capability (the same class as the patrol's own landing,
+  # #1111, and the watcher's, #1157), running alongside the burst leg.
+  liveness:
+    permissions:
+      actions: read   # read each watched workflow's newest run
+      issues: write   # file / comment the liveness issue
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check scheduled workflows are within cadence
+        id: liveness
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+        # Delegated to scripts/startup_failure_patrol.sh check-liveness
+        # (regression-tested by scripts/test_startup_failure_patrol.sh):
+        # compares each watched scheduled workflow's newest-run age
+        # against its cron period plus grace, printing one line per late
+        # workflow and exiting 0 either way - late workflows are the
+        # output, not a failure; only a failed API query exits 1, so a
+        # dead check never reports a false all-clear.
+        run: |
+          LATE="$(scripts/startup_failure_patrol.sh check-liveness)"
+          if [ -n "$LATE" ]; then
+            printf '%s\n' "$LATE" > "$GITHUB_WORKSPACE/liveness-late.txt"
+            printf 'late_count=%s\n' "$(printf '%s\n' "$LATE" | grep -c . || true)" >> "$GITHUB_OUTPUT"
+            printf 'late=true\n' >> "$GITHUB_OUTPUT"
+          else
+            printf 'late_count=0\n' >> "$GITHUB_OUTPUT"
+            printf 'late=false\n' >> "$GITHUB_OUTPUT"
+            printf 'all scheduled workflows within cadence\n'
+          fi
+
+      - name: Check for existing open liveness issue
+        if: steps.liveness.outputs.late == 'true'
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+        # Dedup against the stable title below with the same
+        # search-then-select shape the patrol job's check step uses, so
+        # repeated liveness runs during one outage comment one issue
+        # instead of filing one per day.
+        run: |
+          LABEL="workflow-failure"
+          SEARCH_TITLE="Scheduled workflow not running: liveness"
+          export SEARCH_TITLE
+
+          EXISTING=$(gh issue list \
+            --repo "$REPOSITORY" \
+            --state open \
+            --label "$LABEL" \
+            --search "in:title \"${SEARCH_TITLE}\"" \
+            --json number,title \
+            --jq '.[] | select(.title == env.SEARCH_TITLE) | .number' \
+          )
+
+          if [ -n "$EXISTING" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "issue_number=$EXISTING" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Comment on existing liveness issue
+        if: steps.liveness.outputs.late == 'true' && steps.check.outputs.exists == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ steps.check.outputs.issue_number }}
+          PATROL_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        # The still-late comment re-runs the check-liveness mode with the
+        # run URL in the environment so the rendered body's "Patrol run"
+        # row points at this run, then appends it to the open issue.
+        run: |
+          BODY_FILE="$GITHUB_WORKSPACE/liveness-comment.md"
+          scripts/startup_failure_patrol.sh check-liveness > "$BODY_FILE"
+
+          printf '\nStill late as of this run; see the [liveness section of the Scheduled Scan Alert Gap runbook](https://github.com/%s/blob/main/runbooks/scheduled-scan-alert-gap.md#scheduled-workflow-liveness-never-started-class) for triage.\n' \
+            "$REPOSITORY" >> "$BODY_FILE"
+
+          gh issue comment "$ISSUE_NUMBER" \
+            --repo "$REPOSITORY" \
+            --body-file "$BODY_FILE"
+
+          rm -f "$BODY_FILE"
+
+      - name: Open new liveness issue
+        if: steps.liveness.outputs.late == 'true' && steps.check.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          PATROL_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          BODY_FILE="$GITHUB_WORKSPACE/liveness-issue.md"
+          TITLE="Scheduled workflow not running: liveness"
+
+          scripts/startup_failure_patrol.sh check-liveness > "$BODY_FILE"
+
+          gh issue create \
+            --repo "$REPOSITORY" \
+            --title "$TITLE" \
+            --label "workflow-failure,bug,lifecycle/frozen" \
+            --body-file "$BODY_FILE"
+
+          rm -f "$BODY_FILE"
