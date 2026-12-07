@@ -48,9 +48,12 @@ on the alert's watch list at all, rather than being added to it by a later PR.
 >    comments on the existing open one for that workflow. `Startup Failure Patrol`
 >    joined the watch list when the patrol landed: a `workflow_run` arm can observe
 >    the patrol's own ordinary failures (unlike the `startup_failure` runs it
->    patrols), so a dead patrol is not silent. This covers
->    `codeql.yml`/`scorecard.yml` (tracked by #573) and `stale.yml` (tracked by #607) in
->    the same change.
+>    patrols), so a patrol that *runs and fails* is not silent. That arm is blind to
+>    the never-started class - a patrol that *stops running entirely* produces no
+>    `workflow_run` event at all - which is what the
+>    [liveness leg](#scheduled-workflow-liveness-never-started-class) covers. This
+>    covers `codeql.yml`/`scorecard.yml` (tracked by #573) and `stale.yml` (tracked
+>    by #607) in the same change.
 >
 > [Issue #573](https://github.com/kubestellar/console-marketplace/issues/573) has been
 > closed as fixed by this change. As of this writing no `Workflow failure: ...` issue
@@ -112,7 +115,7 @@ on the alert's watch list at all, rather than being added to it by a later PR.
 | `fuzz.yml` | Mon 03:00 | A real Atheris crash now fails the step and the run (the `\|\| true` swallow is fixed); `workflow-failure-issue.yml` files/updates a `workflow-failure`-labeled issue on a `schedule`/`workflow_dispatch` failure | Issues search: `label:workflow-failure "JSON Fuzzing" in:title`, or Actions → `JSON Fuzzing` → latest run |
 | `codeql.yml` | Mon 04:00 | `workflow-failure-issue.yml` files/updates a `workflow-failure`-labeled issue on a `schedule`/`workflow_dispatch` failure | Issues search: `label:workflow-failure "CodeQL Analysis" in:title`, or Actions → `CodeQL Analysis` → latest run |
 | `scorecard.yml` | Mon 06:00 | `workflow-failure-issue.yml` files/updates a `workflow-failure`-labeled issue on a `schedule`/`workflow_dispatch` failure | Issues search: `label:workflow-failure "OpenSSF Scorecard" in:title`, or Actions → `OpenSSF Scorecard` → latest run |
-| `startup-failure-patrol.yml` | Daily 08:13 UTC | The patrol queries the Actions API for `pull_request_target` runs concluded `startup_failure` over a 26-hour lookback and files/comments a deduplicated `workflow-failure`-labeled issue (the only viable detector: a `workflow_run` arm can never observe a `startup_failure` source run). Its own ordinary failures alert via `workflow-failure-issue.yml`, which watches `Startup Failure Patrol` | Issues search: `label:workflow-failure "pull_request_target startup_failure burst" in:title`, or Actions → `Startup Failure Patrol` → latest run |
+| `startup-failure-patrol.yml` | Daily 08:13 UTC | The patrol queries the Actions API for `pull_request_target` runs concluded `startup_failure` over a 26-hour lookback and files/comments a deduplicated `workflow-failure`-labeled issue (the only viable detector: a `workflow_run` arm can never observe a `startup_failure` source run). Its own ordinary failures alert via `workflow-failure-issue.yml`, which watches `Startup Failure Patrol`; a patrol that stops running entirely is the never-started class, covered by the patrol's `check-liveness` mode (see [the liveness section](#scheduled-workflow-liveness-never-started-class)) | Issues search: `label:workflow-failure "pull_request_target startup_failure burst" in:title`, or Actions → `Startup Failure Patrol` → latest run |
 
 `workflow-failure-issue.yml` only fires on `schedule`/`workflow_dispatch` runs (not on
 `push`/`pull_request` runs of `codeql.yml`/`scorecard.yml`), and only files/comments once
@@ -515,7 +518,11 @@ done
    kubestellar/homebrew-tap PR #835, hardened by
    homebrew-tap#836/#838. `workflow-failure-issue.yml` watches
    `Startup Failure Patrol` so the patrol's own ordinary failures alert, and SLO 12
-   records the patrol as its detection mechanism.
+   records the patrol as its detection mechanism. The patrol that *runs and fails*
+   is therefore covered; the patrol that *stops running entirely* is the
+   never-started class, covered by the patrol script's own `check-liveness` mode
+   ([below](#scheduled-workflow-liveness-never-started-class)) once its workflow
+   wiring lands (issue #1169).
    **The escalation threshold, made explicit:** a burst day on which 100% of this
    repository's `pull_request_target` runs fail (the conveniences never run at all
    that day, as on 2026-12-04) crosses "materially delays PR processing" — on the
@@ -530,6 +537,70 @@ done
    count record is [issue #1125](https://github.com/kubestellar/console-marketplace/issues/1125),
    closed at 54/54 by [issue #1140](https://github.com/kubestellar/console-marketplace/issues/1140),
    which also records the third consecutive 100% day (2026-12-06).
+
+## Scheduled workflow liveness (never-started class)
+
+Every alerting layer this repository has is event-driven:
+`workflow-failure-issue.yml` and `workflow-failure-watcher.yml` fire on
+`workflow_run` `completed` events, and the patrol fires on its own cron. A
+scheduled workflow that **stops running entirely** - GitHub's 60-day
+repository-inactivity auto-disable, a `schedule:` block dropped in a refactor
+(the file stays valid, so actionlint and every drift test pass), or a manual
+disable in the Actions UI - produces no event at all, so none of those layers
+can see it. This is the never-started class, tracked by
+[issue #1169](https://github.com/kubestellar/console-marketplace/issues/1169);
+the sibling repositories filed the same class for their canaries
+(kubestellar/kubestellar-mcp#1432, kubestellar/homebrew-tap#837).
+
+**Status:** the tested half has landed - `scripts/startup_failure_patrol.sh
+check-liveness` compares each of the eight scheduled workflows' newest-run age
+against its cron period plus grace (24h + 36h for the dailies, 168h + 36h for
+the weeklies, the constants the landed kubestellar-mcp staleness leg uses), so
+a single missed or delayed run does not page while a stopped workflow pages
+within two periods at most. The workflow wiring that files the
+`workflow-failure`-labeled liveness issue from that output is under
+`.github/workflows/` and needs the `workflows` permission (the exact YAML is
+in issue #1169); until it lands, use the manual check below.
+
+### Detecting it manually
+
+```bash
+REPOSITORY=kubestellar/console-marketplace \
+  GH=gh scripts/startup_failure_patrol.sh check-liveness
+```
+
+Late workflows print one line each (`- `Workflow Name` (`file.yml`): newest
+run <ts> is <N>h old (limit ...)`); a clean window prints nothing. The mode
+exits 0 in both cases - late workflows are the output, not a failure - and
+exits 1 only when the API query itself fails, so a dead check never reports a
+false all-clear. To eyeball the raw data the mode reads:
+
+```bash
+for f in stale marketplace-auto-qa console-registry-drift \
+         console-render-smoke startup-failure-patrol fuzz codeql scorecard; do
+  gh api "repos/kubestellar/console-marketplace/actions/workflows/$f.yml/runs?per_page=1" \
+    --jq '(.workflow_runs[0].created_at // "never ran")' | sed "s/^/$f: /"
+done
+```
+
+### Triage
+
+1. Check the workflow's Actions tab first: a manually disabled workflow shows
+   a "This scheduled workflow is disabled because..." banner with a re-enable
+   button (the 60-day inactivity case names the pusher).
+2. If the file still exists and the `schedule:` block is gone or mistyped,
+   that is a refactor regression: restore the block from the last commit that
+   touched the file.
+3. A workflow that is late in **every** `kubestellar/*` repository at once is
+   a GitHub-side scheduled-runs incident, not repo-local: corroborate before
+   changing anything, same as the burst class.
+
+### Recovery
+
+Re-enable the workflow (Actions tab button or `gh workflow enable`), then
+trigger one run via `workflow_dispatch` to confirm it starts, then verify the
+next scheduled slot actually fires - the liveness signal only clears once a
+run lands inside the period-plus-grace window.
 
 ## Recording the Incident
 
