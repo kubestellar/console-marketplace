@@ -28,14 +28,14 @@ against two console checkouts (pinned and live-main), applies the same
     -- counts are bounded by the three fixed parse functions, never by
     unbounded input.
 
-Not yet wired: as of this writing the workflow's step still runs its own
-inline heredoc (the pre-extraction copy of this comparison) and does not call
-this module, so nothing on ``main`` invokes ``run_summary_heredoc()`` outside
-the unit tests -- the summary gap this module was written to close is still
-open in CI (issue #1112 is the landing tracker for the one-step workflow
-edit; #1089 closed on the script half alone). The drift test
-``tests/registry-drift-summary-wiring-drift.test.mjs`` pins that
-not-yet-wired state and this docstring, so the two can only change together.
+Wired since 2026-12-07: the workflow's "Compare pinned vs. live registry
+parse results" step calls this module (the one-step replacement issue #1112
+specified, landed by a workflows-permission lane after its tracker chain
+#1089 -> #1112 -> #1110 -> #1158 each closed on a different pushable half),
+so every run of ``console-registry-drift.yml`` emits the record and the
+Summary-tab table (SLO 17). The drift test
+``tests/registry-drift-summary-wiring-drift.test.mjs`` pins the wired state
+and this docstring, so the two can only change together.
 No exporter, metrics backend, or external data flow is added:
 stdout / ``$GITHUB_STEP_SUMMARY`` only.
 
@@ -200,14 +200,11 @@ def run_summary_heredoc(pinned_root: str, live_root: str) -> int:
     ``REGISTRY_DRIFT_SUMMARY: {...}`` record to stdout, and exits non-zero
     exactly when the step's existing shrink rule fails.
 
-    The workflow does not call this yet: ``console-registry-drift.yml``'s
-    step still carries its own inline heredoc (the pre-extraction copy of
-    this comparison), and either way of invoking this module -- replacing
-    the heredoc body with a call, or calling this function from inside a
-    rewritten heredoc -- is an edit to the same file under
-    ``.github/workflows/``, which needs the ``workflows`` permission to
-    land (issue #1112 tracks the landing; the direct-call form is the
-    one specified there).
+    The workflow calls this via the module's CLI (the direct-call form
+    issue #1112 specified): ``console-registry-drift.yml``'s "Compare
+    pinned vs. live registry parse results" step runs
+    ``python3 scripts/registry_drift_summary.py --pinned-root ...
+    --live-root ...``, which lands in ``main()`` and dispatches here.
     """
     result = compare(pinned_root, live_root)
     for name, _fn in PARSE_CHECKS:

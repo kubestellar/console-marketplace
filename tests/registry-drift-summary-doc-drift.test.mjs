@@ -16,12 +16,12 @@ import test from 'node:test';
 // absent-by-design. This is the same docs-describing-an-absent-mechanism
 // class as #1073/#1074 and #1090.
 //
-// These tests pin that each doc site now names the record's true state (not
-// yet wired, landing tracker cited), that SLO 17 and a README row track it,
-// and that the two contracts agree: while the workflow does not call the
-// script, the docs must not present the record as live; when the workflow
-// edit lands, flip these assertions in the SAME change as the wiring test's
-// (its header comment spells out the flips), so the docs and the wiring can
+// These tests pin that each doc site names the record's true state, that
+// SLO 17 and a README row track it,
+// and that the two contracts agree: the workflow edit
+// landed 2026-12-07 (the one-step replacement issue #1112 specified), and
+// these assertions flipped in the SAME change as the wiring test's, so the
+// docs and the wiring can
 // never again disagree silently in either direction.
 //
 // Tracker liveness (added with the #1158 rotation, the failure mode the
@@ -249,7 +249,17 @@ test('the doc sites name exactly one wiring tracker, uniformly', () => {
   // The rotation PR (#1158's) moved every present-tense citation to the new
   // tracker together; this guards the rotation staying uniform, because a
   // half-rotated state (one site on the old, closed number) is the same rot
-  // one site at a time.
+  // one site at a time. Once the wiring lands there is no tracker to cite:
+  // the not-wired parentheticals are dropped (the liveness test below pins
+  // that in the same direction).
+  if (wired) {
+    assert.equal(
+      livenessTargets.size,
+      0,
+      'the wiring landed; no doc site should still name a present-tense wiring tracker',
+    );
+    return;
+  }
   assert.ok(
     livenessTargets.size > 0,
     'at least one doc site must name a present-tense wiring tracker while the record is unwired',

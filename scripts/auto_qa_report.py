@@ -34,11 +34,8 @@ fixed keys only (error_count, warn_count, category_count, findings_total,
 overall_status) -- the same CI-observability contract every other workflow
 in this repo already has (`MARKETPLACE_QUALITY_SUMMARY:`,
 `FUZZ_SUMMARY:`, `VALIDATE_JSON_SUMMARY:`, `PYTHON_UNIT_TESTS_SUMMARY:` /
-`TS_UNIT_TESTS_SUMMARY:`, `REGISTRY_DRIFT_SUMMARY:` (not yet wired: the
-script exists and is unit-tested but `console-registry-drift.yml` still
-runs its inline heredoc, so no run has emitted the record; issue #1158's
-folded telemetry variant tracks the wiring, after its previous tracker
-#1110 closed on the patrol half while this wiring stayed parked),
+`TS_UNIT_TESTS_SUMMARY:`, `REGISTRY_DRIFT_SUMMARY:` (wired since 2026-12-07:
+`console-registry-drift.yml` calls `scripts/registry_drift_summary.py`),
 `RENDER_SMOKE_SUMMARY:`; this
 was the last one missing, issue #1110's folded telemetry variant). Only
 bounded counts and one status enum go in the record (never free-text
