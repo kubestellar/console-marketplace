@@ -110,11 +110,11 @@ This is the same CI-observability contract every other workflow in this
 repo already has (`MARKETPLACE_QUALITY_SUMMARY:`, `FUZZ_SUMMARY:`,
 `VALIDATE_JSON_SUMMARY:`, `PYTHON_UNIT_TESTS_SUMMARY:` /
 `TS_UNIT_TESTS_SUMMARY:`, `RENDER_SMOKE_SUMMARY:`, plus
-`REGISTRY_DRIFT_SUMMARY:` which is **not yet wired**: the
-`console-registry-drift.yml` step still runs its inline heredoc, so no run
-has ever emitted that record; issue [#1158](https://github.com/kubestellar/console-marketplace/issues/1158)'s
-folded telemetry variant tracks the wiring, after its previous tracker #1110
-closed on the patrol half while this wiring stayed parked); `marketplace-auto-qa.yml` was
+`REGISTRY_DRIFT_SUMMARY:` which is wired since 2026-12-07 (the
+`console-registry-drift.yml` step calls `scripts/registry_drift_summary.py`;
+its tracker chain #1089 → #1112 → #1110 → #1158 each closed on a different
+pushable half while the wiring stayed parked, until a workflows-permission
+lane landed it); `marketplace-auto-qa.yml` was
 the last one without it (tracked as issue [#1110](https://github.com/kubestellar/console-marketplace/issues/1110)'s folded
 telemetry variant at the time, landed with its script half; no workflow edit was
 needed because the scan step already calls the script). The contract is

@@ -31,11 +31,13 @@ import test from 'node:test';
 // The protected set is extracted from the same five doc sites the
 // doc-drift test pins (runbooks/auto-qa-pipeline-failure.md,
 // runbooks/SLO.md, README.md, and the two script docstrings), so the
-// two suites cannot disagree about what counts as a live tracker. If
-// the wiring lands and the citations flip to past tense (the flip
-// instructions in tests/registry-drift-summary-wiring-drift.test.mjs's
-// header), the protected set becomes empty and this suite passes
-// trivially - retire it in that same change.
+// two suites cannot disagree about what counts as a live tracker. The
+// wiring landed 2026-12-07 and the citations flipped to the wired
+// state, so the protected set is now empty and this suite guards the
+// retired state: it still scans for closing keywords (the default-
+// branch history scan below stays armed for any future protected
+// set), and a doc site re-introducing a present-tense tracker
+// citation fails the presence test so the suite is re-armed for it.
 
 const DEFAULT_BRANCH = 'main';
 
@@ -81,14 +83,17 @@ function closingKeywordHits(text, protectedNumbers) {
   return hits;
 }
 
-test('the docs still name at least one open wiring tracker while the record is unwired', () => {
-  // The wiring has not landed, so the citation set must be non-empty;
-  // an empty set here means either the wiring landed (flip this suite
-  // away per the header) or the citations rotted (the doc-drift suite
-  // owns that failure mode).
-  assert.ok(
-    protectedTrackerNumbers().size > 0,
-    'no doc site names an open wiring tracker; either the wiring landed (retire this suite in the same change) or the citation rotted (see tests/registry-drift-summary-doc-drift.test.mjs)',
+test('the wiring landed: no doc site names an open wiring tracker', () => {
+  // The wiring landed 2026-12-07 (issue #1112's one-step replacement), so
+  // the not-wired parentheticals were dropped and the protected set is
+  // empty by design. This suite now guards the retired state: if a doc
+  // site re-introduces a present-tense wiring-tracker citation, that is
+  // either rot (the doc-drift suite owns it) or a new tracker for a new
+  // unwired record (re-derive the protected set for it here).
+  assert.equal(
+    protectedTrackerNumbers().size,
+    0,
+    'a doc site names a present-tense wiring tracker again; either the citation rotted (see tests/registry-drift-summary-doc-drift.test.mjs) or a new unwired-record tracker needs this suite re-armed for it',
   );
 });
 
@@ -139,9 +144,11 @@ test('a PR branch carrying the collision shape fails this suite before merge', (
   // be recognized by the scanner, so a PR branch whose own commits carry
   // it goes red in "Validator Unit Tests" before the merge closes the
   // tracker (on a PR branch, HEAD is the branch tip, so the branch-commits
-  // scan above sees it with no since-floor).
-  const protectedNumbers = protectedTrackerNumbers();
-  const hits = closingKeywordHits('docs: rotate the citation\nit resolves #1158 open\n', protectedNumbers);
+  // scan above sees it with no since-floor). The protected set is empty
+  // now that the wiring landed, so this pins the scanner against a
+  // synthetic set; a future unwired-record tracker re-arms it by
+  // re-deriving the protected numbers from its own doc sites.
+  const hits = closingKeywordHits('docs: rotate the citation\nit resolves #1158 open\n', new Set(['1158']));
   assert.ok(
     hits.length === 1 && hits[0] === 'resolves #1158',
     `the scanner must catch the PR #1160 collision shape; got: ${hits.join(', ')}`,
