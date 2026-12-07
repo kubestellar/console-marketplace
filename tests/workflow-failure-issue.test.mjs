@@ -215,6 +215,115 @@ test('the incident-class section records the 2026-12-06 third consecutive 100% d
   );
 });
 
+// The Dec-6 closed total and the Dec-7 fourth day (issue #1172): the Dec-6
+// count is 90 of 90 for the whole day (the 22-of-22 was a 09:15Z same-day
+// snapshot, the same snapshot-to-closed-total drift #1125/#1140 documented for
+// Dec 4/5), and 2026-12-07 was a fourth consecutive 100% day (27 of 27 runs
+// through the 06:16:17Z event). These keep the streak record from freezing at
+// its Dec-6 snapshot the way it did before #1125/#1140/#1172 each extended it.
+
+test('the incident-class section closes the Dec 6 count at the full-day total', () => {
+  assert.ok(
+    /The day closed at 90 of 90 runs/.test(runbook),
+    'the Dec 6 count is no longer closed at 90/90; re-verify against the Actions API before rewording (issue #1172)',
+  );
+  assert.ok(
+    /47719151695/.test(runbook),
+    'the day-closing Dec 6 burst run ID (23:56:17Z) is no longer cited as evidence',
+  );
+});
+
+test('the incident-class section records the 2026-12-07 fourth consecutive 100% day', () => {
+  assert.ok(
+    runbook.includes(
+      '### The 2026-12-07 continuation (the fourth consecutive 100% day, and the patrol\'s first firing)',
+    ),
+    'the Dec 7 continuation section heading was renamed or removed; update the SLO 12 row and README that reference the four-day record',
+  );
+  assert.ok(
+    /all 27\s*`pull_request_target` runs on 2026-12-07 through the 06:16:17Z event/.test(runbook),
+    'the Dec 7 count is no longer recorded; re-verify against the Actions API before rewording (issue #1172)',
+  );
+});
+
+// The first-firing record (issue #1172): the patrol's first scheduled run fired
+// 2026-12-07T08:25:40Z and auto-filed issue #1171 with 75 in-window runs, and
+// the monitor auto-filed #1148/#1163/#1165 before that. Every "no alert has
+// been observed firing yet" claim is retired by these pins: the docs must keep
+// recording the observed firings, with their run and issue IDs, so the
+// coverage story cannot slide back to "never observed" while the evidence
+// exists.
+
+test('the runbook records the patrol first firing and its auto-filed issue', () => {
+  assert.ok(
+    /47780244436/.test(runbook),
+    'the patrol first-run ID (2026-12-07T08:25:40Z) is no longer cited as the first-firing evidence (issue #1172)',
+  );
+  assert.ok(
+    /75\s*in-window runs/.test(runbook),
+    'the patrol first window\'s run count (75) is no longer recorded; re-verify against the patrol-filed issue before rewording',
+  );
+  assert.ok(
+    /\[issue #1171\]/.test(runbook),
+    'the runbook no longer cites issue #1171, the patrol\'s first auto-filed burst issue',
+  );
+  assert.ok(
+    /#1172\]/.test(runbook),
+    'the runbook no longer cites issue #1172, the first-firing evidence record',
+  );
+  // The retired claim must stay retired: this exact sentence was false from
+  // 2026-12-06T19:00:47Z (the monitor\'s first auto-filed issue) onward.
+  assert.doesNotMatch(
+    runbook,
+    /no `Workflow failure: \.\.\.` issue\s*has been auto-filed yet/,
+    'the "no auto-filed issue yet" claim is back; the monitor filed #1148/#1163/#1165 and the patrol filed #1171 (issue #1172)',
+  );
+});
+
+test('SLO 12 records the patrol first firing instead of the zero-runs state', () => {
+  assert.ok(
+    /47780244436/.test(slo),
+    'SLO 12 no longer cites the patrol first-run ID; the coverage boundary must name the run that made "met" an observed firing (issue #1172)',
+  );
+  assert.ok(
+    /\[#1171\]/.test(slo),
+    'SLO 12 no longer cites issue #1171, the first patrol-filed burst issue',
+  );
+  assert.doesNotMatch(
+    slo,
+    /no patrol-filed issue exists for any burst day yet/,
+    'the "no patrol-filed issue exists for any burst day yet" claim is back; the patrol filed #1171 on its first run (issue #1172)',
+  );
+});
+
+test('SLO 12 closes the Dec 6 count and names the fourth 100% day', () => {
+  assert.ok(
+    /closed at 90 of 90 runs/.test(slo),
+    'SLO 12 no longer records the Dec 6 closed total; re-verify against the Actions API before rewording (issue #1172)',
+  );
+  assert.ok(
+    /fourth consecutive 100% day/.test(slo),
+    'SLO 12 no longer records 2026-12-07 as the fourth consecutive 100% day',
+  );
+});
+
+test('the README burst row names the patrol as the filing mechanism and the four-day record', () => {
+  const row = readme
+    .split('\n')
+    .find((line) => line.includes('`startup_failure` at once'));
+  assert.ok(row, 'README runbooks table must keep a row for the burst class');
+  assert.match(
+    row,
+    /the patrol files a `workflow-failure` issue/,
+    'the README row must name the patrol as the filing mechanism now that it has fired (issue #1172), not "no filed issue; not covered by any alert"',
+  );
+  assert.match(
+    row,
+    /220\/220/,
+    'the README row must carry the four-day closed total (220/220: 49 + 54 + 90 + 27), not the Dec-6 snapshot total',
+  );
+});
+
 test('the runbook names the explicit escalation threshold for SLO 12', () => {
   assert.ok(
     /100% of this\n   repository's `pull_request_target` runs fail/.test(runbook),

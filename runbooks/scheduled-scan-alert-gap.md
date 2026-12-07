@@ -56,10 +56,29 @@ on the alert's watch list at all, rather than being added to it by a later PR.
 >    by #607) in the same change.
 >
 > [Issue #573](https://github.com/kubestellar/console-marketplace/issues/573) has been
-> closed as fixed by this change. As of this writing no `Workflow failure: ...` issue
-> has been auto-filed yet (the mechanism only fires on the next scheduled/dispatch run
-> of each workflow), so the "Detecting a Failure Today" table below is retained as a
-> manual fallback until an automated alert has been observed firing at least once.
+> closed as fixed by this change. **The mechanism has now been observed firing** (the
+> "until an automated alert has been observed firing at least once" condition this
+> paragraph originally set is satisfied, issue
+> [#1172](https://github.com/kubestellar/console-marketplace/issues/1172)):
+>
+> - the monitor auto-filed [issue #1148](https://github.com/kubestellar/console-marketplace/issues/1148)
+>   (2026-12-06T19:00:47Z, monitor run
+>   [47688728302](https://github.com/kubestellar/console-marketplace/actions/runs/47688728302))
+>   on a red `push`-to-`main` Python Unit Tests run, then
+>   [#1163](https://github.com/kubestellar/console-marketplace/issues/1163) (01:42Z) and
+>   [#1165](https://github.com/kubestellar/console-marketplace/issues/1165) (03:06Z) on
+>   the Dec-7 recurrence of the same push failure;
+> - the patrol's first scheduled run
+>   ([47780244436](https://github.com/kubestellar/console-marketplace/actions/runs/47780244436),
+>   2026-12-07T08:25:40Z, `success`) auto-filed
+>   [issue #1171](https://github.com/kubestellar/console-marketplace/issues/1171) with
+>   75 in-window `startup_failure` runs — see the incident-class section below.
+>
+> The "Detecting a Failure Today" table below is retained anyway: it remains the
+> fallback for exactly the window the alerting layer cannot cover — while the monitor
+> or the patrol is itself down, delayed past a period, or its filing step fails (the
+> self-monitoring and liveness gaps those rows document), the Actions tab is the
+> ground truth.
 >
 > **`scorecard.yml`'s pre-existing outage is a separate, still-open problem.** As of
 > 2026-09-15, `OpenSSF Scorecard` had failed on every run (both `push` and the weekly
@@ -379,6 +398,9 @@ detector proposal; the corrected count record is
 [issue #1125](https://github.com/kubestellar/console-marketplace/issues/1125),
 and the three-day continuation (including this day's closed total) is
 [issue #1140](https://github.com/kubestellar/console-marketplace/issues/1140).
+The fourth day (2026-12-07) is recorded in the Dec-7 continuation section below
+and carries the patrol's first auto-filed issue,
+[#1171](https://github.com/kubestellar/console-marketplace/issues/1171).
 
 ### The 2026-12-06 continuation (the third consecutive 100% day)
 
@@ -390,11 +412,16 @@ was still producing events at filing), 10 PR-event clusters on 8 branches
 `telemetry/fuzz-corpus-themes-1110`, `sec/fix-pip-hash-1130`, `sec/patrol-1110`,
 `telemetry/single-quality-summary-1132`, `scanner/unflag-implemented-presets`,
 `quality/port-workflow-paths-gate`), spanning 00:36:40Z through at least
-09:11:29Z (newest triple: runs [47631779853](https://github.com/kubestellar/console-marketplace/actions/runs/47631779853),
+09:11:29Z (newest triple at that snapshot: runs [47631779853](https://github.com/kubestellar/console-marketplace/actions/runs/47631779853),
 [47631780871](https://github.com/kubestellar/console-marketplace/actions/runs/47631780871),
 [47631781782](https://github.com/kubestellar/console-marketplace/actions/runs/47631781782),
 all three workflows, zero jobs - verified: `GET .../runs/47631781782/jobs`
-returns `total_count: 0`). Sibling same-day rates at the same verification were
+returns `total_count: 0`). **The day closed at 90 of 90 runs** (100%, spanning
+00:36:40Z-23:56:17Z; the day's last triple is runs [47719151695](https://github.com/kubestellar/console-marketplace/actions/runs/47719151695)
+and siblings on branch `ops/slo12-patrol-dates-1155`) - the same
+snapshot-to-closed-total drift the Dec-4 and Dec-5 sections record (issues
+[#1125](https://github.com/kubestellar/console-marketplace/issues/1125)/[#1140](https://github.com/kubestellar/console-marketplace/issues/1140)).
+Sibling same-day rates at the same verification were
 again 100% (console 100+, console-kb 27, docs 47, kubestellar-mcp 37,
 homebrew-tap 38), which extends the org-wide condition that started
 2026-12-04 02:54:36Z to roughly 54 hours - superseding this section's earlier
@@ -404,6 +431,31 @@ external/cross-repo classification, and with it the response guidance (no
 workflow churn here), is unchanged by the third day: the sibling check still
 shows the same-minute correlation in every repository. The count record for
 this day is [issue #1140](https://github.com/kubestellar/console-marketplace/issues/1140).
+
+### The 2026-12-07 continuation (the fourth consecutive 100% day, and the patrol's first firing)
+
+The condition ran into a **fourth consecutive 100% day**: **all 27
+`pull_request_target` runs on 2026-12-07 through the 06:16:17Z event failed
+`startup_failure** (8 branches: `telemetry/registry-drift-tracker-refresh`,
+`scanner/mutual-watch-1095`, `scanner/fix-1159`, `scanner/fix-1163`,
+`guide/docs-prbody-close-vector`, `scanner-2/wire-registry-drift-summary`,
+`ops/patrol-liveness-1169`, `architect/kubeflow-notary-option-a-1137`),
+spanning 00:25:17Z-06:16:17Z. No `pull_request_target` run has occurred in this
+repository since 06:16:17Z as of the 09:40Z verification - that is silence (no
+PR events to trigger them), not recovery: the siblings kept failing in the same
+window (console at 09:07:16Z, kubestellar-mcp at 09:42:42Z, homebrew-tap at
+08:29:00Z, all `startup_failure`). The midnight boundary (23:56:16Z Dec 6 to
+00:25:17Z Dec 7) is 29 minutes, so Dec 6/7 are one sustained condition spanning
+a calendar day, the same shape Dec 4/5 took.
+
+**This is the first burst window the patrol detected.** The patrol's first
+scheduled run ([47780244436](https://github.com/kubestellar/console-marketplace/actions/runs/47780244436),
+2026-12-07T08:25:40Z, `success`) found the burst in-window and auto-filed
+[issue #1171](https://github.com/kubestellar/console-marketplace/issues/1171)
+at 08:25:50Z, labeled `workflow-failure`/`bug`/`lifecycle/frozen`, with all **75
+in-window runs** in its table (48 from Dec 6 + 27 from Dec 7, the window edge
+being the 26-hour lookback from 08:25:40Z, i.e. 2026-12-06 ~06:25Z). The patrol
+issue is the count record for this day's covered portion.
 
 Signature (verified on all three runs): zero jobs (`GET .../runs/<id>/jobs` returns
 `total_count: 0`), zero check runs, and 404 on the run-logs endpoint — a run rejected
@@ -536,7 +588,11 @@ done
    patrol landed rather than staying a proposal; the day's
    count record is [issue #1125](https://github.com/kubestellar/console-marketplace/issues/1125),
    closed at 54/54 by [issue #1140](https://github.com/kubestellar/console-marketplace/issues/1140),
-   which also records the third consecutive 100% day (2026-12-06).
+   which also records the third consecutive 100% day (2026-12-06). The fourth
+   consecutive 100% day (2026-12-07, 27 of 27 runs through 06:16:17Z) is the
+   first one the patrol itself detected: its first scheduled run filed
+   [issue #1171](https://github.com/kubestellar/console-marketplace/issues/1171)
+   with all 75 in-window runs (see the Dec-7 continuation section above).
 
 ## Scheduled workflow liveness (never-started class)
 
