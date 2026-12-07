@@ -72,7 +72,9 @@ on the alert's watch list at all, rather than being added to it by a later PR.
 >   ([47780244436](https://github.com/kubestellar/console-marketplace/actions/runs/47780244436),
 >   2026-12-07T08:25:40Z, `success`) auto-filed
 >   [issue #1171](https://github.com/kubestellar/console-marketplace/issues/1171) with
->   75 in-window `startup_failure` runs — see the incident-class section below.
+>   75 in-window `startup_failure` runs — see the incident-class section below,
+>   whose running count record continues on the re-filed tracker
+>   [#1185](https://github.com/kubestellar/console-marketplace/issues/1185).
 >
 > The "Detecting a Failure Today" table below is retained anyway: it remains the
 > fallback for exactly the window the alerting layer cannot cover — while the monitor
@@ -434,33 +436,41 @@ this day is [issue #1140](https://github.com/kubestellar/console-marketplace/iss
 
 ### The 2026-12-07 continuation (the fourth consecutive 100% day, and the patrol's first firing)
 
-The condition ran into a **fourth consecutive 100% day**: **all 54
-`pull_request_target` runs on 2026-12-07 through the 18:07:20Z event failed
+The condition ran into a **fourth consecutive 100% day**: **all 57
+`pull_request_target` runs on 2026-12-07 through the 23:14:22Z event failed
 `startup_failure** (the 09:54:20Z count of 30 on 9 branches - `scanner/mutual-watch-1095`,
 `telemetry/registry-drift-tracker-refresh`, `architect/kubeflow-notary-option-a-1137`,
 `scanner/fix-1159`, `scanner/fix-1163`, `guide/docs-prbody-close-vector`,
 `scanner-2/wire-registry-drift-summary`, `ops/patrol-liveness-1169`,
-`telemetry/patrol-first-firing-1172` - extended by the 12:47Z-18:07Z PR stream on
+`telemetry/patrol-first-firing-1172` - extended by the 12:47Z-23:14Z PR stream on
 `telemetry/dec7-count-close-1171`, `architect/tracker-contract-guard-1176`,
 `scanner/wire-liveness-1169`, `sec/fix-md-escape-1178`,
 `quality/extend-smoke-sample-crossplane-otel`,
-`quality/jscpd-ratchet-main-glue-tests` and the dependabot PR),
-spanning 00:25:17Z-18:07:20Z. The 09:40Z verification saw 27 runs on 8 branches
+`quality/jscpd-ratchet-main-glue-tests`, the dependabot PR and
+`telemetry/dec7-count-extend-1171`),
+spanning 00:25:17Z-23:14:22Z. The 09:40Z verification saw 27 runs on 8 branches
 through 06:16:17Z and no run since - silence, not recovery, as it turned out:
 three more runs landed at 09:54Z (the patrol-first-firing PR's own event, the
 snapshot-to-closed-total drift the Dec 4/5/6 counts each needed a second pass
 to correct) and the 12:43Z verification again saw no run since 09:54:20Z (no PR
 events to trigger them). The PR stream then resumed and the day's count kept
-climbing: 38 runs through the 14:45:52Z event, 45 through 16:26:07Z, and 54
-in-class runs through the 18:07:20Z event at the 23:05Z verification - all 54
-`startup_failure`, the fifth consecutive snapshot extension of this one day
-(the same drift the Dec 4/5/6 counts each needed a second pass to correct, now
-happening inside a single day). No `pull_request_target` run has occurred since
-18:07:20Z as of the 23:05Z verification - silence (no PR events to trigger
-them; PR #1183 was the last, merged 18:30:17Z), not recovery: the siblings kept
-failing in the same window (console at 12:30:18Z, docs at 12:35:17Z,
-homebrew-tap at 12:21:11Z, kubestellar-mcp at 12:06:40Z, all
-`startup_failure`). The midnight boundary (23:56:16Z Dec 6 to
+climbing past every snapshot taken of it: 45 runs through the 14:45:52Z event,
+50 through the 16:26:07Z event, 53 through the 18:07:20Z event (newest run
+[47886865696](https://github.com/kubestellar/console-marketplace/actions/runs/47886865696),
+zero-jobs signature re-verified), and **57 in-class runs through the 23:14:22Z
+event at the 23:50Z verification** (newest run
+[47942356248](https://github.com/kubestellar/console-marketplace/actions/runs/47942356248))
+- all 57 `startup_failure`, across 17 branches for the day, the sixth snapshot
+extension of this one day (the same drift the Dec 4/5/6 counts each needed a
+second pass to correct, now inside a single day four times over). The four runs
+after 18:07:20Z are PR #1186's own push events
+(`telemetry/dec7-count-extend-1171`, 23:10:39Z-23:14:22Z), so the day's total
+climbs even from the PRs that record it. No `pull_request_target` run has
+occurred since 23:14:22Z as of the 23:50Z verification - silence (no PR events
+to trigger them; PR #1186 was the last, merged 23:42:26Z), not recovery: the
+siblings kept failing in the same window (console at 23:19:20Z, docs at
+22:48:34Z, kubestellar-mcp at 22:07:04Z, console-kb at 20:03:21Z, homebrew-tap
+at 16:28:58Z, all `startup_failure`). The midnight boundary (23:56:16Z Dec 6 to
 00:25:17Z Dec 7) is 29 minutes, so Dec 6/7 are one sustained condition spanning
 a calendar day, the same shape Dec 4/5 took.
 
@@ -470,21 +480,30 @@ scheduled run ([47780244436](https://github.com/kubestellar/console-marketplace/
 [issue #1171](https://github.com/kubestellar/console-marketplace/issues/1171)
 at 08:25:50Z, labeled `workflow-failure`/`bug`/`lifecycle/frozen`, with all **75
 in-window runs** in its table (48 from Dec 6 + 27 from Dec 7, the window edge
-being the 26-hour lookback from 08:25:40Z, i.e. 2026-12-06 ~06:25Z). The patrol
-issue is the count record for this day's covered portion; every run after the
-patrol's window edge (the three 09:54Z runs, then the 12:47Z-18:07Z PR stream,
-54 in-class runs through the 18:07:20Z event at the 23:05Z verification) is
-recorded there instead, the same covered-portion/full-day split the Dec-6 count
-took. The tracker's own history shows why the record needs the patrol's comment
-loop rather than a one-shot filing: it was collateral-closed seven times on
-2026-12-07 (twice by kubestellar-prow re-firing a stale relay-rewritten `Fixes`
-connection on later merges, five times by the hive's closed-by-merged-pr sweep,
-twice over its own `lifecycle/frozen` label), each close reopening with the
-count re-verified; the recurring-close mechanism is parked owner-side in
-issue #1182, and the tracker-contract liveness arm of
-`tests/closing-keyword-tracker-collision.test.mjs` fails any main push that
-lands while the tracker is closed (issue #1184's red at 18:30:36Z was exactly
-that).
+being the 26-hour lookback from 08:25:40Z, i.e. 2026-12-06 ~06:25Z). The
+re-filed burst-window tracker is
+[issue #1185](https://github.com/kubestellar/console-marketplace/issues/1185);
+that issue is the count record for the covered portion beyond the first window
+and for every later run until the window closes. It is the successor to the first
+window's record: #1171 was collateral-closed **thirteen times** on 2026-12-07
+(a relay-rewritten `Fixes #1171` keyword in PR #1174's body at 13:07:16Z, then
+a sweep/prow re-close loop through 23:40:54Z re-firing that immutable
+connection on every later merge touching the connected graph - tracked
+owner-side in [issue #1182](https://github.com/kubestellar/console-marketplace/issues/1182)), so the record rotated to a fresh tracker with a clean
+timeline under the patrol's exact dedup title. Every run after the first
+window's edge (the three 09:54Z runs, then the 12:47Z-23:14Z PR stream, 57
+in-class runs through the 23:14:22Z event at the 23:50Z verification) is
+recorded there instead, the same covered-portion/full-day split the Dec-6
+count took. The tracker's own history is why the record needs the patrol's
+comment loop rather than a one-shot filing, and it is why this paragraph's
+contract citation names the re-filed tracker: PR #1186's merge
+(23:42:26Z) kept the present-tense contract sentence on #1171 while the sweep
+held it closed (thirteenth close 23:40:54Z, two minutes before the merge), so
+the tracker-contract liveness arm of
+`tests/closing-keyword-tracker-collision.test.mjs` went red on the merge's own
+main push (run 47946926805, issue #1187) - the guard working as designed, on
+the wrong tracker. The recurring-close mechanism stays parked owner-side in
+[issue #1182](https://github.com/kubestellar/console-marketplace/issues/1182).
 
 Signature (verified on all three runs): zero jobs (`GET .../runs/<id>/jobs` returns
 `total_count: 0`), zero check runs, and 404 on the run-logs endpoint — a run rejected
@@ -618,12 +637,14 @@ done
    count record is [issue #1125](https://github.com/kubestellar/console-marketplace/issues/1125),
    closed at 54/54 by [issue #1140](https://github.com/kubestellar/console-marketplace/issues/1140),
    which also records the third consecutive 100% day (2026-12-06). The fourth
-   consecutive 100% day (2026-12-07, 54 of 54 runs through the 18:07:20Z
-   event at the 23:05Z verification, the day's post-patrol-window runs
-   carried on the patrol issue) is the
+   consecutive 100% day (2026-12-07, 57 of 57 runs through the 23:14:22Z
+   event at the 23:50Z verification, the day's post-patrol-window runs
+   carried on the re-filed tracker) is the
    first one the patrol itself detected: its first scheduled run filed
    [issue #1171](https://github.com/kubestellar/console-marketplace/issues/1171)
-   with all 75 in-window runs (see the Dec-7 continuation section above).
+   with all 75 in-window runs (see the Dec-7 continuation section above), and
+   the running record for what came after that first window is the re-filed
+   tracker [issue #1185](https://github.com/kubestellar/console-marketplace/issues/1185).
 
 ## Scheduled workflow liveness (never-started class)
 
