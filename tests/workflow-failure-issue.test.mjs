@@ -215,12 +215,15 @@ test('the incident-class section records the 2026-12-06 third consecutive 100% d
   );
 });
 
-// The Dec-6 closed total and the Dec-7 fourth day (issue #1172): the Dec-6
-// count is 90 of 90 for the whole day (the 22-of-22 was a 09:15Z same-day
-// snapshot, the same snapshot-to-closed-total drift #1125/#1140 documented for
-// Dec 4/5), and 2026-12-07 was a fourth consecutive 100% day (27 of 27 runs
-// through the 06:16:17Z event). These keep the streak record from freezing at
-// its Dec-6 snapshot the way it did before #1125/#1140/#1172 each extended it.
+// The Dec-6 closed total and the Dec-7 fourth day (issues #1172/#1171): the
+// Dec-6 count is 90 of 90 for the whole day (the 22-of-22 was a 09:15Z
+// same-day snapshot, the same snapshot-to-closed-total drift #1125/#1140
+// documented for Dec 4/5), and 2026-12-07 was a fourth consecutive 100% day
+// that closed at 30 of 30 runs (the 27-of-27 through the 06:16:17Z event was
+// the 09:40Z snapshot; the 09:54Z triple extended the day past it - the same
+// drift, fourth occurrence). These keep the streak record from freezing at
+// any same-day snapshot the way it did before #1125/#1140/#1172 each
+// extended it.
 
 test('the incident-class section closes the Dec 6 count at the full-day total', () => {
   assert.ok(
@@ -241,8 +244,8 @@ test('the incident-class section records the 2026-12-07 fourth consecutive 100% 
     'the Dec 7 continuation section heading was renamed or removed; update the SLO 12 row and README that reference the four-day record',
   );
   assert.ok(
-    /all 27\s*`pull_request_target` runs on 2026-12-07 through the 06:16:17Z event/.test(runbook),
-    'the Dec 7 count is no longer recorded; re-verify against the Actions API before rewording (issue #1172)',
+    /all 30\s*`pull_request_target` runs on 2026-12-07 through the 09:54:20Z event/.test(runbook),
+    'the Dec 7 closed count is no longer recorded; re-verify against the Actions API before rewording (issues #1172/#1171)',
   );
 });
 
@@ -319,8 +322,8 @@ test('the README burst row names the patrol as the filing mechanism and the four
   );
   assert.match(
     row,
-    /220\/220/,
-    'the README row must carry the four-day closed total (220/220: 49 + 54 + 90 + 27), not the Dec-6 snapshot total',
+    /223\/223/,
+    'the README row must carry the four-day closed total (223/223: 49 + 54 + 90 + 30), not a same-day snapshot total',
   );
 });
 
