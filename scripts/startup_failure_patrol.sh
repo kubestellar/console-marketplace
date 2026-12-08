@@ -461,8 +461,18 @@ PYREG
         if [ "$stale_count" -eq 0 ]; then
           print_tracker_header
         fi
+        # entry_id is escaped: the registry is a PR-editable file and this
+        # mode itself asserts no id charset (the validator's _SAFE_ID_RE
+        # runs in a different workflow), so a hostile id must render as
+        # literal characters, not break out of the inline-code span or
+        # plant live link syntax in the auto-filed issue - the same
+        # md_escape_field rule patrol-body's workflow-name and branch
+        # cells already apply. issue_url is shape-pinned to
+        # kubestellar/<repo>/issues/<n> above (off-shape exits 1), and
+        # issue_state is the API's fixed open/closed vocabulary, so
+        # neither needs escaping.
         printf -- '- registry entry `%s` points at %s, which is **%s** - the Contribute button for this entry dead-ends at a closed tracker\n' \
-          "$entry_id" "$issue_url" "$issue_state"
+          "$(md_escape_field "$entry_id")" "$issue_url" "$issue_state"
         stale_count=$((stale_count + 1))
       fi
     done <<EOF4
