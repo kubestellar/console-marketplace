@@ -117,6 +117,28 @@ asymmetry is the finding; the mechanism postmortem and the sweep-side fix
 the cited closing PR actually covers the diff before closing anything) live
 in [issue #1205](https://github.com/kubestellar/console-marketplace/issues/1205).
 
+**First vector's second firing, appended after opening (2026-12-08, run
+48025635464, auto-filed issue #1208).** PR
+#1207, the count-extend PR for the burst tracker #1192, carried the full
+discipline: a `Refs`-only citation in its commit message and its submitted
+body, closing-keyword adjacency audited before the sign-off. The live PR body
+on GitHub nonetheless carried an appended closing keyword aimed at the tracker
+after the PR was opened (it appears nowhere in the submitted body), the PR's
+`closingIssuesReferences` showed the closing link, and prow closed #1192 at
+09:04:17Z on the merge - the same rewrite vector as the 2026-12-07
+count-record close, this time on a PR whose post-open citation re-check could
+not have run (the check window closed before the append). The difference from
+every earlier close in the chain: the tracker-contract registry's liveness
+test failed the `push`-to-`main` `Python Unit Tests` run created one second
+after the merge, the monitor auto-filed issue #1208 with this runbook's link,
+and the tracker was reopened within twenty minutes following the triage steps
+below. The guard cannot prevent the close - nothing repo-side can append or
+remove text on a live PR body - but this firing is the proof it converts a
+collateral close into an actionable red with the recovery command in the
+failure message itself. The full close-and-reopen history of the chain is
+carried in the burst runbook's
+[incident-class section](./scheduled-scan-alert-gap.md#incident-class-correlated-startup_failure-bursts-across-all-pull_request_target-workflows).
+
 **Triage.** If the failing test is `the wiring tracker named by the docs is
 still open` (or the suite-level collision guard in
 `tests/closing-keyword-tracker-collision.test.mjs` names a tracker):
@@ -156,7 +178,12 @@ close proved: a PR can carry the correct `Refs #N` in both its commit
 message and its prose and still lose the tracker, because the opening
 relay rewrites non-closing citations to closing ones (the
 `hive:issue-link-fixed` marker) and the merge closes the tracker two
-seconds later. The commit-message scan still cannot see a PR body (it
+seconds later. That backstop has now fired for real (2026-12-08, issue
+#1208): the #1207 merge closed tracker #1192 through a keyword appended to
+the live PR body after opening, and the liveness test failed the next
+`push`-to-`main` unit-test run one second after the merge - the first
+collateral close in the chain caught by the guard rather than by someone
+reading the tracker. The commit-message scan still cannot see a PR body (it
 reads git history, and a PR body does not exist in it), so the writing
 rule below remains the first line of defense and the liveness test is the
 backstop that fires whatever surface closed the tracker.

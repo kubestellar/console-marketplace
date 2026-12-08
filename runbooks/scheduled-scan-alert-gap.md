@@ -530,34 +530,39 @@ recurring-close mechanism stays parked owner-side in
 
 ### The 2026-12-08 continuation (the fifth consecutive 100% day)
 
-The condition ran into a **fifth consecutive 100% day**: **all 21
-`pull_request_target` runs on 2026-12-08 through the 07:48:59Z event failed
-`startup_failure`** at the ~08:00Z verification (the day still producing events:
-00:20:18Z-07:48:59Z, seven PR-event triples on seven branches -
+The condition ran into a **fifth consecutive 100% day**: **all 28
+`pull_request_target` runs on 2026-12-08 through the 09:26:10Z event failed
+`startup_failure`** at the ~09:35Z verification (the day still producing events:
+00:20:18Z-09:26:10Z, nine PR-event triples on nine branches -
 `ops/count-record-rotate-1187`, `ops/dec6-count-correction-1185`,
 `ops/rotate-record-1192`, `outreach/repoint-funnel-trackers`,
 `ops/dec8-fifth-day-record-1192`, `ops/dec8-fifth-day-record-1192-repick`,
-`scanner/fix-1205` - each triple one `AI Fix with Copilot` + one
-`Copilot PR Automation` + one `Greetings`, per-workflow split 7/7/7; zero-jobs
+`scanner/fix-1205`, `ops/dec8-count-extend-1192`,
+`outreach/funnel-tracker-liveness-guard` - each triple one `AI Fix with Copilot`
++ one `Copilot PR Automation` + one `Greetings` per branch, with one further
+`Copilot PR Automation` run on `ops/dec8-count-extend-1192` at 08:47:14Z
+(PR #1207's merge-back push), per-workflow split 9/10/9; zero-jobs
 signature re-verified on all six runs of the two newest triples at the ~05:15Z
 verification, `GET .../runs/<id>/jobs` returning `total_count: 0`). The day's count
 is a snapshot, not a closed total - the same snapshot-to-closed-total drift the
 Dec 4/5/6/7 sections each needed a second pass to correct, and the same drift this
-day itself has now taken twice (12 of 12 through the 04:16:40Z event at the
+day itself has now taken three times (12 of 12 through the 04:16:40Z event at the
 ~05:15Z verification, 15 of 15 at the 06:33Z re-verification during PR #1204's
-re-land, 21 of 21 at the ~08:00Z third pass); every triple so far is the PR
+re-land, 21 of 21 at the ~08:00Z third pass, 28 of 28 through the 09:26:10Z event
+at the ~09:35Z fourth pass); every triple so far is the PR
 stream's own push events (the three count-record rotation PRs #1189/#1190/#1193,
 the funnel-tracker PR #1199, the fifth-day record PR #1203 and its sweep-killed
-re-land #1204, and the scanner PR behind the supersession-misfire record
-[issue #1205](https://github.com/kubestellar/console-marketplace/issues/1205)),
+re-land #1204, the scanner PR behind the supersession-misfire record
+[issue #1205](https://github.com/kubestellar/console-marketplace/issues/1205),
+the count-extend PR #1207, and the funnel-tracker liveness-guard PR #1209),
 so the count climbs even from the PRs that record it. The four-day closed total
 through the 23:14:22Z Dec-7 bound remains
 223 (49 + 54 + 63 + 57); Dec-7's own day closed at 60 when the 23:58Z triple
 (runs [47949397339](https://github.com/kubestellar/console-marketplace/actions/runs/47949397339)
 and siblings, PR #1188's push) landed after the 23:50Z verification, the seventh
 snapshot extension across the four recorded days. The org-wide picture at the
-same ~08:00Z verification (Actions API, `event=pull_request_target` totals for
-the day): console 219, console-kb 42, docs 37, kubestellar-mcp 30, homebrew-tap
+~09:35Z verification (Actions API, `event=pull_request_target` totals for
+the day): console 275, console-kb 42, docs 37, kubestellar-mcp 35, homebrew-tap
 24, every examined run concluded `startup_failure` - the burst remains
 five-repository-wide on its fifth day.
 
@@ -574,12 +579,39 @@ owner-side #1182 loop has now produced. The close condition is unchanged and sti
 unmet: a patrol window with zero in-class `pull_request_target` runs, verified per
 repo (the 04:55Z comment re-verified all six repos failing in the window; the
 scanner's 05:58Z-06:00Z patrol-window comment re-verified it again with a
-per-repo table). The patrol's second scheduled run is due at its 08:13 UTC cron
-slot today (its first run was 2026-12-07T08:25:40Z, ~12 minutes past the slot;
-as of the ~08:03Z pre-slot check it had not fired yet, which is expected - the
-slot is 08:13); when it fires it should comment on the open exact-title tracker,
-not file a duplicate - exactly one open exact-title match exists as of the
-~05:10Z verification.
+per-repo table). The patrol's second scheduled run fired at 08:22Z (run
+[48018976257](https://github.com/kubestellar/console-marketplace/actions/runs/48018976257),
+~9 minutes past its 08:13 UTC slot) and commented on the open exact-title tracker
+with 57 in-window runs across 18 branches - no duplicate was filed, the dedup
+title held.
+
+**The tracker then took a fifth collateral close, and for the first time the
+liveness guard - not a patrol comment - was what surfaced it.** PR #1207 (the
+count-extend PR, merged 09:04:15Z) carried the same deliberate discipline as its
+predecessors: a `Refs`-only citation in both its commit message and its submitted
+body, with the closing-keyword adjacency audited before the sign-off. The live PR
+body on GitHub nonetheless gained an appended closing keyword aimed at the tracker
+after the PR was opened - the same relay-rewrite vector that closed #1171 via
+PR #1174 and #1185 via PR #1190 - and prow closed
+[#1192](https://github.com/kubestellar/console-marketplace/issues/1192) on the
+merge at 09:04:17Z, two seconds after it. What was new this time: the
+tracker-contract registry's liveness test
+(`tests/closing-keyword-tracker-collision.test.mjs`, test 18) fetched the
+protected number on the next `push`-to-main run of `Python Unit Tests` (run
+[48025635464](https://github.com/kubestellar/console-marketplace/actions/runs/48025635464),
+09:04:18Z, one second after the merge), saw it closed, and failed the job - the
+first collateral close in the chain caught by the automated guard rather than by
+someone reading the tracker. The monitor auto-filed
+[issue #1208](https://github.com/kubestellar/console-marketplace/issues/1208)
+("Workflow failure: Python Unit Tests") with the runbook link, the tracker was
+reopened at 09:23:17Z per the runbook's triage steps (the close condition was and
+is unmet: the patrol's own 08:22Z window comment carried 57 in-class runs). Two
+further sweep-driven closes followed the reopen in the next twenty minutes
+(09:29:53Z, reopened 09:31:55Z; 09:41:46Z, reopened 09:43:23Z) - the
+`hive/partially-addressed` label the rotation PRs attached keeps the task-list
+sweep re-targeting the tracker, the same loop shape #1185 took on the morning's
+first rotation. The close-reopen history now stands at fourteen closes of #1171,
+three of #1185, four of #1192.
 
 **The fifth day's record PR survived one supersession misfire and re-landed.**
 PR #1203 (the fifth-day record, head 8906d2d) was closed unmerged at ~06:0xZ by
@@ -618,6 +650,34 @@ did everything right and was closed anyway. The record PR is the only thing
 that keeps the tracker's history on the default branch, so a false supersession
 costs more than a stale PR; the close history above stays the count of TRACKER
 closes, and PR closes of this shape are counted separately (one so far: #1203).
+
+**The tracker's fifth collateral close was the first the liveness guard caught,
+not a patrol comment.** PR #1207 (the count-extend PR, merged 09:04:15Z) did
+everything the closing-keyword discipline requires - `Refs`-only citation in
+the commit message and the submitted body, adjacency audited before sign-off -
+but the live PR body gained an appended closing keyword aimed at the tracker
+after opening (the relay-rewrite vector, the same one that closed #1171 via
+PR #1174 and #1185 via PR #1190), and prow closed
+[#1192](https://github.com/kubestellar/console-marketplace/issues/1192) at
+09:04:17Z. The tracker-contract registry's liveness test
+(`tests/closing-keyword-tracker-collision.test.mjs`, "a protected tracker that
+GitHub shows closed fails this suite (the relay-rewrite vector)") fetched the
+protected number on the next `push`-to-main `Python Unit Tests` run
+([48025635464](https://github.com/kubestellar/console-marketplace/actions/runs/48025635464),
+created one second after the merge) and failed the job; the monitor auto-filed
+[issue #1208](https://github.com/kubestellar/console-marketplace/issues/1208),
+the tracker was reopened at 09:23:17Z per
+[main-push-ci-failure-gap.md](./main-push-ci-failure-gap.md)'s triage steps,
+and two further sweep-driven closes (09:29:53Z and 09:41:46Z, reopened
+09:31:55Z and 09:43:23Z) followed the same morning. This is
+the fifth collateral close of the re-filed tracker and the ninth of the
+count-record chain (#1171 x14, #1185 x3,
+#1192 x4) and the whole reason the liveness test exists: every prior close in
+the chain was found by a human or agent reading the tracker, minutes to hours
+later; this one was red on `main` within one second of the merge that caused
+it. The guard cannot prevent the close (nothing repo-side can; see the
+boundary note above), but it converts the collateral close into an actionable
+CI failure with the recovery command in the failure message itself.
 
 Signature (verified on all three runs): zero jobs (`GET .../runs/<id>/jobs` returns
 `total_count: 0`), zero check runs, and 404 on the run-logs endpoint — a run rejected
@@ -759,8 +819,8 @@ done
    with all 75 in-window runs (see the Dec-7 continuation section above), and
    the running record for what came after that first window is the re-filed
    tracker [issue #1192](https://github.com/kubestellar/console-marketplace/issues/1192).
-   A fifth consecutive 100% day followed (2026-12-08, 21 of 21 runs through
-   the 07:48:59Z event at the ~08:00Z verification - see the Dec-8
+   A fifth consecutive 100% day followed (2026-12-08, 28 of 28 runs through
+   the 09:26:10Z event at the ~09:35Z verification - see the Dec-8
    continuation section); the classification did not change with the fifth
    day any more than it did with the second through fourth, and the response
    ladder above still governs.
