@@ -58,15 +58,29 @@ jobs:
           SEARCH_TITLE="Workflow failure: ${WORKFLOW_NAME}"
           export SEARCH_TITLE
 
-          # Search for an existing open issue with matching title and label
-          EXISTING=$(gh issue list \
+          # Search for an existing open issue with matching title and
+          # label. The selection is reduced to ONE number (the lowest,
+          # i.e. the oldest open tracker) with a logged warning on
+          # multi-match: the 2026-12-07/08 tracker flaps produced two
+          # open issues under one title, which left issue_number
+          # carrying several numbers and broke the comment step's
+          # single-issue assumption.
+          MATCHES=$(gh issue list \
             --repo "$REPOSITORY" \
             --state open \
             --label "$LABEL" \
             --search "in:title \"${SEARCH_TITLE}\"" \
             --json number,title \
-            --jq '.[] | select(.title == env.SEARCH_TITLE) | .number' \
+            --jq '[.[] | select(.title == env.SEARCH_TITLE) | .number] | if length > 1 then [ (sort | .[0]), ("::warning::title dedup matched " + (length | tostring) + " open issues (" + (sort | map(tostring) | join(", ")) + "); acting on the oldest only") ] elif length == 1 then [ .[0] ] else [] end' \
           )
+
+          # A multi-match emits [number, warning]; echo the warning to
+          # the run log and keep only the number.
+          EXISTING="$(printf '%s\n' "$MATCHES" | jq -r 'if type == "array" then (if length == 2 then .[1], (.[0] | tostring) elif length == 1 then (.[0] | tostring) else empty end) else . end' || true)"
+          if grep -q '^::warning::' <<< "$EXISTING"; then
+            printf '%s\n' "$EXISTING" | sed -n 's/^::warning:://p'
+            EXISTING="$(printf '%s\n' "$EXISTING" | grep -v '^::warning::')"
+          fi
 
           if [ -n "$EXISTING" ]; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
@@ -228,14 +242,26 @@ jobs:
         run: |
           LABEL="workflow-failure"
           export SEARCH_TITLE="Workflow failure: ${WORKFLOW_NAME}"
-          ISSUE_NUMBER=$(gh issue list \
+          # Reduced to ONE number (the lowest, i.e. the oldest open
+          # tracker) with a logged warning on multi-match, for the same
+          # single-issue reason as the open-issue job's check step
+          # above: a same-titled pair must never reach gh issue close
+          # as a multi-number argument.
+          MATCHES=$(gh issue list \
             --repo "$REPOSITORY" \
             --state open \
             --label "$LABEL" \
             --search "in:title \"${SEARCH_TITLE}\"" \
             --json number,title \
-            --jq '.[] | select(.title == env.SEARCH_TITLE) | .number' \
+            --jq '[.[] | select(.title == env.SEARCH_TITLE) | .number] | if length > 1 then [ (sort | .[0]), ("::warning::title dedup matched " + (length | tostring) + " open issues (" + (sort | map(tostring) | join(", ")) + "); acting on the oldest only") ] elif length == 1 then [ .[0] ] else [] end' \
           )
+          # A multi-match emits [number, warning]; echo the warning to
+          # the run log and keep only the number.
+          ISSUE_NUMBER="$(printf '%s\n' "$MATCHES" | jq -r 'if type == "array" then (if length == 2 then .[1], (.[0] | tostring) elif length == 1 then (.[0] | tostring) else empty end) else . end' || true)"
+          if grep -q '^::warning::' <<< "$ISSUE_NUMBER"; then
+            printf '%s\n' "$ISSUE_NUMBER" | sed -n 's/^::warning:://p'
+            ISSUE_NUMBER="$(printf '%s\n' "$ISSUE_NUMBER" | grep -v '^::warning::')"
+          fi
           if [ -z "$ISSUE_NUMBER" ]; then
             echo "No open issue titled: ${SEARCH_TITLE} - nothing to close."
             exit 0

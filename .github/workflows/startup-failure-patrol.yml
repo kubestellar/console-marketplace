@@ -84,20 +84,39 @@ jobs:
         # Dedup against the stable title below with the same
         # search-then-select shape workflow-failure-issue.yml's check
         # step uses, so repeated patrol runs during one burst comment
-        # one issue instead of filing one per day.
+        # one issue instead of filing one per day. The selection is
+        # reduced to ONE number (the lowest, i.e. the oldest open
+        # tracker) because the tracker chain this patrol serves
+        # repeatedly produced two open issues under the same title
+        # during the 2026-12-07/08 close/reopen flaps (#1171 ->
+        # #1185 -> #1192 -> #1238): a multi-match left issue_number
+        # carrying several numbers and broke this step's single-tracker
+        # assumption. A multi-match is abnormal, so the jq emits a
+        # [number, warning] pair for it (the flap is an observable
+        # state, not a patrol error); the warning is echoed to the run
+        # log and stripped before issue_number is written.
         run: |
           LABEL="workflow-failure"
           SEARCH_TITLE="Workflow failure: pull_request_target startup_failure burst"
           export SEARCH_TITLE
 
-          EXISTING=$(gh issue list \
+          MATCHES=$(gh issue list \
             --repo "$REPOSITORY" \
             --state open \
             --label "$LABEL" \
             --search "in:title \"${SEARCH_TITLE}\"" \
             --json number,title \
-            --jq '.[] | select(.title == env.SEARCH_TITLE) | .number' \
+            --jq '[.[] | select(.title == env.SEARCH_TITLE) | .number] | if length > 1 then [ (sort | .[0]), ("::warning::title dedup matched " + (length | tostring) + " open issues (" + (sort | map(tostring) | join(", ")) + "); acting on the oldest only - see runbooks/scheduled-scan-alert-gap.md on tracker flaps") ] elif length == 1 then [ .[0] ] else [] end' \
           )
+
+          # A multi-match emits [number, warning]; echo the warning to
+          # the run log and keep only the number. Single and empty
+          # matches pass through unchanged.
+          EXISTING="$(printf '%s\n' "$MATCHES" | jq -r 'if type == "array" then (if length == 2 then .[1], (.[0] | tostring) elif length == 1 then (.[0] | tostring) else empty end) else . end' || true)"
+          if grep -q '^::warning::' <<< "$EXISTING"; then
+            printf '%s\n' "$EXISTING" | sed -n 's/^::warning:://p'
+            EXISTING="$(printf '%s\n' "$EXISTING" | grep -v '^::warning::')"
+          fi
 
           if [ -n "$EXISTING" ]; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
@@ -218,20 +237,32 @@ jobs:
         # Dedup against the stable title below with the same
         # search-then-select shape the patrol job's check step uses, so
         # repeated liveness runs during one outage comment one issue
-        # instead of filing one per day.
+        # instead of filing one per day. The selection is reduced to
+        # ONE number (the lowest, i.e. the oldest open tracker) with a
+        # logged warning on multi-match, for the same single-tracker
+        # reason as the patrol job's check step above: a same-titled
+        # pair must never reach the comment step's issue_number.
         run: |
           LABEL="workflow-failure"
           SEARCH_TITLE="Scheduled workflow not running: liveness"
           export SEARCH_TITLE
 
-          EXISTING=$(gh issue list \
+          MATCHES=$(gh issue list \
             --repo "$REPOSITORY" \
             --state open \
             --label "$LABEL" \
             --search "in:title \"${SEARCH_TITLE}\"" \
             --json number,title \
-            --jq '.[] | select(.title == env.SEARCH_TITLE) | .number' \
+            --jq '[.[] | select(.title == env.SEARCH_TITLE) | .number] | if length > 1 then [ (sort | .[0]), ("::warning::title dedup matched " + (length | tostring) + " open issues (" + (sort | map(tostring) | join(", ")) + "); acting on the oldest only - see runbooks/scheduled-scan-alert-gap.md on tracker flaps") ] elif length == 1 then [ .[0] ] else [] end' \
           )
+
+          # A multi-match emits [number, warning]; echo the warning to
+          # the run log and keep only the number.
+          EXISTING="$(printf '%s\n' "$MATCHES" | jq -r 'if type == "array" then (if length == 2 then .[1], (.[0] | tostring) elif length == 1 then (.[0] | tostring) else empty end) else . end' || true)"
+          if grep -q '^::warning::' <<< "$EXISTING"; then
+            printf '%s\n' "$EXISTING" | sed -n 's/^::warning:://p'
+            EXISTING="$(printf '%s\n' "$EXISTING" | grep -v '^::warning::')"
+          fi
 
           if [ -n "$EXISTING" ]; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
