@@ -255,3 +255,46 @@ PR is opened, not only while drafting it: if a tracker that must stay
 open appears in `closingIssuesReferences`, edit the body to break the
 keyword/number adjacency and re-check until the link clears, or the
 merge will close the tracker however careful the commit message was.
+
+## Failure Class: Likely-Done Sweep Close (2026-12-08, #1225)
+
+`Validator Unit Tests` can also fail on `main` when no PR, commit message,
+or PR description carried a closing keyword at all: the hive's
+completed-claim evaluation stamps `hive/likely-done` on a protected tracker
+and closes it seconds later, keying on claim-completion inference rather
+than the tracker's own close condition. Measured on the burst count-record
+tracker #1192 (2026-12-08): the 13:12:06Z `hive/likely-done` label was
+followed by the close at 13:12:09Z - three seconds - while the burst the
+tracker records was still live (54 of 54 in-class runs that day) and the
+tracker-contract registry protected it. The close/reopen war that followed
+ran at a 2-7 minute cadence for over an hour (19 closes, 17 reopens
+12:08Z-14:03Z, every state-change actor the same bot identity; the reopen
+side is the liveness machinery and agent sessions, the close side this
+sweep), and `main` stayed red the whole time because the
+tracker-liveness guard fires on every push.
+
+**Triage.** If the failing test is the tracker-liveness guard and the
+issue timeline shows a `hive/likely-done` label immediately before the
+close (check `gh api repos/kubestellar/console-marketplace/issues/N/events`
+for a `labeled` event within seconds of the `closed` event, same actor):
+
+1. Reopen the tracker (`gh issue reopen N --repo kubestellar/console-marketplace`)
+   and expect the sweep to re-close it within minutes; the measured
+   cadence is 2-7 minutes. Reopen and hold until a `push`-to-`main` run of
+   the failing workflow goes green, which proves the guard is satisfied,
+   then let the recovery-close job (#1223) close the auto-filed
+   `workflow-failure` issue on the first green run.
+2. Do not treat the green run as the tracker's close condition: a burst
+   count-record tracker closes on a patrol window with no in-class runs,
+   not on any workflow's green. The likely-done sweep conflates the two;
+   the tracker stays open until its own condition holds.
+3. The sweep itself is hive-side and out of this repository's reach: every
+   close/reopen actor is the hive bot, and naming the exact sweep needs the
+   hive audit log (issue #1225 step 2, owner-side). What this repository
+   can do is what it already does - the tracker-contract registry makes
+   each collateral close a red `main` run instead of a silent record loss.
+
+**Prevention.** Same registry, same liveness test: the protected set makes
+the sweep's misfire visible on the next push. The writing rules in the
+closing-keyword section do not apply here (no keyword is involved); the
+defense is the registry itself plus the triage loop above.
