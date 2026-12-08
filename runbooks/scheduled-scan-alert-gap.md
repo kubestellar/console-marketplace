@@ -76,7 +76,8 @@ on the alert's watch list at all, rather than being added to it by a later PR.
 >   whose running count record continues on the re-filed tracker
 >   [#1192](https://github.com/kubestellar/console-marketplace/issues/1192)
 >   (the burst has now run five consecutive 100% days, Dec-4 through the
->   Dec-8 partial at the ~05:15Z verification; see the Dec-8 continuation
+>   Dec-8 partial at the ~08:00Z verification - 21 of 21 in-class runs here
+>   that day, all `startup_failure`; see the Dec-8 continuation
 >   section for the current snapshot).
 >
 > The "Detecting a Failure Today" table below is retained anyway: it remains the
@@ -529,24 +530,36 @@ recurring-close mechanism stays parked owner-side in
 
 ### The 2026-12-08 continuation (the fifth consecutive 100% day)
 
-The condition ran into a **fifth consecutive 100% day**: **all 12
-`pull_request_target` runs on 2026-12-08 through the 04:16:40Z event failed
-`startup_failure`** at the ~05:15Z verification (the day still producing events:
-00:20:18Z-04:16:40Z, four PR-event triples on four branches -
+The condition ran into a **fifth consecutive 100% day**: **all 21
+`pull_request_target` runs on 2026-12-08 through the 07:48:59Z event failed
+`startup_failure`** at the ~08:00Z verification (the day still producing events:
+00:20:18Z-07:48:59Z, seven PR-event triples on seven branches -
 `ops/count-record-rotate-1187`, `ops/dec6-count-correction-1185`,
-`ops/rotate-record-1192`, `outreach/repoint-funnel-trackers` - each triple one
-`AI Fix with Copilot` + one `Copilot PR Automation` + one `Greetings`, per-workflow
-split 4/4/4; zero-jobs signature re-verified on all six runs of the two newest
-triples, `GET .../runs/<id>/jobs` returning `total_count: 0`). The day's count is
-a snapshot, not a closed total - the same snapshot-to-closed-total drift the
-Dec 4/5/6/7 sections each needed a second pass to correct; every triple so far is
-the PR stream's own push events (the three count-record rotation PRs #1189/#1190/
-#1193 and the funnel-tracker PR #1199), so the count climbs even from the PRs that
-record it. The four-day closed total through the 23:14:22Z Dec-7 bound remains
+`ops/rotate-record-1192`, `outreach/repoint-funnel-trackers`,
+`ops/dec8-fifth-day-record-1192`, `ops/dec8-fifth-day-record-1192-repick`,
+`scanner/fix-1205` - each triple one `AI Fix with Copilot` + one
+`Copilot PR Automation` + one `Greetings`, per-workflow split 7/7/7; zero-jobs
+signature re-verified on all six runs of the two newest triples at the ~05:15Z
+verification, `GET .../runs/<id>/jobs` returning `total_count: 0`). The day's count
+is a snapshot, not a closed total - the same snapshot-to-closed-total drift the
+Dec 4/5/6/7 sections each needed a second pass to correct, and the same drift this
+day itself has now taken twice (12 of 12 through the 04:16:40Z event at the
+~05:15Z verification, 15 of 15 at the 06:33Z re-verification during PR #1204's
+re-land, 21 of 21 at the ~08:00Z third pass); every triple so far is the PR
+stream's own push events (the three count-record rotation PRs #1189/#1190/#1193,
+the funnel-tracker PR #1199, the fifth-day record PR #1203 and its sweep-killed
+re-land #1204, and the scanner PR behind the supersession-misfire record
+[issue #1205](https://github.com/kubestellar/console-marketplace/issues/1205)),
+so the count climbs even from the PRs that record it. The four-day closed total
+through the 23:14:22Z Dec-7 bound remains
 223 (49 + 54 + 63 + 57); Dec-7's own day closed at 60 when the 23:58Z triple
 (runs [47949397339](https://github.com/kubestellar/console-marketplace/actions/runs/47949397339)
 and siblings, PR #1188's push) landed after the 23:50Z verification, the seventh
-snapshot extension across the four recorded days.
+snapshot extension across the four recorded days. The org-wide picture at the
+same ~08:00Z verification (Actions API, `event=pull_request_target` totals for
+the day): console 219, console-kb 42, docs 37, kubestellar-mcp 30, homebrew-tap
+24, every examined run concluded `startup_failure` - the burst remains
+five-repository-wide on its fifth day.
 
 **The tracker survived its first merge after the second rotation, then lost one
 more close to the same mechanism.** The re-filed tracker
@@ -559,12 +572,28 @@ per-repo table, 04:00Z-04:55Z). That makes the tracker's close-reopen history
 fourteen closes of #1171, three of #1185, one of #1192 - the fifth shape the
 owner-side #1182 loop has now produced. The close condition is unchanged and still
 unmet: a patrol window with zero in-class `pull_request_target` runs, verified per
-repo (the 04:55Z comment re-verified all six repos failing in the window; newest
-in-class events Dec 8 03:03Z-05:12Z across the siblings). The patrol's second
-scheduled run is due at its 08:13 UTC cron slot today (its first run was
-2026-12-07T08:25:40Z, ~12 minutes past the slot); when it fires it should comment
-on the open exact-title tracker, not file a duplicate - exactly one open
-exact-title match exists as of the ~05:10Z verification.
+repo (the 04:55Z comment re-verified all six repos failing in the window; the
+scanner's 05:58Z-06:00Z patrol-window comment re-verified it again with a
+per-repo table). The patrol's second scheduled run is due at its 08:13 UTC cron
+slot today (its first run was 2026-12-07T08:25:40Z, ~12 minutes past the slot;
+as of the ~08:03Z pre-slot check it had not fired yet, which is expected - the
+slot is 08:13); when it fires it should comment on the open exact-title tracker,
+not file a duplicate - exactly one open exact-title match exists as of the
+~05:10Z verification.
+
+**The fifth day's record PR survived one supersession misfire and re-landed.**
+PR #1203 (the fifth-day record, head 8906d2d) was closed unmerged at ~06:0xZ by
+the hive's supersession sweep, which read its `Refs #1192` citation as a claim on
+the closed ancestor #1185 and closed it as duplicate work; the diff never touched
+#1185's subject and #1192 is open, so nothing was actually superseded, and main's
+tip at the close carried no Dec-8 record at all. The commit was re-landed
+byte-identical as [PR #1204](https://github.com/kubestellar/console-marketplace/pull/1204)
+and merged 07:00:24Z, which is why the fifth-day section above exists on the
+default branch; the misfire itself is recorded as
+[issue #1205](https://github.com/kubestellar/console-marketplace/issues/1205)
+(the #1182 owner-side loop's sixth shape: same actor family keyed on derived
+claim metadata rather than what the PR says, same blast radius of losing a day
+of the record, different surface - the PR instead of the tracker).
 
 **The #1182 loop then produced a sixth shape: closing the PR that carries the
 record, not the tracker.** At 05:54:19Z on Dec 8 the hive's supersession sweep
@@ -730,8 +759,8 @@ done
    with all 75 in-window runs (see the Dec-7 continuation section above), and
    the running record for what came after that first window is the re-filed
    tracker [issue #1192](https://github.com/kubestellar/console-marketplace/issues/1192).
-   A fifth consecutive 100% day followed (2026-12-08, 12 of 12 runs through
-   the 04:16:40Z event at the ~05:15Z verification - see the Dec-8
+   A fifth consecutive 100% day followed (2026-12-08, 21 of 21 runs through
+   the 07:48:59Z event at the ~08:00Z verification - see the Dec-8
    continuation section); the classification did not change with the fifth
    day any more than it did with the second through fourth, and the response
    ladder above still governs.

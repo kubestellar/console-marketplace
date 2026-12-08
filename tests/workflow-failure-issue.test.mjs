@@ -320,15 +320,22 @@ test('the incident-class section rotates the count record to the re-filed tracke
 
 // The Dec-8 continuation (issue #1192's fourth collateral close and the fifth
 // consecutive 100% day): the day stood at 12 of 12 in-class runs through the
-// 04:16:40Z event at the ~05:15Z verification, still producing events - every
-// prior burst day's snapshot needed a second pass to reach its closed total,
-// so the day's figure is a snapshot, not a closed total. The tracker took its
-// fourth collateral close at 04:36:15Z (PR #1193's merge firing the relay's
-// hive-close-on-merge marker, the owner-side #1182 loop's fifth shape) and
-// was reopened at 04:55:42Z with fresh per-repo evidence; the close condition
-// (a patrol window with zero in-class runs, verified per repo) remained
-// unmet. These pins keep the fifth day and the fourth close on the record so
-// the tracker's history cannot be silently trimmed to the clean rotations.
+// 04:16:40Z event at the ~05:15Z verification, 15 of 15 at the 06:33Z
+// re-verification during the fifth-day record PR's re-land, and 21 of 21
+// through the 07:48:59Z event at the ~08:00Z third pass, still producing
+// events - every prior burst day's snapshot needed a second pass to reach its
+// closed total, and this day has now taken the same drift twice. The tracker
+// took its fourth collateral close at 04:36:15Z (PR #1193's merge firing the
+// relay's hive-close-on-merge marker, the owner-side #1182 loop's fifth shape)
+// and was reopened at 04:55:42Z with fresh per-repo evidence; the close
+// condition (a patrol window with zero in-class runs, verified per repo)
+// remained unmet. The fifth day's own record PR was itself closed unmerged by
+// a supersession misfire (the sweep read its Refs #1192 citation as a claim on
+// the closed ancestor #1185), re-landed byte-identical as #1204 and merged
+// 07:00:24Z - the #1182 loop's sixth shape, recorded as issue #1205. These
+// pins keep the fifth day, its drift trail, the fourth close, and the
+// misfire-and-re-land on the record so the tracker's history cannot be
+// silently trimmed to the clean rotations.
 
 test('the incident-class section records the 2026-12-08 fifth consecutive 100% day', () => {
   assert.ok(
@@ -338,16 +345,24 @@ test('the incident-class section records the 2026-12-08 fifth consecutive 100% d
     'the Dec 8 continuation section heading was renamed or removed; update the SLO 12 row and README that reference the five-day record',
   );
   assert.ok(
-    /all 12\s*`pull_request_target` runs on 2026-12-08 through the 04:16:40Z event/.test(runbook),
-    'the Dec 8 count is no longer recorded at the 04:16:40Z event bound (12 of 12 at the ~05:15Z verification); re-verify against the Actions API before rewording (issue #1192 count record)',
+    /all 21\s*`pull_request_target` runs on 2026-12-08 through the 07:48:59Z event/.test(runbook),
+    'the Dec 8 count is no longer recorded at the 07:48:59Z event bound (21 of 21 at the ~08:00Z verification; 12 of 12 at ~05:15Z, 15 of 15 at 06:33Z before it); re-verify against the Actions API before rewording (issue #1192 count record)',
   );
   assert.ok(
     /a snapshot, not a closed total/.test(runbook),
     'the Dec 8 figure is no longer marked as a snapshot rather than a closed total; keep the marker so the day is not mistaken for final (issue #1192 count record)',
   );
   assert.ok(
+    /12 of 12 through the 04:16:40Z event at the\s*~05:15Z verification, 15 of 15 at the 06:33Z/.test(runbook.replace(/\s+/g, ' ')),
+    'the Dec 8 day\'s own snapshot-drift trail (12 of 12 at ~05:15Z, then 15 of 15 at the 06:33Z re-verification, then 21 of 21) is no longer recorded; keep it so the day\'s figure is never mistaken for its first snapshot (issue #1192 count record)',
+  );
+  assert.ok(
     /47949397339/.test(runbook),
     'the day-closing Dec 7 burst run ID (23:58:17Z, the triple that took Dec 7 from 57 to 60) is no longer cited as evidence (issue #1192 count record)',
+  );
+  assert.ok(
+    /scanner\/fix-1205/.test(runbook),
+    'the seventh Dec-8 triple (scanner/fix-1205, the PR stream behind the supersession-misfire record #1205) is no longer named in the per-branch trail; re-verify against the Actions API before rewording (issue #1192 count record)',
   );
 });
 
@@ -409,6 +424,35 @@ test('the closing-keyword runbook records the claim-metadata sweep vector', () =
   assert.ok(
     /verify the claimed number in the PR's own text/.test(gapRunbook),
     'the sweep-side fix (verify the claimed number in the PR\'s own text, that it is closed, and that the closing PR covers the diff) is no longer stated; issue #1205 tracks it',
+  );
+});
+
+// The fifth day's record PR (the supersession misfire and re-land, issue
+// #1205): PR #1203 was closed unmerged by the supersession sweep reading its
+// Refs #1192 citation as a claim on the closed ancestor #1185, so main
+// briefly had no Dec-8 record at all; the identical commit re-landed as
+// #1204 and merged 07:00:24Z. This is the #1182 owner-side loop's sixth
+// shape - it closed the record-carrying PR instead of the tracker. The pin
+// keeps the misfire-and-re-land on the record so the fifth-day section's
+// provenance (why the fifth-day diff landed under a re-pick branch) is not
+// silently trimmed away.
+
+test('the runbook records the fifth-day record PR\'s supersession misfire and re-land', () => {
+  assert.ok(
+    /PR #1203 \(the fifth-day record, head 8906d2d\) was closed unmerged/.test(runbook.replace(/\s+/g, ' ')),
+    'the fifth-day record PR #1203\'s unmerged close (the supersession sweep, ~06:0xZ Dec 8) is no longer recorded; re-verify against the PR timeline before rewording (issue #1205)',
+  );
+  assert.ok(
+    /re-landed\s*byte-identical as \[PR #1204\]/.test(runbook.replace(/\s+/g, ' ')),
+    'the byte-identical re-land of the fifth-day record as PR #1204 is no longer recorded; it is the provenance of the fifth-day section on main (issue #1205)',
+  );
+  assert.ok(
+    /merged 07:00:24Z/.test(runbook),
+    'PR #1204\'s merge timestamp (07:00:24Z, when the fifth-day record reached main) is no longer recorded (issue #1205)',
+  );
+  assert.ok(
+    /sixth shape/.test(runbook),
+    'the misfire\'s classification as the #1182 owner-side loop\'s sixth shape is no longer recorded; keep it so the close family stays countable (issues #1182/#1205)',
   );
 });
 
@@ -476,8 +520,12 @@ test('SLO 12 closes the Dec 6 count and names the fourth 100% day', () => {
     'SLO 12 no longer records 2026-12-07 as the fourth consecutive 100% day',
   );
   assert.ok(
-    /a fifth day is running as of the ~05:15Z verification on 2026-12-08/.test(slo.replace(/\s+/g, ' ')),
-    'SLO 12 no longer records the fifth consecutive 100% day (2026-12-08 partial at the ~05:15Z verification); re-verify against the Actions API before rewording (issue #1192 count record)',
+    /a fifth day is running as of the ~08:00Z verification on 2026-12-08/.test(slo.replace(/\s+/g, ' ')),
+    'SLO 12 no longer records the fifth consecutive 100% day (2026-12-08 partial at the ~08:00Z verification, 21 of 21 through the 07:48:59Z event); re-verify against the Actions API before rewording (issue #1192 count record)',
+  );
+  assert.ok(
+    /re-landed\s*byte-identical as PR #1204 and merged 07:00:24Z/.test(slo.replace(/\s+/g, ' ')),
+    'SLO 12 no longer records the fifth-day record PR\'s supersession misfire and re-land (closed unmerged on the wrong tracker number, re-landed as #1204, merged 07:00:24Z; issue #1205)',
   );
 });
 
@@ -498,8 +546,13 @@ test('the README burst row names the patrol as the filing mechanism and the five
   );
   assert.match(
     row,
-    /plus 12 of 12 on the still-running Dec 8/,
-    'the README row must carry the fifth day as a separate still-running figure (12 of 12 on Dec 8 at the ~05:15Z verification), not fold it into the closed-day total (issue #1192 count record)',
+    /plus 21 of 21 on the still-running Dec 8/,
+    'the README row must carry the fifth day as a separate still-running figure (21 of 21 on Dec 8 at the ~08:00Z verification, extended from the 12-of-12 ~05:15Z snapshot), not fold it into the closed-day total (issue #1192 count record)',
+  );
+  assert.match(
+    row,
+    /~101-hour org-wide window/,
+    'the README row must carry the org-wide window at the ~08:00Z verification mark (~101 hours from 02:54 Dec 4), not the retired ~98-hour mark (issue #1192 count record)',
   );
   assert.ok(
     !/\b250\/250 `pull_request_target` runs\b/.test(row),
