@@ -96,6 +96,10 @@ from validate_marketplace_lib.checks_workflows import (
     WORKFLOW_CONCURRENCY_SKIP,
     check_workflow_concurrency,
 )
+from validate_marketplace_lib.checks_render_smoke import (
+    RATCHET_EXCLUSIONS,
+    check_render_smoke_membership,
+)
 from validate_marketplace_lib.report import (
     check_registry_staleness,
     check_theme_consistency,
@@ -128,6 +132,7 @@ def main():
         check_duplication=check_duplication,
         check_unified_controls=check_unified_controls,
         check_workflow_concurrency=check_workflow_concurrency,
+        check_render_smoke_membership=check_render_smoke_membership,
         check_registry_staleness=check_registry_staleness,
         check_theme_consistency=check_theme_consistency,
         check_cncf_coverage=check_cncf_coverage,

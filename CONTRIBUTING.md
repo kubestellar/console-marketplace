@@ -349,6 +349,8 @@ The **Console Render Smoke Test** workflow (`.github/workflows/console-render-sm
 
 The sampled ids live in `e2e/console-render-smoke/smoke-sample.json`. Add a `dashboard`, `card-preset`, or `theme` id there to include it in the smoke-test.
 
+The sample's `card-preset` membership is gated by a ratchet (`check_render_smoke_membership` in `scripts/validate_marketplace_lib/checks_render_smoke.py`, issue [#1117](https://github.com/kubestellar/console-marketplace/issues/1117)): a preset whose `card_type` resolves in the golden console registry snapshot and which does not carry `_placeholder: true` MUST be in the sample, and a `_placeholder` preset MUST NOT be. The ratchet records its baseline in `e2e/console-render-smoke/smoke-ratchet.json` (`eligible_unsampled`: how many eligible presets may stay unsampled) and warns instead of failing until 2027-01-09, then enforces. When you reconcile the sample, lower the baseline in the same PR. A preset that genuinely cannot be sampled needs a named exclusion in `RATCHET_EXCLUSIONS` (tracking issue plus reason), never silent absence.
+
 ### Bumping the console pin
 
 `ts-unit-tests.yml`, `marketplace-quality.yml`, `marketplace-auto-qa.yml`,

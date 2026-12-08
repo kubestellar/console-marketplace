@@ -46,6 +46,9 @@ from .url_safety import (
 from .checks_duplication import check_duplication as _check_duplication
 from .checks_controls import check_unified_controls as _check_unified_controls
 from .checks_workflows import check_workflow_concurrency as _check_workflow_concurrency
+from .checks_render_smoke import (
+    check_render_smoke_membership as _check_render_smoke_membership,
+)
 from .report import (
     check_registry_staleness as _check_registry_staleness,
     check_theme_consistency as _check_theme_consistency,
@@ -87,6 +90,7 @@ def main(
     check_duplication=_check_duplication,
     check_unified_controls=_check_unified_controls,
     check_workflow_concurrency=_check_workflow_concurrency,
+    check_render_smoke_membership=_check_render_smoke_membership,
     check_registry_staleness=_check_registry_staleness,
     check_theme_consistency=_check_theme_consistency,
     check_cncf_coverage=_check_cncf_coverage,
@@ -142,6 +146,11 @@ def main(
     # (issue #1140): runs in every mode beside the other file-shape
     # checks so the fast static job gates it, not just the nightly scan.
     check_workflow_concurrency(base, results)
+    # Render-smoke membership ratchet (issue #1117, maintainer decision
+    # 2026-12-08): an eligible card-preset must be in the smoke sample.
+    # Runs in every mode so preset-only PRs — which python-unit-tests.yml
+    # path filters skip — are gated by the fast static job.
+    check_render_smoke_membership(base, results)
     # Content-integrity gate for the SHA-pinned downloadUrls (issue
     # #1070): runs after the file-existence checks it depends on. The
     # verdict also feeds check_registry_staleness below — a pin that

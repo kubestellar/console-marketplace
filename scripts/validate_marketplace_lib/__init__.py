@@ -14,6 +14,7 @@ Modules, grouped by concern:
   checks_console  — console cross-repo consistency checks
   checks_controls — shared-controls conformance (Marketplace v2 req 3)
   checks_workflows — concurrency-group gate for push/schedule workflows
+  checks_render_smoke — render-smoke sample membership ratchet (#1117)
   url_safety      — SSRF-safe download URL validation
   report          — quality table + theme/registry/CNCF drift reports
   cli             — argparse-based ``main()`` entry point
