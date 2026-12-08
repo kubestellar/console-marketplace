@@ -184,21 +184,27 @@ aspirational, already-healthy state:
   [#1192](https://github.com/kubestellar/console-marketplace/issues/1192)
   after thirteen collateral closes of #1171 and three more of its first
   re-filing #1185),
-  and a fifth day is running as of the ~09:35Z verification on 2026-12-08
-  (28 of 28 runs through the 09:26:10Z event, the day still producing
+  and a fifth day is running as of the ~15:0xZ fifth-pass verification on
+  2026-12-08
+  (64 of 64 runs through the 14:43:00Z event, the day still producing
   events; the runbook's Dec-8 continuation section carries the snapshot,
   and the tracker took its fourth collateral close that morning on the
   #1193 merge's `hive-close-on-merge` marker before the 04:55Z reopen,
   while the fifth day's own record PR survived a supersession misfire -
   closed unmerged on the wrong tracker number at ~06:0xZ, re-landed
   byte-identical as PR #1204 and merged 07:00:24Z, with the misfire
-  recorded as issue #1205 - and then a fifth collateral close on the
+  recorded as issue #1205 - then a fifth collateral close on the
   #1207 merge at 09:04:17Z through a relay-appended closing keyword, the
   first in the chain the registry liveness test caught: it failed the
   push-to-main unit-test run one second after the merge, the monitor
   auto-filed issue #1208, and the reopen at 09:23:17Z followed the
   main-push runbook's triage steps, with two further sweep closes and
-  reopens inside the following half hour),
+  reopens inside the following half hour - and then an afternoon
+  close/reopen war, the likely-done sweep closing the tracker eleven more
+  times 09:57Z-14:38Z while the liveness guard reddened two more
+  push-to-main runs, the monitor auto-filing issue #1224 for the second;
+  the war and its deadlock are diagnosed in issue #1225, and the tracker
+  was open again at the fifth-pass verification, reopened 14:44:51Z),
   still cleared with no repository change
   here. The revisit criterion is now explicit in the runbook's response section: a
   burst day on which 100% of this repository's `pull_request_target` runs fail
