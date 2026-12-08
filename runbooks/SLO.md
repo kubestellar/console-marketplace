@@ -139,8 +139,11 @@ aspirational, already-healthy state:
   issue was collateral-closed thirteen times on 2026-12-07 by a relay-rewritten
   closing keyword and the sweeps that re-fired it, so the running count record
   rotated to the re-filed tracker
-  [#1192](https://github.com/kubestellar/console-marketplace/issues/1192),
-  filed under the patrol's exact dedup title so its next run comments there;
+  [#1238](https://github.com/kubestellar/console-marketplace/issues/1238),
+  filed under the patrol's exact dedup title so its next run comments there
+  (the second re-filing, #1192, was itself closed twenty-eight times on
+  2026-12-08 - the war, then the Development-link close and the post-freeze
+  flap - so the record rotated a third time);
   its first re-filing, #1185, was itself collateral-closed three times within
   17 minutes on 2026-12-08 - the same relay-rewrite vector on PR #1190, then
   the closed-by-merged-pr sweep twice over `lifecycle/frozen` - so the record
@@ -181,9 +184,9 @@ aspirational, already-healthy state:
   patrol-detected day - issue
   [#1171](https://github.com/kubestellar/console-marketplace/issues/1171),
   whose running count record continues on the re-filed tracker
-  [#1192](https://github.com/kubestellar/console-marketplace/issues/1192)
-  after thirteen collateral closes of #1171 and three more of its first
-  re-filing #1185),
+  [#1238](https://github.com/kubestellar/console-marketplace/issues/1238)
+  after thirteen collateral closes of #1171, three more of its first
+  re-filing #1185, and twenty-eight of the second re-filing #1192),
   and a fifth day is running as of the ~15:0xZ fifth-pass verification on
   2026-12-08
   (64 of 64 runs through the 14:43:00Z event, the day still producing
