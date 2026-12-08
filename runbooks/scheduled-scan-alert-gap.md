@@ -418,11 +418,19 @@ was still producing events at filing), 10 PR-event clusters on 8 branches
 [47631780871](https://github.com/kubestellar/console-marketplace/actions/runs/47631780871),
 [47631781782](https://github.com/kubestellar/console-marketplace/actions/runs/47631781782),
 all three workflows, zero jobs - verified: `GET .../runs/47631781782/jobs`
-returns `total_count: 0`). **The day closed at 90 of 90 runs** (100%, spanning
+returns `total_count: 0`). **The day closed at 63 of 63 runs** (100%, spanning
 00:36:40Z-23:56:17Z; the day's last triple is runs [47719151695](https://github.com/kubestellar/console-marketplace/actions/runs/47719151695)
 and siblings on branch `ops/slo12-patrol-dates-1155`) - the same
 snapshot-to-closed-total drift the Dec-4 and Dec-5 sections record (issues
 [#1125](https://github.com/kubestellar/console-marketplace/issues/1125)/[#1140](https://github.com/kubestellar/console-marketplace/issues/1140)).
+The 63 is the day's own run count (16 `AI Fix with Copilot` + 31
+`Copilot PR Automation` + 16 `Greetings`, per-workflow pagination verified
+2026-12-08 against the repo-wide date-range query; 15 of the 63 fall before
+the first patrol window's ~06:25Z edge and 48 in it, the split the Dec-7
+section below records); the "90 of 90" this paragraph carried from PR #1181
+through PR #1189 was a double-count: 63 (Dec-6's full day) + 27 (the Dec-7
+runs through 06:16:17Z that the SLO 12 row already counts in Dec-7's own
+day), the same 27 runs counted in both days' totals.
 Sibling same-day rates at the same verification were
 again 100% (console 100+, console-kb 27, docs 47, kubestellar-mcp 37,
 homebrew-tap 38), which extends the org-wide condition that started

@@ -216,23 +216,38 @@ test('the incident-class section records the 2026-12-06 third consecutive 100% d
 });
 
 // The Dec-6 closed total and the Dec-7 fourth day (issues #1172/#1171): the
-// Dec-6 count is 90 of 90 for the whole day (the 22-of-22 was a 09:15Z
+// Dec-6 count is 63 of 63 for the whole day (the 22-of-22 was a 09:15Z
 // same-day snapshot, the same snapshot-to-closed-total drift #1125/#1140
-// documented for Dec 4/5), and 2026-12-07 was a fourth consecutive 100% day
-// that closed at 30 of 30 runs (the 27-of-27 through the 06:16:17Z event was
-// the 09:40Z snapshot; the 09:54Z triple extended the day past it - the same
+// documented for Dec 4/5; the "90 of 90" recorded from PR #1181 through
+// PR #1189 was a double-count - 63 Dec-6 runs + the 27 Dec-7 runs through
+// 06:16:17Z that the SLO 12 row counts in Dec-7's own day), and 2026-12-07
+// was a fourth consecutive 100% day that closed at 57 of 57 through the
+// 23:14:22Z event (the 27-of-27 through the 06:16:17Z event was the 09:40Z
+// snapshot; the 09:54Z triple extended the day past it - the same
 // drift, fourth occurrence). These keep the streak record from freezing at
 // any same-day snapshot the way it did before #1125/#1140/#1172 each
 // extended it.
 
 test('the incident-class section closes the Dec 6 count at the full-day total', () => {
   assert.ok(
-    /The day closed at 90 of 90 runs/.test(runbook),
-    'the Dec 6 count is no longer closed at 90/90; re-verify against the Actions API before rewording (issue #1172)',
+    /The day closed at 63 of 63 runs/.test(runbook),
+    'the Dec 6 count is no longer closed at 63/63; re-verify against the Actions API before rewording (issue #1172)',
   );
   assert.ok(
     /47719151695/.test(runbook),
     'the day-closing Dec 6 burst run ID (23:56:17Z) is no longer cited as evidence',
+  );
+  assert.ok(
+    /16 `AI Fix with Copilot` \+ 31\s*`Copilot PR Automation` \+ 16 `Greetings`/.test(
+      runbook.replace(/\s+/g, ' '),
+    ),
+    'the Dec 6 closed total no longer shows its per-workflow decomposition (16+31+16=63), the check that keeps the total from drifting back to the double-counted 90 (issue #1185 count record)',
+  );
+  assert.ok(
+    /the "90 of 90" this\s*paragraph carried from PR #1181 through\s*PR #1189 was a double-count/.test(
+      runbook.replace(/\s+/g, ' '),
+    ),
+    'the runbook no longer records that the 90-of-90 figure (63 Dec-6 runs + the 27 Dec-7 pre-window runs SLO 12 counts in Dec-7 own day) was a double-count; keep the correction history so the figure is not reintroduced (issue #1185 count record)',
   );
 });
 
@@ -348,8 +363,12 @@ test('SLO 12 records the patrol first firing instead of the zero-runs state', ()
 
 test('SLO 12 closes the Dec 6 count and names the fourth 100% day', () => {
   assert.ok(
-    /closed at 90 of 90 runs/.test(slo),
+    /closed at 63 of 63 runs/.test(slo),
     'SLO 12 no longer records the Dec 6 closed total; re-verify against the Actions API before rewording (issue #1172)',
+  );
+  assert.ok(
+    /double-counted the 27 Dec-7 runs through\s*06:16:17Z/.test(slo.replace(/\s+/g, ' ')),
+    'SLO 12 no longer records that the retired 90-of-90 figure double-counted the 27 Dec-7 pre-window runs (issue #1185 count record)',
   );
   assert.ok(
     /fourth consecutive 100% day/.test(slo),
@@ -369,8 +388,12 @@ test('the README burst row names the patrol as the filing mechanism and the four
   );
   assert.match(
     row,
-    /250\/250/,
-    'the README row must carry the four-day total at the 23:50Z verification bound (250/250: 49 + 54 + 90 + 57, Dec 7 still open), not a same-day snapshot total',
+    /223\/223/,
+    'the README row must carry the four-day total at the 23:50Z verification bound (223/223: 49 + 54 + 63 + 57, Dec 7 still open; the retired 250 double-counted 27 Dec-7 runs inside the Dec-6 figure), not a same-day snapshot total',
+  );
+  assert.ok(
+    !/\b250\/250 `pull_request_target` runs\b/.test(row),
+    'the double-counted 250/250 total (which counted the 27 Dec-7 pre-window runs inside Dec-6) is back as the README row present-tense total; re-verify against the Actions API before rewording (issue #1185 count record)',
   );
 });
 
