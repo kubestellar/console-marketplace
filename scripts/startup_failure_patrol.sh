@@ -72,6 +72,22 @@
 #     run does not page and a truly stopped workflow pages within two
 #     periods at most.
 #
+#   startup_failure_patrol.sh check-issue-urls
+#     The stale-tracker leg (issue #1202): every "Contribute" button the
+#     console's Marketplace UI renders opens the help-wanted registry
+#     entry's issueUrl directly, and this funnel class has now broken
+#     twice by hand (#1121: 30 entries at closed issues; #1194: the
+#     remaining 4) with no check holding the fix. This mode reads
+#     registry.json, selects the entries with status "help-wanted"
+#     (the entries whose Contribute button is live; the "available"
+#     entries that still carry closed issueUrls are #1121's documented
+#     history decision, not a defect), queries each entry's issueUrl
+#     target state via the Issues API, and prints one markdown line
+#     per entry whose target is not open. Prints nothing (exit 0)
+#     when every help-wanted tracker is open: like list-runs, an
+#     empty window is a clean window, not a failure. A failed query
+#     exits 1 so a dead check never reports a false all-clear.
+#
 # Required env vars:
 #   REPOSITORY        - e.g. "kubestellar/console-marketplace" (all modes)
 # Optional:
@@ -90,12 +106,21 @@
 # workflow is late (late workflows are the mode's OUTPUT, not its
 # failure), 1 on a failed query or a missing env var so a dead patrol
 # never reports a false all-clear.
+# check-issue-urls exit status: 0 on a successful pass whether or not any
+# tracker is closed (closed trackers are the mode's OUTPUT, not its
+# failure; the workflow half decides what to do with the output), 1 on a
+# failed query, an unparsable registry, or a missing env var so a dead
+# check never reports a false all-clear.
 #
 # Stdout-only structured output: no exporter, metrics backend, or
 # off-box data flow is added.
 
 # shellcheck disable=SC2016  # literal backtick/markdown strings in single quotes, not variable expansion
 set -uo pipefail
+
+# Repo root (the directory containing this script's parent), used by
+# check-issue-urls to find registry.json by default.
+REPO_ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 mode="${1:-}"
 now="${NOW:-$(date -u '+%Y-%m-%d %H:%M UTC')}"
@@ -145,6 +170,24 @@ md_escape_field() {
 # never-started-class anchor (added in the same change as this mode);
 # a reader landing on the auto-filed issue needs the runbook's
 # manual-detection and recovery steps, not just the alarm.
+# print_tracker_header - the markdown preamble printed once, before the
+# first stale-tracker line check-issue-urls emits, mirroring
+# print_liveness_header's shape so the auto-filed issue a maintainer
+# reads carries the repository, the detection timestamp and the class
+# explanation rather than a bare list of dead links.
+print_tracker_header() {
+  printf '## Marketplace Contribute funnel: stale tracker links\n\n'
+  printf 'The help-wanted registry entries below point at issues that are not open. Every Contribute button the console Marketplace UI renders opens the entry issueUrl directly, so each of these dead-ends the contributor funnel at a closed tracker. This class has been hand-fixed twice (#1121, #1194); this check is the guard that holds those fixes (#1202).\n\n'
+  printf '| Detail | Value |\n'
+  printf '|--------|-------|\n'
+  printf '| **Repository** | `%s` |\n' "$REPOSITORY"
+  printf '| **Detected** | %s |\n' "${NOW:-$(date -u '+%Y-%m-%d %H:%M UTC')}"
+  if [ -n "${PATROL_RUN_URL:-}" ]; then
+    printf '| **Patrol run** | %s |\n' "$PATROL_RUN_URL"
+  fi
+  printf '\n'
+}
+
 print_liveness_header() {
   printf '## Scheduled workflow not running (liveness)\n\n'
   printf 'The scheduled-workflow liveness check found scheduled workflows whose newest run is older than their cron period plus grace. A workflow that stops triggering entirely (GitHub 60-day repo-inactivity auto-disable, a `schedule:` block dropped in a refactor, or a manual disable in the Actions UI) produces no `workflow_run` event, so the event-driven alert layers cannot see it; this check is the only detector for that class.\n\n'
@@ -358,8 +401,76 @@ scorecard.yml:OpenSSF Scorecard:168:36'
 $WATCHED_SCHED
 EOF3
     ;;
+  check-issue-urls)
+    # The stale-tracker leg (issue #1202). Selects the help-wanted
+    # entries from registry.json (the entries whose Contribute button
+    # the console UI renders - MarketplaceCard.tsx:171 and
+    # MarketplaceRow.tsx:78 open item.issueUrl directly) and queries
+    # each entry's issueUrl target state. Registry parsing uses
+    # python3 (the runner image the patrol workflow uses ships it;
+    # the repo's own validator and unit tests are python3) because
+    # JSON in bash is error-prone and the registry is the data of
+    # record: an unparsable registry is fatal (exit 1), never a
+    # silent zero-entry pass. The status filter is the #1121 ruling:
+    # "available" entries with closed issueUrls are documented
+    # history, only "help-wanted" entries promise live work.
+    require REPOSITORY
+    gh_bin="${GH:-gh}"
+    registry_path="${REGISTRY_PATH:-$REPO_ROOT_DIR/registry.json}"
+    if [ ! -f "$registry_path" ]; then
+      echo "startup_failure_patrol.sh: check-issue-urls: registry not found at $registry_path" >&2
+      exit 1
+    fi
+    # One TSV line per help-wanted entry: id<TAB>issueUrl. Emitted
+    # via python3's json module so the selection is exactly the
+    # registry's own status field, not a regex over pretty-printed
+    # JSON.
+    if ! hw_entries="$(python3 - "$registry_path" <<'PYREG'
+import json, sys
+with open(sys.argv[1]) as f:
+    registry = json.load(f)
+entries = registry.get("presets", []) + registry.get("items", [])
+for entry in entries:
+    if entry.get("status") == "help-wanted" and entry.get("issueUrl"):
+        print(entry['id'] + chr(9) + entry['issueUrl'])
+PYREG
+)"; then
+      echo "startup_failure_patrol.sh: check-issue-urls: registry parse failed for $registry_path" >&2
+      exit 1
+    fi
+    stale_count=0
+    while IFS="$(printf '\t')" read -r entry_id issue_url; do
+      [ -n "$entry_id" ] || continue
+      # The issueUrl shape is pinned by
+      # tests/test_registry_optional_field_invariants.py:
+      # https://github.com/kubestellar/<repo>/issues/<n>. Extract
+      # <repo>/<n> and query that issue's state.
+      api_path="$(printf '%s' "$issue_url" | sed -n 's|^https://github.com/kubestellar/\([^/]*\)/issues/\([0-9][0-9]*\)$|repos/kubestellar/\1/issues/\2|p')"
+      if [ -z "$api_path" ]; then
+        echo "startup_failure_patrol.sh: check-issue-urls: entry ${entry_id} issueUrl is not the pinned kubestellar issues/<n> shape: ${issue_url}" >&2
+        exit 1
+      fi
+      # One query per help-wanted entry. A failed query is fatal
+      # (exit 1) for the same reason every other mode treats it as
+      # fatal: a dead check must never report a false all-clear.
+      if ! issue_state="$("$gh_bin" api "$api_path" --jq '.state' 2>&1)"; then
+        echo "startup_failure_patrol.sh: check-issue-urls: gh api failed for ${entry_id} (${api_path}): ${issue_state}" >&2
+        exit 1
+      fi
+      if [ "$issue_state" != "open" ]; then
+        if [ "$stale_count" -eq 0 ]; then
+          print_tracker_header
+        fi
+        printf -- '- registry entry `%s` points at %s, which is **%s** - the Contribute button for this entry dead-ends at a closed tracker\n' \
+          "$entry_id" "$issue_url" "$issue_state"
+        stale_count=$((stale_count + 1))
+      fi
+    done <<EOF4
+$hw_entries
+EOF4
+    ;;
   *)
-    echo "startup_failure_patrol.sh: unknown mode '$mode' (expected list-runs|patrol-body|check-liveness)" >&2
+    echo "startup_failure_patrol.sh: unknown mode '$mode' (expected list-runs|patrol-body|check-liveness|check-issue-urls)" >&2
     exit 1
     ;;
 esac
