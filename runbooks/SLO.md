@@ -277,17 +277,25 @@ SLO 5, SLO 6, SLO 7, SLO 8, and SLO 9 are marked met above because their mechani
 merged and present on `main` today — re-verify the referenced workflow file(s) still
 contain the summary/alert step(s) before relying on this note.
 
-SLO 17 is marked **not met** because the mechanism it names does not run in CI: the
-script exists and is fully unit-tested, but the workflow step it was extracted from
-still carries its own inline copy of the comparison, so the record has never been
-emitted by any run. Its tracker was [issue #1112](https://github.com/kubestellar/console-marketplace/issues/1112),
-which closed when its pushable half (the docstring correction and the wiring drift
-test, [PR #1113](https://github.com/kubestellar/console-marketplace/pull/1113))
-merged while the workflow edit stayed parked; the work was then re-tracked as
-[#1110](https://github.com/kubestellar/console-marketplace/issues/1110)'s folded
-telemetry variant, which closed in turn when PR #1111 (the startup-failure
-patrol, a different folded variant on the same tracker) merged on 2026-12-06
-with the wiring still parked, and issue [#1158](https://github.com/kubestellar/console-marketplace/issues/1158)'s folded
-telemetry variant tracked the wiring until it landed on 2026-12-07. Re-verify by grepping the latest daily run's log for
-`REGISTRY_DRIFT_SUMMARY:` (a count of 0 would mean the wiring regressed) rather than trusting
-this note.
+SLO 17 is marked **met since 2026-12-07** because the mechanism it names now runs
+in CI: commit `34e2823` ([PR #1168](https://github.com/kubestellar/console-marketplace/pull/1168))
+replaced the comparison step's pre-extraction inline heredoc with the call to
+`scripts/registry_drift_summary.py`, and every daily run since has emitted the
+`REGISTRY_DRIFT_SUMMARY:` record (runs [47769351398](https://github.com/kubestellar/console-marketplace/actions/runs/47769351398)
+from 2026-12-07 and [48007620816](https://github.com/kubestellar/console-marketplace/actions/runs/48007620816)
+from 2026-12-08 each carry exactly one record line). The wiring PR flipped the
+table row above, the README row, the runbook enumeration, and both script
+docstrings to the met state but left this paragraph on the not-met wording it
+carried while the workflow edit was parked - the inverse of the
+docs-describing-an-absent-mechanism class of #1073/#1074 and #1090, caught by
+[issue #1213](https://github.com/kubestellar/console-marketplace/issues/1213)
+rather than by the two drift suites, which assert only on the `| 17 |` table row.
+The tracker chain the parked edit kept losing to collateral closes - [issue #1112](https://github.com/kubestellar/console-marketplace/issues/1112)
+(closed when its pushable half, the docstring correction and the wiring drift
+test in [PR #1113](https://github.com/kubestellar/console-marketplace/pull/1113),
+merged), then [#1110](https://github.com/kubestellar/console-marketplace/issues/1110)'s
+folded telemetry variant (closed in turn when PR #1111 landed the startup-failure
+patrol, a different folded variant), then [issue #1158](https://github.com/kubestellar/console-marketplace/issues/1158)'s -
+ended when the wiring landed. Re-verify by grepping the latest daily run's log for
+`REGISTRY_DRIFT_SUMMARY:` (a count of 0 would mean the wiring regressed) rather
+than trusting this note.
