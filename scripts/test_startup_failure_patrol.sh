@@ -835,6 +835,34 @@ code=$?
 assert_exit_code "check-issue-urls bad-shape exit" 1 "$code"
 assert_contains "check-issue-urls bad-shape diagnostic" "not the pinned kubestellar issues/<n> shape" "$output"
 
+# --- check-issue-urls: hostile registry ids are escaped (the #1178 class) ---
+# The stale-tracker line interpolates the registry entry id into a markdown
+# issue body inside an inline-code span. The registry is PR-controlled
+# (registry.json is a PR-editable file) and its validator gates only the
+# charset of ids used in filesystem paths (`_SAFE_ID_RE` in
+# validate_marketplace_lib/checks_schema.py, [A-Za-z0-9_-]+) — but that
+# gate runs in marketplace-quality.yml's static mode, while this mode
+# runs from the patrol workflow against whatever tree it checks out, and
+# the mode itself asserts no charset. patrol-body already escapes its
+# workflow-name and branch cells through md_escape_field for exactly this
+# reason; the check-issue-urls line must not be the one unescaped render
+# boundary left in the auto-filed issue bodies.
+cat > "$issue_fixture_dir/entries_hostile.tsv" <<'HOSTILEENTRIES'
+ev`il|[b](https://evil.example/x)&<i>	help-wanted	https://github.com/kubestellar/console-marketplace/issues/41
+HOSTILEENTRIES
+write_registry_fixture "$issue_fixture_dir/registry_hostile.json" "$issue_fixture_dir/entries_hostile.tsv"
+output=$(GH="$issue_fixture_dir/stub/gh" REGISTRY_PATH="$issue_fixture_dir/registry_hostile.json" \
+  REPOSITORY="kubestellar/console-marketplace" \
+  NOW="2026-12-08 09:00 UTC" "$SCRIPT" check-issue-urls 2>&1)
+code=$?
+assert_exit_code "check-issue-urls hostile-id exit" 0 "$code"
+# the id renders entity-encoded inside the code span: backtick, brackets,
+# angle brackets and the leading & are all inert, so the raw metacharacters
+# cannot break out of the span or plant live link syntax
+assert_contains "check-issue-urls hostile id escaped" 'registry entry `ev&#96;il\|&#91;b&#93;(https://evil.example/x)&amp;&lt;i&gt;` points at' "$output"
+assert_not_contains "check-issue-urls hostile no live link" '[b](https://evil.example/x)' "$output"
+assert_not_contains "check-issue-urls hostile no raw backtick span breakout" '`ev`il' "$output"
+
 echo
 echo "==================================="
 echo "PASS: $PASS   FAIL: $FAIL"
