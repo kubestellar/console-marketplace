@@ -566,6 +566,30 @@ scheduled run is due at its 08:13 UTC cron slot today (its first run was
 on the open exact-title tracker, not file a duplicate - exactly one open
 exact-title match exists as of the ~05:10Z verification.
 
+**The #1182 loop then produced a sixth shape: closing the PR that carries the
+record, not the tracker.** At 05:54:19Z on Dec 8 the hive's supersession sweep
+(marker `hive:pr-supersession-sweep`) closed the unmerged record PR #1203 with
+the comment "Claimed issue: console-marketplace#1185 / Closing PR: #1190",
+although #1203 never claimed #1185: its head commit message and body cite only
+the open tracker #1192, with a deliberately non-closing `Refs` citation (the
+discipline the tracker-contract registry exists for), and the number 1185
+appears nowhere in its message or body as a claim. The sweep followed the
+tracker rotation chain (#1185 -> #1192) backwards from derived claim metadata
+and attributed the closed ancestor's number to the PR. Its duplicate-work
+premise also did not hold: #1192 is open, and main's tip at the close (`16fdd0b`,
+#1199's merge) carried no fifth-day record - nothing superseded the PR, whose
+checks were all green (CodeQL all three legs, validator unit tests, fuzz,
+marketplace quality gate, dco). The repair is mechanical - the same commit
+re-landed byte-identical as PR #1204, merged 07:00:15Z - and the mechanism
+postmortem with the repo-side boundary is
+[issue #1205](https://github.com/kubestellar/console-marketplace/issues/1205):
+nothing in this repository's files can stop a hive-side sweep, and the
+closing-keyword collision suite correctly found nothing to flag, because the PR
+did everything right and was closed anyway. The record PR is the only thing
+that keeps the tracker's history on the default branch, so a false supersession
+costs more than a stale PR; the close history above stays the count of TRACKER
+closes, and PR closes of this shape are counted separately (one so far: #1203).
+
 Signature (verified on all three runs): zero jobs (`GET .../runs/<id>/jobs` returns
 `total_count: 0`), zero check runs, and 404 on the run-logs endpoint — a run rejected
 at parse/startup time, not a step-level failure. In the same minute, every
