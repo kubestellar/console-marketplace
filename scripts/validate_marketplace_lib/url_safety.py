@@ -564,7 +564,18 @@ def check_installability(base, results, console_path, *, fetch=None, offline=Non
             issues.append("missing or empty 'title'")
 
         card_type = payload.get("card_type")
-        if card_type and card_type not in console_types:
+        # Fetched bytes are untrusted input: a malformed payload can carry
+        # a non-string ``card_type`` (list/dict/int), which must be an
+        # installability error, not a TypeError that aborts the whole
+        # nightly run. The check's own input is renamed/truncated/wrong-
+        # content payloads, and the tree-side schema gate only requires
+        # the field to be truthy (checks_schema.check_preset_schema), so
+        # a non-string value can reach the pinned blob.
+        if not isinstance(card_type, str):
+            if card_type:
+                issues.append(f"card_type must be a string, got "
+                              f"{type(card_type).__name__}")
+        elif card_type and card_type not in console_types:
             # Same ruling as check_card_type_existence's fallback
             # (checks_console.py): a card_type console does not register is
             # a recognized CNCF dynamic-card pattern when the payload
@@ -574,15 +585,20 @@ def check_installability(base, results, console_path, *, fetch=None, offline=Non
             local_dir = os.path.join(
                 base, "web/src/components/cards", card_type)
             if payload.get("_placeholder") is True or os.path.isdir(local_dir):
+                # A placeholder entry is not "verified installable": it
+                # installs as an empty card until implemented, so stop
+                # here (like the fetch-failure and non-SHA skip branches)
+                # instead of also falling through to the per-entry ok and
+                # the closing "verified installable" summary.
                 results.warn("installability",
                              f"Registry '{item_id}': card_type '{card_type}' "
                              f"is not in the console card registry - "
                              f"recognized placeholder/local-component "
                              f"pattern; installs as an empty card until "
                              f"implemented")
-            else:
-                issues.append(f"card_type '{card_type}' not found in console "
-                              f"card registry - installs as an empty card")
+                continue
+            issues.append(f"card_type '{card_type}' not found in console "
+                          f"card registry - installs as an empty card")
 
         if issues:
             results.error("installability",

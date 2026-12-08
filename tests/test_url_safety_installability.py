@@ -233,6 +233,104 @@ class TestCheckInstallability:
                    for m in warns)
         assert not errs
 
+    def test_non_string_card_type_list_records_error_not_crash(self, tmp_path):
+        """Fetched bytes are untrusted: a payload whose card_type is a
+        list (truthy, so it passes the tree-side schema gate's shape
+        check) must be an installability error, not a TypeError that
+        aborts the whole nightly run (issue review: unhashable type)."""
+        base = _make_base(
+            tmp_path,
+            entries=[{"id": "weird", "type": "card-preset",
+                      "downloadUrl": _url("presets/weird.json")}],
+        )
+        console = _make_console(tmp_path, {"pods"})
+        results = Results()
+        payload = json.dumps({"format": "kc-card-preset-v1",
+                              "card_type": ["pods"], "title": "Weird"})
+        check_installability(str(base), results, str(console),
+                             fetch=lambda url: (payload.encode(), None))
+        errs = [msg for cat, msg in results.errors if cat == "installability"]
+        assert any("card_type must be a string, got list" in m for m in errs)
+
+    def test_non_string_card_type_int_records_error_not_crash(self, tmp_path):
+        """The int variant of the same malformed payload: it passes the
+        truthy schema shape, then raised `join() argument must be str`
+        before the type guard existed."""
+        base = _make_base(
+            tmp_path,
+            entries=[{"id": "weird", "type": "card-preset",
+                      "downloadUrl": _url("presets/weird.json")}],
+        )
+        console = _make_console(tmp_path, {"pods"})
+        results = Results()
+        payload = json.dumps({"format": "kc-card-preset-v1",
+                              "card_type": 5, "title": "Weird"})
+        check_installability(str(base), results, str(console),
+                             fetch=lambda url: (payload.encode(), None))
+        errs = [msg for cat, msg in results.errors if cat == "installability"]
+        assert any("card_type must be a string, got int" in m for m in errs)
+
+    def test_empty_non_string_card_type_is_left_to_schema_issues(self, tmp_path):
+        """A falsy non-string card_type (None, empty list) is already
+        reported by the 'missing or empty card_type' shape issue; the
+        type guard must not add a second, noisier message for it."""
+        base = _make_base(
+            tmp_path,
+            entries=[{"id": "weird", "type": "card-preset",
+                      "downloadUrl": _url("presets/weird.json")}],
+        )
+        console = _make_console(tmp_path, {"pods"})
+        results = Results()
+        payload = json.dumps({"format": "kc-card-preset-v1",
+                              "card_type": [], "title": "Weird"})
+        check_installability(str(base), results, str(console),
+                             fetch=lambda url: (payload.encode(), None))
+        errs = [msg for cat, msg in results.errors if cat == "installability"]
+        assert any("missing or empty 'card_type'" in m for m in errs)
+        assert not any("card_type must be a string" in m for m in errs)
+
+    def test_offline_kwarg_skips_visibly(self, tmp_path):
+        """The ``offline=`` degrade rule mirrors check_pinned_content's:
+        with no injected fetch, an explicitly-offline caller must get the
+        visible skip warning, not a network call (closes the uncovered
+        ``if offline is None:`` false arm — the coverage gate requires
+        it)."""
+        base = _make_base(
+            tmp_path,
+            entries=[{"id": "pods", "type": "card-preset",
+                      "downloadUrl": _url("card-presets/pods.json")}],
+        )
+        console = _make_console(tmp_path, {"pods"})
+        results = Results()
+        check_installability(str(base), results, str(console), offline=True)
+        warns = [msg for cat, msg in results.warnings
+                 if cat == "installability"]
+        assert any("could not fetch payload" in m and "offline" in m
+                   for m in warns)
+        assert not any(cat == "installability" for cat, _ in results.errors)
+
+    def test_placeholder_entry_is_not_also_counted_installable(self, tmp_path):
+        """A placeholder entry warns that it installs as an empty card;
+        it must not ALSO record a per-entry ok and be counted in the
+        closing 'verified installable' summary (the fetch-failure and
+        non-SHA branches continue; so must this one)."""
+        base = _make_base(
+            tmp_path,
+            entries=[{"id": "kubeflow", "type": "card-preset",
+                      "downloadUrl": _url("presets/cncf-kubeflow.json")}],
+        )
+        console = _make_console(tmp_path, {"pod_issues"})
+        results = Results()
+        payload = json.dumps({"format": "kc-card-preset-v1",
+                              "card_type": "kubeflow_status",
+                              "title": "Kubeflow",
+                              "config": {}, "_placeholder": True})
+        check_installability(str(base), results, str(console),
+                             fetch=lambda url: (payload.encode(), None))
+        msgs = [msg for cat, msg in results.passes if cat == "installability"]
+        assert not any("kubeflow" in m for m in msgs)
+        assert not any("verified installable" in m for m in msgs)
+
     def test_malformed_registry_json_returns_silently(self, tmp_path):
         """A registry.json that does not parse is json-syntax's error to
         report; the fetch checks return without findings, exactly as
