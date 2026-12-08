@@ -399,6 +399,15 @@ This marketplace is one component of the KubeStellar platform. The full ecosyste
 
 > Want to build cards for the marketplace? See [CONTRIBUTING.md](CONTRIBUTING.md). Want to operate multi-cluster infrastructure with AI agents? See [kubestellar-mcp](https://github.com/kubestellar/kubestellar-mcp).
 
+## Community
+
+Questions, preset ideas, and bug reports are welcome in the KubeStellar community. The marketplace is one of its contributor entry points, and these are the project's channels:
+
+- **Slack**: the [#kubestellar-dev](https://cloud-native.slack.com/archives/C097094RZ3M) channel in the [CNCF Slack workspace](https://slack.cncf.io/) — development discussion and help
+- **Mailing lists**: [kubestellar-dev](https://groups.google.com/g/kubestellar-dev) for development discussion and meeting invitations; [kubestellar-users](https://groups.google.com/g/kubestellar-users) for user discussion and help
+- **Community meetings**: calendar, agendas, and recordings are centralized on the [community meetings page](https://kubestellar.io/docs/community/meetings) — open to all participants
+- **Marketplace-specific problems** (a preset that will not install, a registry entry pointing at the wrong issue): file them [in this repository's issues](https://github.com/kubestellar/console-marketplace/issues); questions about what a card shows once installed belong with the [console](https://github.com/kubestellar/console/issues)
+
 ## License
 
 Apache-2.0 — see [LICENSE](LICENSE).
