@@ -298,9 +298,18 @@ After that, open **Settings → Theme** and select your theme.
 
 Use a local checkout of [`kubestellar/console`](https://github.com/kubestellar/console) for end-to-end verification.
 
-1. Serve this repository locally:
+1. Serve this repository locally. The Console page runs on origin `http://localhost:5174`, so a plain `python3 -m http.server` will not work: it sends no `Access-Control-Allow-Origin` header, and the browser blocks cross-origin fetches without one (the `REGISTRY_URL` override and the DevTools snippets below all throw `TypeError: Failed to fetch`). Serve with CORS enabled instead:
    ```bash
-   python3 -m http.server 8000
+   python3 - <<'PY'
+   import http.server
+
+   class CORSHandler(http.server.SimpleHTTPRequestHandler):
+       def end_headers(self):
+           self.send_header("Access-Control-Allow-Origin", "*")
+           super().end_headers()
+
+   http.server.ThreadingHTTPServer(("127.0.0.1", 8000), CORSHandler).serve_forever()
+   PY
    ```
 2. If you have not prepared the Console checkout yet, follow the setup steps in [Recommended sibling checkouts for cross-repo work](#recommended-sibling-checkouts-for-cross-repo-work), then wait for the Console to come up at `http://localhost:8080`.
 3. The Console marketplace currently fetches the registry from a hard-coded URL in `web/src/hooks/useMarketplace/demoData.ts`; there is no runtime env var/dev flag for overriding it yet.
