@@ -858,3 +858,39 @@ test('the scheduled-scan runbook hands the recovery close to the main-push proce
     'the scheduled-scan runbook no longer links the main-push runbook\'s recovery-close procedure; scheduled-leg failures recovered through this runbook would close their issue with no documented path (issue #1210)',
   );
 });
+
+// The likely-done sweep close (issue #1225, 2026-12-08): the Dec-8 tracker
+// war's close side. No keyword was involved - the hive's completed-claim
+// evaluation stamped hive/likely-done on the protected burst tracker three
+// seconds before each silent close, while the burst was live (54/54) and
+// the registry protected it. The pin keeps the fourth collateral-close
+// vector and its triage loop on the record so the next war has a number to
+// cite and nobody treats a green main run as a burst tracker's close
+// condition.
+
+test('the closing-keyword runbook records the likely-done sweep vector and its triage loop', () => {
+  const gapRunbook = readFileSync(
+    new URL('../runbooks/main-push-ci-failure-gap.md', import.meta.url),
+    'utf8',
+  );
+  assert.ok(
+    /Failure Class: Likely-Done Sweep Close \(2026-12-08, #1225\)/.test(gapRunbook),
+    'the likely-done sweep close section (issue #1225) is no longer recorded in main-push-ci-failure-gap.md; re-verify the Dec-8 tracker war timeline before rewording',
+  );
+  assert.ok(
+    /hive\/likely-done[\s\S]*?three seconds/.test(gapRunbook.replace(/\s+/g, ' ')),
+    'the runbook must keep the label-to-close interval (three seconds, 13:12:06Z label, 13:12:09Z close) - it is what distinguishes this vector from the keyword vectors (issue #1225)',
+  );
+  assert.ok(
+    /19 closes, 17 reopens/.test(gapRunbook),
+    'the war tally (19 closes, 17 reopens on the burst tracker, 12:08Z-14:03Z) is no longer recorded; keep the chain countable (issue #1225)',
+  );
+  assert.ok(
+    /Do not treat the green run as the tracker's close condition/.test(gapRunbook),
+    'the runbook must keep the green-run boundary statement - a burst count-record tracker closes on a patrol window with no in-class runs, not on any workflow green (issue #1225)',
+  );
+  assert.ok(
+    /naming the exact sweep needs the\s*hive audit log/.test(gapRunbook),
+    'the runbook must keep the repo-side boundary (the sweep is hive-side; the audit log names it) so no one looks for a repo-side fix to a hive-side misfire (issue #1225)',
+  );
+});
