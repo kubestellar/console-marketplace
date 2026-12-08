@@ -299,14 +299,14 @@ test('the incident-class section records the Dec 7 count at the 23:50Z verificat
 
 test('the incident-class section rotates the count record to the re-filed tracker', () => {
   assert.ok(
-    /\[issue #1192\]/.test(runbook),
-    'the runbook no longer cites issue #1192, the re-filed count-record tracker (issues #1185/#1192)',
+    /\[issue #1238\]/.test(runbook),
+    'the runbook no longer cites issue #1238, the re-filed count-record tracker (issues #1185/#1192/#1238)',
   );
   assert.ok(
     /that issue is the count record for the covered portion beyond the first window/.test(
       runbook.replace(/\s+/g, ' '),
     ),
-    'the count-record contract sentence no longer names #1192 as the running record; the tracker-contract registry in tests/closing-keyword-tracker-collision.test.mjs protects this citation (issues #1185/#1192)',
+    'the count-record contract sentence no longer names #1238 as the running record; the tracker-contract registry in tests/closing-keyword-tracker-collision.test.mjs protects this citation (issues #1185/#1192/#1238)',
   );
   assert.ok(
     /collateral-closed \*\*thirteen times\*\*/.test(runbook.replace(/\s+/g, ' ')),
@@ -409,6 +409,67 @@ test('the incident-class section records the 2026-12-08 fifth consecutive 100% d
 // issue #1224 for the 12:28Z red. The pins keep the war, the four red runs,
 // and the day-total figure on the record so the guard's firings cannot be
 // trimmed to its first.
+
+// The fifth collateral-close vector and the post-freeze flap (issue
+// #1233, 2026-12-08 evening): PR #1231's merge closed the protected
+// tracker with zero closing keywords anywhere - the opening relay had
+// attached a Development-side `connected` link from the PR to the
+// tracker at PR-open (15:19:19Z, one second after opening), and prow's
+// merge closed the tracker through the link at 16:51:18Z, three seconds
+// after the 16:51:15Z merge. `lifecycle/frozen` did not stop it (the
+// label blocks stale.yml, not a Development-linked merge close), and the
+// war re-fired past the freeze: 28 closes against 27 reopens on the day
+// by 17:42Z, reddening the 16:51Z push run 48111095463 on the liveness
+// arm. The pins keep the vector, the zero-keyword fact, the link
+// mechanism, the freeze boundary, and the flap tally on the record so
+// the fifth vector cannot be silently trimmed to a war footnote and the
+// next keyword-free close has a number to cite.
+
+test('the incident-class section records the fifth collateral-close vector and the post-freeze flap', () => {
+  assert.ok(
+    /fifth collateral-close vector closed\s*the tracker on a keyword-free merge/.test(runbook),
+    'the fifth collateral-close vector (a Development-side link closing the tracker on a keyword-free merge) is no longer recorded; re-verify against PR #1231\'s timeline before rewording (issue #1233)',
+  );
+  assert.ok(
+    /connected.*event.*15:19:19Z|15:19:19Z.*connected/.test(runbook.replace(/\s+/g, ' ')),
+    'the Development-link attachment timestamp (15:19:19Z, one second after PR #1231 opened) is no longer recorded; it is what makes this vector invisible to every text-scanning guard (issue #1233)',
+  );
+  assert.ok(
+    /16:51:15Z.*closed.*16:51:18Z|16:51:18Z.*three seconds/.test(runbook.replace(/\s+/g, ' ')),
+    'the keyword-free close timestamps (merge 16:51:15Z, close 16:51:18Z) are no longer recorded next to the fifth vector (issue #1233)',
+  );
+  assert.ok(
+    /lifecycle\/frozen` does not stop it/.test(runbook),
+    'the freeze-label boundary (lifecycle/frozen blocks stale.yml, not a Development-linked merge close) is no longer recorded (issue #1233)',
+  );
+  assert.ok(
+    /28 closes against 27 reopens/.test(runbook),
+    'the post-freeze flap tally (28 closes, 27 reopens on the day by 17:42Z) is no longer recorded; keep the flap countable (issue #1233)',
+  );
+  assert.ok(
+    /issue #1233\]/.test(runbook),
+    'the runbook no longer cites issue #1233, the fifth vector\'s evidence record and the rotation deliverable (issue #1233)',
+  );
+});
+
+test('the main-push runbook records the Development-link failure class', () => {
+  const gapRunbook = readFileSync(
+    new URL('../runbooks/main-push-ci-failure-gap.md', import.meta.url),
+    'utf8',
+  );
+  assert.ok(
+    /Failure Class: Development-Link Collateral Close/.test(gapRunbook),
+    'the Development-link collateral close section is no longer recorded in main-push-ci-failure-gap.md; re-verify against PR #1231\'s timeline before rewording (issue #1233)',
+  );
+  assert.ok(
+    /closingIssuesReferences` therefore shows 1192|closingIssuesReferences.*1192/.test(gapRunbook.replace(/\s+/g, ' ')),
+    'the closingIssuesReferences evidence (the linked PR shows the tracker with no keyword anywhere) is no longer stated in the Development-link section (issue #1233)',
+  );
+  assert.ok(
+    /first vector in the chain that\s*text discipline cannot prevent/.test(gapRunbook.replace(/\s+/g, ' ')),
+    'the boundary statement (the first vector text discipline cannot prevent) is no longer in the Development-link section; keep it so no one audits PR text expecting to catch this class (issue #1233)',
+  );
+});
 
 test('the incident-class section records the Dec-8 afternoon close/reopen war and its four red runs', () => {
   assert.ok(
@@ -718,8 +779,8 @@ test('the README burst row names the patrol as the filing mechanism and the five
   );
   assert.match(
     row,
-    /twenty-four closes on Dec 8 of the re-filed #1192 itself/,
-    'the README row must carry the re-filed tracker\'s day-total close figure (twenty-four closes in the likely-done-sweep war, the first caught by the liveness guard and three more red runs auto-filing/commenting issue #1224), not stop at the morning\'s four-close snapshot (issues #1192/#1224)',
+    /twenty-eight closes on Dec 8 of the second re-filing #1192 itself/,
+    'the README row must carry the re-filed tracker\'s day-total close figure (twenty-eight closes: the likely-done-sweep war, then the Development-link close and the post-freeze flap; the first caught by the liveness guard and three more red runs auto-filing/commenting issue #1224), not stop at an earlier snapshot (issues #1192/#1224/#1233)',
   );
   assert.match(
     row,

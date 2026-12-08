@@ -75,10 +75,13 @@ on the alert's watch list at all, rather than being added to it by a later PR.
 >   75 in-window `startup_failure` runs — see the incident-class section below,
 >   whose running count record continues on the re-filed tracker
 >   [#1192](https://github.com/kubestellar/console-marketplace/issues/1192)
->   (the burst has now run five consecutive 100% days, Dec-4 through the
->   Dec-8 partial at the ~15:0xZ fifth-pass verification - 64 of 64 in-class
->   runs here that day, all `startup_failure`; see the Dec-8 continuation
->   section for the current snapshot).
+>   (the burst has now run six consecutive 100% days, Dec-4 through the
+>   Dec-8 71-of-71 in-class runs at the ~17:40Z verification, all
+>   `startup_failure`; the tracker spent the Dec-8 afternoon and evening in
+>   a close/reopen flap that reached 28 closes against 27 reopens - the
+>   fifth collateral-close vector and the flap are recorded in the Dec-8
+>   continuation section, and the rotation deliverable is
+>   [issue #1233](https://github.com/kubestellar/console-marketplace/issues/1233)).
 >
 > The "Detecting a Failure Today" table below is retained anyway: it remains the
 > fallback for exactly the window the alerting layer cannot cover — while the monitor
@@ -505,7 +508,7 @@ at 08:25:50Z, labeled `workflow-failure`/`bug`/`lifecycle/frozen`, with all **75
 in-window runs** in its table (48 from Dec 6 + 27 from Dec 7, the window edge
 being the 26-hour lookback from 08:25:40Z, i.e. 2026-12-06 ~06:25Z). The
 re-filed burst-window tracker is
-[issue #1192](https://github.com/kubestellar/console-marketplace/issues/1192);
+[issue #1238](https://github.com/kubestellar/console-marketplace/issues/1238);
 that issue is the count record for the covered portion beyond the first window
 and for every later run until the window closes. It is the successor to the
 first window's record and to its first re-filing: #1171 was collateral-closed
@@ -520,7 +523,13 @@ collateral-closed **three times within 17 minutes** on 2026-12-08 (prow at
 `Refs` citation into a `Fixes` keyword - the same #1174 vector; then the
 sweep at 01:48:30Z and 01:56:56Z, keyed on #1190's claim metadata and firing
 over `lifecycle/frozen`), so the record rotated again to a fresh tracker with
-a clean timeline under the patrol's exact dedup title. Every run after the
+a clean timeline under the patrol's exact dedup title; that tracker, #1192, then
+took twenty-eight collateral closes on 2026-12-08 (the Development-link close at
+16:51:18Z and the close/reopen flap through 17:41:56Z - the fifth vector and
+the war, recorded in the Dec-8 continuation below), so the record rotated a
+third time to
+[issue #1238](https://github.com/kubestellar/console-marketplace/issues/1238),
+filed 2026-12-08 19:03:08Z from a moment the flap held #1192 closed. Every run after the
 first window's edge (the three 09:54Z runs, then the 12:47Z-23:14Z PR
 stream, 57 in-class runs through the 23:14:22Z event at the 23:50Z
 verification, then the 23:58Z triple and Dec-8's runs) is recorded on the
@@ -751,6 +760,50 @@ recorded with its diagnosis in issue #1225; nothing repo-side can stop the
 sweep, and the recovery-close job closes issue #1224 on the first green
 `push`-to-`main` run after a reopen holds.
 
+**The war outlived the 15:04Z tally: a fifth collateral-close vector closed
+the tracker on a keyword-free merge, and the flap is the standing state.**
+PR #1231 (the sixth-pass count extension, branch
+`ops/dec8-sixth-pass-count-1192`) was opened 15:19:18Z with the full
+citation discipline - a `Refs`-only body line, two commit messages whose
+1192 citations say "deliberately not a closing keyword", no closing keyword
+anywhere in the submitted text - and yet the opening relay attached a
+Development-side link from the PR to this tracker (`connected` event on the
+PR's timeline, 15:19:19Z, one second after opening; the PR's
+`closingIssuesReferences` therefore shows 1192), and
+`kubestellar-prow[bot]`'s merge at 16:51:15Z closed the tracker at
+16:51:18Z through that link alone. No keyword fired; the
+closing-keyword collision suite's BEFORE-side scan and the PR-side
+liveness arm both had nothing to see, because the link is not text any
+commit or body carries - it is a Development-panel connection attached
+hive-side at PR-open, the fifth collateral-close vector in the chain
+(after the commit-message prose, the PR-body keyword, the relay's
+body-append rewrite, and the claim-metadata sweeps;
+[issue #1233](https://github.com/kubestellar/console-marketplace/issues/1233)
+records the full evidence). `lifecycle/frozen` does not stop it - the
+label blocks `stale.yml`, not a Development-linked merge close. The
+close made the day 25 closes against the 17:32:22Z reopen's 25, and the
+war re-fired past the freeze: closes at 17:41:56Z and later took the
+day to 28 closes against 27 reopens by 17:42Z, the sweep and the reopen
+machinery still trading the tracker at a minutes cadence. `main` is red
+in the same flapping pattern - the 16:51Z push run
+([48111095463](https://github.com/kubestellar/console-marketplace/actions/runs/48111095463),
+created one second after the merge, subtest 18) is the first red of the
+fifth-vector phase, and every `Python Unit Tests` run that starts while
+the tracker is closed reds on the liveness arm while every run that
+starts while it is open passes it. The rotation to a fresh tracker - the
+same repair #1171 -> #1185 -> #1192 each needed - is the tracked
+deliverable in
+[issue #1233](https://github.com/kubestellar/console-marketplace/issues/1233)
+and has landed:
+[issue #1238](https://github.com/kubestellar/console-marketplace/issues/1238)
+was filed 2026-12-08 19:03:08Z from a moment the flap held #1192 closed
+(the 17:40Z attempt had been deduped into the then-open #1192), under the
+patrol's exact dedup title with the `workflow-failure`/`bug`/`lifecycle/frozen`
+label set, so the patrol's 08:13 UTC run comments on it instead of filing a
+parallel tracker. With the contract sentence above rotated to #1238, the
+registry's protected set points at an open tracker and the liveness arm is
+green again.
+
 Signature (verified on all three runs): zero jobs (`GET .../runs/<id>/jobs` returns
 `total_count: 0`), zero check runs, and 404 on the run-logs endpoint — a run rejected
 at parse/startup time, not a step-level failure. In the same minute, every
@@ -890,7 +943,9 @@ done
    [issue #1171](https://github.com/kubestellar/console-marketplace/issues/1171)
    with all 75 in-window runs (see the Dec-7 continuation section above), and
    the running record for what came after that first window is the re-filed
-   tracker [issue #1192](https://github.com/kubestellar/console-marketplace/issues/1192).
+   tracker [issue #1238](https://github.com/kubestellar/console-marketplace/issues/1238)
+   (itself the successor of #1192 after twenty-eight collateral closes on
+   2026-12-08, the rotation recorded in the Dec-8 continuation).
    A fifth consecutive 100% day followed (2026-12-08, 64 of 64 runs through
    the 14:43:00Z event at the ~15:0xZ fifth-pass verification - see the
    Dec-8 continuation section); the classification did not change with the
