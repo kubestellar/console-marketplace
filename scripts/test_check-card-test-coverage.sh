@@ -8,6 +8,16 @@
 # These tests build a temporary git repo per case, stage/commit a "base" tree,
 # then add card directories on a "head" commit, and invoke the script with the
 # base ref. The script's output (report + gap_count + JSON summary) is asserted.
+#
+# Hermeticity contract (cases 7/7b, 12, 13): the case repos are isolated
+# from the caller's filesystem. Each run points the script's REPORT_PATH at
+# the case's own directory (the shared /tmp default filename is only pinned
+# in source, never written by the suite); make_case aborts on a failed
+# mktemp (an empty case path used to leave the subshell cd a no-op, running
+# the case body against the caller's CWD — the live checkout — and
+# committing "seed" onto its branch); and every git command and file write
+# is scoped to the case dir so TMPDIR nesting inside another repository
+# cannot leak into it.
 
 set -euo pipefail
 
@@ -30,19 +40,33 @@ record_pass() { PASS=$((PASS + 1)); echo "  ✓ $1"; }
 record_fail() { FAIL=$((FAIL + 1)); FAILURES+=("$1: $2"); echo "  ✗ $1 — $2" >&2; }
 
 # make_case NAME creates a temp git repo, echoes its path.
+#
+# Hermeticity (both halves are load-bearing; the first was observed
+# live, committing "seed" onto a real checkout's branch):
+#   1. mktemp's failure must be fatal. A failed `mktemp -d` (missing
+#      or unwritable $TMPDIR) leaves dir empty, and the old
+#      subshell's `cd ""` was a silent no-op that STAYED in the
+#      caller's CWD - the live repository, when the suite runs from a
+#      checkout. The old body then re-initialized that repo, clobbered
+#      its README.md with `echo seed > README.md`, and committed
+#      "seed" on the checked-out branch. The empty-path check below
+#      catches the failure explicitly instead.
+#   2. Every git command runs with -C "$dir" and every file write is
+#      an absolute path under "$dir", so a case repo nested inside
+#      another repository (mktemp honors $TMPDIR, and a caller can
+#      point it anywhere, including inside a repo) cannot leak a
+#      command or a write into the outer repo.
 make_case() {
   local dir
-  dir="$(mktemp -d)"
-  (
-    cd "$dir"
-    git init -q -b main
-    git config user.email "quality@test.local"
-    git config user.name "quality-test"
-    mkdir -p web/src/components/cards
-    echo "seed" > README.md
-    git add README.md
-    git commit -q -m "seed"
-  )
+  dir="$(mktemp -d)" || { echo "FAIL: mktemp -d failed (TMPDIR=${TMPDIR:-unset})" >&2; exit 1; }
+  [ -n "$dir" ] && [ -d "$dir" ] || { echo "FAIL: mktemp -d returned no usable path: '${dir}'" >&2; exit 1; }
+  git -C "$dir" init -q -b main
+  git -C "$dir" config user.email "quality@test.local"
+  git -C "$dir" config user.name "quality-test"
+  mkdir -p "$dir/web/src/components/cards"
+  echo "seed" > "$dir/README.md"
+  git -C "$dir" add README.md
+  git -C "$dir" commit -q -m "seed"
   echo "$dir"
 }
 
@@ -89,21 +113,30 @@ add_helper() {
 commit_head() {
   local dir="$1" msg="$2"
   (
-    cd "$dir"
     # Detach head onto a "feature" branch so main stays at seed and
-    # `git diff main...HEAD` actually shows the new files.
-    if ! git rev-parse --verify feature >/dev/null 2>&1; then
-      git checkout -q -b feature
+    # `git diff main...HEAD` actually shows the new files. git -C keeps
+    # every command scoped to the case repo even when TMPDIR puts it
+    # inside another repository (see make_case's hermeticity note).
+    if ! git -C "$dir" rev-parse --verify feature >/dev/null 2>&1; then
+      git -C "$dir" checkout -q -b feature
     fi
-    git add -A
-    git commit -q -m "$msg"
+    git -C "$dir" add -A
+    git -C "$dir" commit -q -m "$msg"
   )
 }
 
-# run_script DIR BASE_REF -> stdout captured to $OUT, exit code to $RC
+# run_script DIR BASE_REF -> stdout captured to $OUT, exit code to $RC.
+# REPORT_PATH is pointed at the case's own directory so each run writes
+# its report somewhere private: the script's default /tmp path is a
+# single shared filename, so a stale or foreign-owned file there (a
+# previous run's leftover, or another user's) makes the script's report
+# write fail and the suite red for a reason no diff caused. The python
+# wrapper suite (tests/scripts/test_check_card_test_coverage.py) already
+# redirects the same way, via a sed-patched copy; REPORT_PATH removes
+# the need for the patch.
 run_script() {
   local dir="$1" base="$2"
-  OUT="$(cd "$dir" && bash "$SCRIPT" "$base" 2>&1)" && RC=0 || RC=$?
+  OUT="$(cd "$dir" && REPORT_PATH="$dir/report.md" bash "$SCRIPT" "$base" 2>&1)" && RC=0 || RC=$?
 }
 
 assert_contains() {
@@ -199,18 +232,37 @@ assert_contains "6a changed=0" '"changed_card_count":0' "$OUT"
 assert_contains "6b gaps=0" '"gap_count":0' "$OUT"
 rm -rf "$d"
 
-# ---- case 7: writes report to /tmp/card-test-coverage-gaps.md ----
+# ---- case 7: writes the report to REPORT_PATH ----
 echo "case 7: report artifact written"
 d="$(make_case)"
 add_card "$d" "ArtifactCard" none
 commit_head "$d" "add"
 run_script "$d" "main"
-if [ -s /tmp/card-test-coverage-gaps.md ] && grep -qF "ArtifactCard" /tmp/card-test-coverage-gaps.md; then
+# run_script points REPORT_PATH at the case dir, so the report lands
+# beside the case repo, not on the shared /tmp filename (see run_script).
+if [ -s "$d/report.md" ] && grep -qF "ArtifactCard" "$d/report.md"; then
   record_pass "7a report file has card"
 else
-  record_fail "7a report file" "missing or empty"
+  record_fail "7a report file" "missing or empty at $d/report.md"
 fi
 rm -rf "$d"
+
+# ---- case 7b: the default path is still /tmp/card-test-coverage-gaps.md ----
+# REPORT_PATH is an override, not a replacement: a caller that sets
+# nothing (the workflow's "Detect untested card components" step) must
+# keep getting the default path, which the workflow's PR-comment step
+# and GITHUB_STEP_SUMMARY append both read back. The default is pinned
+# by the script's own REPORT line in source rather than by writing the
+# shared /tmp file again, so this case cannot collide with a stale or
+# foreign-owned file at that path either.
+echo "case 7b: default report path unchanged"
+default_report_line="$(grep -n 'REPORT=' "$SCRIPT" | head -1)"
+if printf '%s' "$default_report_line" | grep -qF 'REPORT="${REPORT_PATH:-/tmp/card-test-coverage-gaps.md}"'; then
+  record_pass "7b default path literal pinned in source"
+else
+  record_fail "7b default path literal pinned in source" "REPORT line changed: $default_report_line"
+fi
+rm -rf "$d" 2>/dev/null || true
 
 # ---- case 8: new helper file without a direct test → flagged ----
 echo "case 8: new helper without direct test"
@@ -249,6 +301,93 @@ commit_head "$d" "add demoData.ts"
 run_script "$d" "main"
 assert_contains "11a gap=0" "gap_count=0" "$OUT"
 rm -rf "$d"
+
+# ---- case 12: a case repo created inside a real repository stays hermetic ----
+# make_case must scope every git command and file write to the case dir.
+# mktemp -d honors TMPDIR, so a caller that points TMPDIR inside a live
+# repository (an agent sandbox, a CI step reusing a workspace) makes the
+# case repo a child of that repository; before the git -C fix, make_case's
+# bare `git init` / `echo seed > README.md` ran against the OUTER repo —
+# committing a `seed` commit on its checked-out branch and clobbering its
+# README.md (observed on a live checkout, hence this guard).
+echo "case 12: TMPDIR inside a real repo stays hermetic"
+outer="$(mktemp -d)"
+(
+  cd "$outer"
+  git init -q -b main
+  git config user.email "outer@test.local"
+  git config user.name "outer-test"
+  printf 'real readme\n' > README.md
+  git add README.md
+  git commit -q -m "real history"
+  outer_head="$(git rev-parse HEAD)"
+)
+# Run the case-building helpers with TMPDIR inside the outer repo.
+hermetic_case="$(TMPDIR="$outer" make_case)"
+add_card "$hermetic_case" "HermeticCard" none
+commit_head "$hermetic_case" "add"
+run_script "$hermetic_case" "main"
+assert_contains "12a gap=1 (case repo works under a nested TMPDIR)" "gap_count=1" "$OUT"
+# The outer repo must be untouched: same HEAD, same README, no seed
+# commit, no feature branch, nothing tracked changed or staged. The
+# case repo's own tmp.* directory shows as untracked there — that is
+# mktemp's doing, not the helpers' — so the status check ignores it.
+outer_head_after="$(git -C "$outer" rev-parse HEAD)"
+outer_status="$(git -C "$outer" status --porcelain | grep -v '^?? tmp\.' || true)"
+outer_readme="$(cat "$outer/README.md")"
+if [ "$outer_head_after" = "$(cd "$outer" && git rev-parse HEAD)" ] \
+  && [ "$outer_readme" = "real readme" ] \
+  && [ -z "$(git -C "$outer" log --oneline | grep -F 'seed' || true)" ] \
+  && [ -z "$(git -C "$outer" branch --list feature)" ] \
+  && [ -z "$outer_status" ]; then
+  record_pass "12b outer repo untouched (no seed commit, no README clobber)"
+else
+  record_fail "12b outer repo untouched" \
+    "outer repo was mutated: head=$outer_head_after readme=$outer_readme status=$outer_status log=$(git -C "$outer" log --oneline | head -2)"
+fi
+# And the report for this case landed in the case dir, not in the outer repo.
+if [ -s "$hermetic_case/report.md" ]; then
+  record_pass "12c report lands in the case dir"
+else
+  record_fail "12c report lands in the case dir" "no report at $hermetic_case/report.md"
+fi
+rm -rf "$d" "$outer" "$hermetic_case"
+
+# ---- case 13: a failed mktemp aborts the suite, never runs in the CWD ----
+# The observed failure mode: TMPDIR pointing at a nonexistent path makes
+# `mktemp -d` fail with an empty dir; the old subshell's `cd ""` was a
+# no-op that stayed in the caller's CWD (this suite's CWD is the real
+# checkout), and the old body then re-initialized that repo, clobbered
+# its README.md, and committed "seed" on the checked-out branch. The
+# guard must make the failure fatal BEFORE any git command or file
+# write runs. This case runs the suite itself in a scratch copy with a
+# broken TMPDIR and asserts it aborts with the diagnostic and without
+# creating anything in the scratch CWD.
+echo "case 13: failed mktemp aborts the suite before touching the CWD"
+scratch="$(mktemp -d)"
+cp "$SCRIPT" "$scratch/check-card-test-coverage.sh"
+cp "$(dirname "$SCRIPT")/test_check-card-test-coverage.sh" "$scratch/test_check-card-test-coverage.sh"
+chmod +x "$scratch"/*.sh
+mkdir -p "$scratch/cwd"
+case13_out="$(cd "$scratch/cwd" && TMPDIR="$scratch/nonexistent-tmp" bash "$scratch/test_check-card-test-coverage.sh" 2>&1)" && case13_rc=0 || case13_rc=$?
+if printf '%s' "$case13_out" | grep -qF 'mktemp -d failed'; then
+  record_pass "13a failed mktemp exits with the diagnostic"
+else
+  record_fail "13a failed mktemp exits with the diagnostic" "got rc=$case13_rc out: $(printf '%s' "$case13_out" | head -3)"
+fi
+if [ "$case13_rc" -ne 0 ]; then
+  record_pass "13b failed mktemp exits nonzero"
+else
+  record_fail "13b failed mktemp exits nonzero" "rc=0"
+fi
+# The scratch CWD must have nothing created in it: no repo re-init, no
+# README.md, no web/ tree, no seed commit anywhere under scratch/cwd.
+if [ -z "$(ls -A "$scratch/cwd" 2>/dev/null)" ] && [ ! -e "$scratch/cwd/README.md" ]; then
+  record_pass "13c CWD untouched by the aborted run"
+else
+  record_fail "13c CWD untouched by the aborted run" "found: $(ls -A "$scratch/cwd" 2>/dev/null | head -5)"
+fi
+rm -rf "$scratch"
 
 echo
 echo "==================================="
