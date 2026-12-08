@@ -56,6 +56,13 @@ sha256sum dashboards/my-awesome-dashboard/dashboard.json      # Linux
 
 Console's installer refuses to install any entry without it (`MissingIntegrityError`), so the PR gate fails on an entry that omits it or whose hash does not match the file.
 
+**Attribution rule for `author`/`authorGithub`** (enforced by CI, see `tests/test_registry_entry_extra_invariants.py`):
+
+- `author` is the contributor's name or GitHub handle for human work — use your handle, as the examples above show.
+- `author` is `community` (lowercase) only for content with no single identifiable author, and such an entry must not set `authorGithub`.
+- `author` is `kubestellar` only for org-curated starter content.
+- Set `authorGithub` to your GitHub username whenever a human authored the submission — the console's AuthorBadge links it to your profile and computes the recognition score from it. Any other generic spelling (`Community`, `KubeStellar Team`) fails the registry invariants.
+
 Before opening a PR, validate that your `registry.json` change is well-formed and that the entry fields line up with the file you added:
 
 ```bash
