@@ -256,7 +256,7 @@ test('the incident-class section records the 2026-12-07 fourth consecutive 100% 
     runbook.includes(
       '### The 2026-12-07 continuation (the fourth consecutive 100% day, and the patrol\'s first firing)',
     ),
-    'the Dec 7 continuation section heading was renamed or removed; update the SLO 12 row and README that reference the four-day record',
+    'the Dec 7 continuation section heading was renamed or removed; update the SLO 12 row and README that reference the closed-day record',
   );
   assert.ok(
     /all 57\s*`pull_request_target` runs on 2026-12-07 through the 23:14:22Z event/.test(runbook),
@@ -315,6 +315,56 @@ test('the incident-class section rotates the count record to the re-filed tracke
   assert.ok(
     /collateral-closed \*\*three times within 17 minutes\*\* on 2026-12-08/.test(runbook),
     'the second rotation rationale (three collateral closes of #1185 on 2026-12-08: the relay-rewritten PR #1190 citation, then the sweep twice) is no longer recorded next to the citation (issues #1185/#1192)',
+  );
+});
+
+// The Dec-8 continuation (issue #1192's fourth collateral close and the fifth
+// consecutive 100% day): the day stood at 12 of 12 in-class runs through the
+// 04:16:40Z event at the ~05:15Z verification, still producing events - every
+// prior burst day's snapshot needed a second pass to reach its closed total,
+// so the day's figure is a snapshot, not a closed total. The tracker took its
+// fourth collateral close at 04:36:15Z (PR #1193's merge firing the relay's
+// hive-close-on-merge marker, the owner-side #1182 loop's fifth shape) and
+// was reopened at 04:55:42Z with fresh per-repo evidence; the close condition
+// (a patrol window with zero in-class runs, verified per repo) remained
+// unmet. These pins keep the fifth day and the fourth close on the record so
+// the tracker's history cannot be silently trimmed to the clean rotations.
+
+test('the incident-class section records the 2026-12-08 fifth consecutive 100% day', () => {
+  assert.ok(
+    runbook.includes(
+      '### The 2026-12-08 continuation (the fifth consecutive 100% day)',
+    ),
+    'the Dec 8 continuation section heading was renamed or removed; update the SLO 12 row and README that reference the five-day record',
+  );
+  assert.ok(
+    /all 12\s*`pull_request_target` runs on 2026-12-08 through the 04:16:40Z event/.test(runbook),
+    'the Dec 8 count is no longer recorded at the 04:16:40Z event bound (12 of 12 at the ~05:15Z verification); re-verify against the Actions API before rewording (issue #1192 count record)',
+  );
+  assert.ok(
+    /a snapshot, not a closed total/.test(runbook),
+    'the Dec 8 figure is no longer marked as a snapshot rather than a closed total; keep the marker so the day is not mistaken for final (issue #1192 count record)',
+  );
+  assert.ok(
+    /47949397339/.test(runbook),
+    'the day-closing Dec 7 burst run ID (23:58:17Z, the triple that took Dec 7 from 57 to 60) is no longer cited as evidence (issue #1192 count record)',
+  );
+});
+
+test('the incident-class section records the tracker\'s fourth collateral close on Dec 8', () => {
+  assert.ok(
+    /collateral-closed a fourth time at 04:36:15Z/.test(runbook),
+    'the tracker\'s fourth collateral close (PR #1193\'s merge firing hive-close-on-merge at 04:36:15Z) is no longer recorded; re-verify against the issue timeline before rewording (issues #1185/#1192)',
+  );
+  assert.ok(
+    /04:55:42Z/.test(runbook),
+    'the Dec 8 reopen timestamp (04:55:42Z, the evidence-carrying reopen) is no longer recorded next to the fourth close (issue #1192)',
+  );
+  assert.ok(
+    /a patrol window with zero in-class `pull_request_target` runs, verified per\s*repo/.test(
+      runbook.replace(/\s+/g, ' '),
+    ),
+    'the close condition (a patrol window with zero in-class runs, verified per repo) is no longer stated with the fourth close; keep it so no PR citation can be read as the close condition (issue #1192)',
   );
 });
 
@@ -381,9 +431,13 @@ test('SLO 12 closes the Dec 6 count and names the fourth 100% day', () => {
     /fourth consecutive 100% day/.test(slo),
     'SLO 12 no longer records 2026-12-07 as the fourth consecutive 100% day',
   );
+  assert.ok(
+    /a fifth day is running as of the ~05:15Z verification on 2026-12-08/.test(slo.replace(/\s+/g, ' ')),
+    'SLO 12 no longer records the fifth consecutive 100% day (2026-12-08 partial at the ~05:15Z verification); re-verify against the Actions API before rewording (issue #1192 count record)',
+  );
 });
 
-test('the README burst row names the patrol as the filing mechanism and the four-day record', () => {
+test('the README burst row names the patrol as the filing mechanism and the five-day record', () => {
   const row = readme
     .split('\n')
     .find((line) => line.includes('`startup_failure` at once'));
@@ -396,7 +450,12 @@ test('the README burst row names the patrol as the filing mechanism and the four
   assert.match(
     row,
     /223\/223/,
-    'the README row must carry the four-day total at the 23:50Z verification bound (223/223: 49 + 54 + 63 + 57, Dec 7 still open; the retired 250 double-counted 27 Dec-7 runs inside the Dec-6 figure), not a same-day snapshot total',
+    'the README row must carry the four-closed-day total at the 23:50Z verification bound (223/223: 49 + 54 + 63 + 57; the retired 250 double-counted 27 Dec-7 runs inside the Dec-6 figure), not a same-day snapshot total',
+  );
+  assert.match(
+    row,
+    /plus 12 of 12 on the still-running Dec 8/,
+    'the README row must carry the fifth day as a separate still-running figure (12 of 12 on Dec 8 at the ~05:15Z verification), not fold it into the closed-day total (issue #1192 count record)',
   );
   assert.ok(
     !/\b250\/250 `pull_request_target` runs\b/.test(row),
