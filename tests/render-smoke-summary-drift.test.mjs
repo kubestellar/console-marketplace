@@ -21,7 +21,11 @@ test('the script emits the documented single-line record prefix', () => {
 });
 
 test('the script reuses the shared step-summary writer, not a private copy', () => {
-  assert.match(script, /from step_summary_io import write_step_summary/);
+  // md_escape joins the import since the #1178-class render-boundary
+  // fix; write_step_summary must stay (the shared writer, not a private
+  // copy) and md_escape must stay (no raw PR-controlled strings).
+  assert.match(script, /from step_summary_io import.*write_step_summary/);
+  assert.match(script, /from step_summary_io import.*md_escape/);
 });
 
 test('the script reads the committed sample and registry, not CLI-supplied ids', () => {

@@ -57,7 +57,7 @@ from dataclasses import dataclass, field
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from step_summary_io import write_step_summary  # noqa: E402
+from step_summary_io import md_escape, write_step_summary  # noqa: E402
 from validate_marketplace_lib.checks_schema import PRESET_DIRS, THEME_GLOB  # noqa: E402
 
 # Bounded, fixed list of this repo's own JSON surfaces -- never derived from
@@ -198,7 +198,7 @@ def render_summary_md(result: FuzzResult) -> str:
         lines.append("")
         lines.append("**Errors:**")
         for err in result.errors:
-            lines.append(f"- {err}")
+            lines.append(f"- {md_escape(err)}")
     return "\n".join(lines) + "\n"
 
 

@@ -304,6 +304,33 @@ class TestSummaryRendering:
         assert "**Errors:**" in md
         assert "registry.json" in md
 
+    def test_markdown_summary_escapes_hostile_dashboard_names(self, tmp_path):
+        """render_summary_md must not render PR-controlled paths raw (#1178 class).
+
+        validate-json.yml runs on every PR, and the dashboard directory name
+        a PR adds is attacker-chosen subject only to Git ref-name rules
+        (backticks, pipes, brackets, angle brackets and & all survive). The
+        error messages quote that name, and render_summary_md writes them
+        into the run's $GITHUB_STEP_SUMMARY; unescaped, a hostile name
+        breaks out of any inline-code span, splits a table row and plants
+        live link syntax on the Summary page a maintainer reads while
+        triaging the failing gate.
+        """
+        # No '/' in the name: Git paths cannot contain the separator.
+        hostile = 'ev`il|[b](https:evil.example) <i>'
+        root = _make_repo(tmp_path, {"items": [], "presets": []})
+        _write(
+            os.path.join(root, "dashboards", hostile, "dashboard.json"),
+            "{not valid json",
+        )
+        result = _mod.run_validation(root)
+        md = _mod.render_summary_md(result)
+        assert result.errors, "the hostile dashboard must produce an error to render"
+        assert "ev&#96;il" in md, "the backtick must render as an entity, not raw"
+        assert "\\|" in md, "the pipe must be escaped so a table cell cannot split"
+        assert "[b](https:evil.example)" not in md, "live link syntax must not render"
+        assert "<i>" not in md, "raw HTML must not render"
+
     def test_json_summary_is_single_bounded_line(self, tmp_path):
         root = _make_repo(tmp_path, {"items": [], "presets": []})
         result = _mod.run_validation(root)

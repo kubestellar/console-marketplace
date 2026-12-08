@@ -60,6 +60,25 @@ class TestRenderCategoryMd:
         md = _mod.render_category_md(items, limit=30)
         assert md == "- :x: e1\n- :warning: w1\n"
 
+    def test_escapes_hostile_messages(self):
+        """Both renderers must not write scan messages raw (#1178 class).
+
+        The scan messages quote PR-controlled strings (registry ids, file
+        paths), the per-category files this renderer writes feed the body
+        of the auto-filed [Auto-QA] issues (marketplace-auto-qa.yml's
+        "Create issues for findings" step reads scan-category-*.md into
+        buildBody), and the grouped view goes to $GITHUB_STEP_SUMMARY.
+        Unescaped, a hostile name plants live link syntax in a
+        help-wanted issue and on the Summary page.
+        """
+        hostile = "registry entry 'ev`il|[b](https:evil.example) <i>' is bad"
+        items = {"errors": [hostile], "warnings": [hostile]}
+        md = _mod.render_category_md(items, limit=30)
+        assert "ev&#96;il" in md, "the backtick must render as an entity, not raw"
+        assert "\\|" in md, "the pipe must be escaped so a table cell cannot split"
+        assert "[b](https:evil.example)" not in md, "live link syntax must not render"
+        assert "<i>" not in md, "raw HTML must not render"
+
     def test_truncates_at_limit_with_more_count(self):
         items = {"errors": [f"e{i}" for i in range(35)], "warnings": []}
         md = _mod.render_category_md(items, limit=30)
@@ -83,6 +102,16 @@ class TestRenderCategoryMd:
 
 
 class TestRenderGroupedSummaryMd:
+    def test_escapes_hostile_category_and_messages(self):
+        """The grouped view goes to $GITHUB_STEP_SUMMARY (#1178 class)."""
+        hostile = "ev`il|[b](https:evil.example) <i>"
+        groups = {hostile: {"errors": [f"id '{hostile}' is bad"], "warnings": []}}
+        md = _mod.render_grouped_summary_md(groups, limit=20)
+        assert "ev&#96;il" in md, "the backtick must render as an entity, not raw"
+        assert "\\|" in md, "the pipe must be escaped so a table cell cannot split"
+        assert "[b](https:evil.example)" not in md, "live link syntax must not render"
+        assert "<i>" not in md, "raw HTML must not render"
+
     def test_sorted_by_category_name(self):
         groups = {
             "zeta": {"errors": ["e1"], "warnings": []},

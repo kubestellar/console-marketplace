@@ -53,7 +53,7 @@ from dataclasses import dataclass, field
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from step_summary_io import write_step_summary  # noqa: E402
+from step_summary_io import md_escape, write_step_summary  # noqa: E402
 
 # Reuse the canonical schema-check logic (issue #789) instead of
 # re-deriving the same `format`/`name`/`cards`/`card_type`/`position` rules,
@@ -214,7 +214,7 @@ def render_summary_md(result: ValidationResult) -> str:
         lines.append("")
         lines.append("**Errors:**")
         for err in result.errors:
-            lines.append(f"- {err}")
+            lines.append(f"- {md_escape(err)}")
     return "\n".join(lines) + "\n"
 
 
