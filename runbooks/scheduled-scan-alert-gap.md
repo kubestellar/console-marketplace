@@ -765,6 +765,45 @@ done
    day any more than it did with the second through fourth, and the response
    ladder above still governs.
 
+## Marketplace Contribute funnel: stale tracker links (help-wanted class)
+
+A distinct detection class carried by the same patrol script (issue #1202): a
+registry entry whose `status: "help-wanted"` carries an `issueUrl` pointing at
+a closed issue. Every "Contribute" button the console's Marketplace UI renders
+opens `item.issueUrl` directly (`MarketplaceCard.tsx:171`,
+`MarketplaceRow.tsx:78`), so a stale link dead-ends the contributor funnel at
+a months-old completed tracker. The class has been hand-fixed twice (#1121:
+30 entries at issues closed April-June 2026; #1194: the remaining four
+repointed at fresh trackers #1195-#1198), and the `check-issue-urls` mode is
+the guard holding those fixes.
+
+**Status:** script half landed (mode + 21-assertion regression section in
+`scripts/test_startup_failure_patrol.sh`); the workflow wiring - a job in the
+daily patrol running the mode and filing an issue on findings - is specified
+in #1202 and needs a workflows-capable lane (this lane's token cannot push
+workflow files). Until the wiring lands, the manual check below is the
+detector.
+
+**Scope note:** the 33 `status: "available"` entries that still carry closed
+`issueUrls` are deliberately out of scope - that is #1121's documented
+history decision (the links record where each card's implementation was
+tracked), and the mode's status filter encodes the ruling: only help-wanted
+entries promise live work.
+
+### Detecting it manually
+
+```bash
+REPOSITORY=kubestellar/console-marketplace   GH=gh scripts/startup_failure_patrol.sh check-issue-urls
+```
+
+Stale entries print one line each (`- registry entry `id` points at <url>,
+which is **closed** - the Contribute button for this entry dead-ends at a
+closed tracker`), under a header naming the repository and detection
+timestamp; a clean window prints nothing. The mode exits 0 in both cases -
+closed trackers are the output, not a failure - and exits 1 only when the
+registry cannot be parsed, an `issueUrl` is off the pinned shape, or the API
+query itself fails, so a dead check never reports a false all-clear.
+
 ## Scheduled workflow liveness (never-started class)
 
 Every alerting layer this repository has is event-driven:
