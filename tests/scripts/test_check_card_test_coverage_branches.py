@@ -24,9 +24,11 @@ independent branches of the script that were not directly exercised:
 
 from __future__ import annotations
 
+import os
 import re
 import sys
 import tempfile
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -39,6 +41,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_check_card_test_coverage import (  # noqa: E402
     CardCoverageScriptHarness,
     INDEX_TSX,
+    SCRIPT_SOURCE,
     TEST_TSX,
     _run_git,
 )
@@ -139,3 +142,57 @@ class TestCheckCardTestCoverageBranches(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestReportPathOverride(unittest.TestCase):
+    """The gate script's REPORT_PATH env override (issue #1220's gate half).
+
+    The shell suite (scripts/test_check-card-test-coverage.sh) pins the
+    same contract from the shell side; these tests pin it from the python
+    side, where the harness already exists, and cover the two arms the
+    shell suite cannot exercise without writing the shared /tmp path:
+    the override changes where the report lands, and the default is
+    still the shared path when the override is unset (asserted in
+    source, not by writing /tmp).
+    """
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name)
+        self.harness = CardCoverageScriptHarness(self.tmp)
+        self.report = self.tmp / "report.md"
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def test_report_path_override_lands_the_report_there(self) -> None:
+        # REPORT_PATH names where the report must land; the run's stdout
+        # still cats it, so the gap signal is unchanged.
+        self.harness.add_head_files({
+            "web/src/components/cards/override-card/index.tsx": INDEX_TSX,
+        })
+        script_path = self.harness.repo / "scripts" / "check-card-test-coverage.sh"
+        env = os.environ.copy()
+        env["REPORT_PATH"] = str(self.report)
+        result = subprocess.run(
+            ["bash", str(script_path), "origin/main"],
+            cwd=self.harness.repo, env=env,
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(result.returncode, 0, msg=result.stderr)
+        self.assertIn("gap_count=1", result.stdout)
+        self.assertTrue(self.report.exists(), "report must land at REPORT_PATH")
+        self.assertIn("override-card", self.report.read_text())
+
+    def test_report_path_default_is_the_shared_tmp_path(self) -> None:
+        # The override is additive: with REPORT_PATH unset, the REPORT
+        # line must still default to the shared /tmp path the workflow's
+        # PR-comment step and GITHUB_STEP_SUMMARY append read back.
+        # Pinned in source rather than by writing /tmp, so the test
+        # cannot collide with a foreign-owned file at that path.
+        script_text = SCRIPT_SOURCE.read_text()
+        self.assertIn(
+            'REPORT="${REPORT_PATH:-/tmp/card-test-coverage-gaps.md}"',
+            script_text,
+            "the default report path changed; the workflow's report-reading steps must be updated in the same change",
+        )

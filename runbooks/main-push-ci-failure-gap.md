@@ -56,6 +56,52 @@ gh run list --repo kubestellar/console-marketplace --branch main --event push \
 If a failure is found, open a `[operations]`- or role-appropriate issue immediately
 (do not assume someone else has already noticed) and link the failing run.
 
+## Closing the Auto-Filed Issue After Recovery (issue #1210)
+
+The monitor's issue lifecycle is asymmetric: `workflow-failure-issue.yml`
+opens an issue on a failing run and comments on every later failure, but
+nothing in the repository closes the issue when the watched workflow goes
+green again. The auto-filed body's own step 3 ("**Do not close** this issue
+until the workflow passes on `main`") names a close condition that only a
+human or an agent session can execute. Measured on the Python Unit Tests
+collateral-close class alone, that hand-close fired five times in three
+days ([#1148](https://github.com/kubestellar/console-marketplace/issues/1148),
+[#1163](https://github.com/kubestellar/console-marketplace/issues/1163),
+[#1184](https://github.com/kubestellar/console-marketplace/issues/1184),
+[#1187](https://github.com/kubestellar/console-marketplace/issues/1187),
+[#1191](https://github.com/kubestellar/console-marketplace/issues/1191)),
+and [#1208](https://github.com/kubestellar/console-marketplace/issues/1208)
+stayed in the actionable queue for hours after its close condition was met
+(workflow green on `main` at 09:43:41Z), inviting a duplicate triage.
+
+**Until the recovery-close job lands** (the exact `close-on-recovery` job
+spec is in issue
+[#1210](https://github.com/kubestellar/console-marketplace/issues/1210); it
+needs a `workflows`-permission lane because it edits
+`.github/workflows/workflow-failure-issue.yml`), close these issues by hand
+once BOTH hold:
+
+1. The watched workflow's latest `push`-to-`main` run (or `schedule`/
+   `workflow_dispatch` run, for the scheduled legs) completed `success` —
+   verify against the run the issue's comment trail names, not just a
+   local re-run, so the green run actually exercised the same workflow
+   file on `main`:
+   ```bash
+   gh run list --repo kubestellar/console-marketplace --branch main --event push \
+     --json name,conclusion,createdAt,databaseId \
+     --jq '.[] | select(.conclusion=="success") | select(.name=="<workflow name>")' | head -1
+   ```
+2. The failure's root cause is actually resolved (for the collateral-close
+   class below, that means the protected tracker is OPEN again — a green
+   run with the tracker still closed is the guard's next red, not a
+   recovery), and the closing comment names the green run.
+
+A `workflow-failure` issue whose close condition is met but which stays
+open is not free: it occupies the actionable queue, invites duplicate
+triage, and hides the SLO's "met" claim from the issue list alone. When
+closing, leave one comment naming the green run so the close is auditable
+without re-deriving it from the Actions history.
+
 ## Failure Class: Closing-Keyword Collateral Close (2026-12-07, #1163)
 
 `Validator Unit Tests` can fail on `main` with no code defect at all: a
