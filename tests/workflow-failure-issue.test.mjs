@@ -752,16 +752,70 @@ test('the watcher files under the distinct monitor-down label and freezes the is
 });
 
 // The monitor's issue-lifecycle gap (issue #1210): workflow-failure-issue.yml
-// files an issue on a failing run and comments on every later failure, but
-// nothing closes the issue when the watched workflow goes green again — the
-// auto-filed body's own "Do not close until the workflow passes on main"
-// names a condition only a human or agent session executes. Five hand-closes
-// in three days (#1148/#1163/#1184/#1187/#1191) and #1208 sitting actionable
-// for hours after recovery are the measured cost. Until the close-on-recovery
-// job lands (spec in #1210, workflow-file half needs a workflows-permission
-// lane), the runbooks must carry the manual procedure so the hand-close is at
-// least documented, discoverable, and pinned to the same evidence the
-// closing comment must name.
+// files an issue on a failing run and comments on every later failure, and
+// historically nothing closed the issue when the watched workflow went green
+// again — the auto-filed body's own "Do not close until the workflow passes
+// on main" named a condition only a human or agent session executed. Five
+// hand-closes in three days (#1148/#1163/#1184/#1187/#1191) and #1208 sitting
+// actionable for hours after recovery were the measured cost. The structural
+// fix landed per issue #1222 (the workflow-file remainder of #1210): the
+// close-on-recovery job. These tests pin that the job exists, that its gate
+// mirrors the open-issue job's watched-leg admission with `success` instead
+// of `failure`, and that the runbooks record the landed state while keeping
+// the manual fallback procedure.
+
+test('the close-on-recovery job exists and mirrors the open-issue gate with success (issues #1210/#1222)', () => {
+  assert.ok(
+    /^  close-on-recovery:/m.test(workflow),
+    'workflow-failure-issue.yml lost its close-on-recovery job; the monitor files issues it never closes again (issues #1210/#1222)',
+  );
+  const openIssueJob = workflow.split('  open-issue:', 2)[1].split('\n  close-on-recovery:', 1)[0];
+  const closeJob = workflow.split('  close-on-recovery:', 2)[1].split('\n\npermissions:', 1)[0];
+  const gateOf = (job) => job.split("if: >-\n", 2)[1].split('\n    steps:', 1)[0].replace(/\s+/g, ' ').trim();
+  const openGate = gateOf(openIssueJob);
+  const closeGate = gateOf(closeJob);
+  assert.ok(
+    openGate.startsWith("github.event.workflow_run.conclusion == 'failure'"),
+    'the open-issue job no longer gates on failure; re-derive the close-on-recovery gate mirror',
+  );
+  // The close-on-recovery gate mirrors the open-issue gate's watched-leg
+  // admission exactly, with `success` instead of `failure`. It may add a
+  // leading `github.event_name == 'workflow_run' &&` guard (harmless: the
+  // workflow only ever runs on workflow_run), but the watched-leg logic
+  // itself must not drift.
+  const stripEventNameGuard = (gate) => gate.replace(/^github\.event_name == 'workflow_run' && /, '');
+  assert.equal(
+    stripEventNameGuard(closeGate),
+    openGate.replace("conclusion == 'failure'", "conclusion == 'success'"),
+    'the close-on-recovery job gate must mirror the open-issue job gate exactly with success instead of failure, so a green PR-preview run can never close a main-push failure issue (issue #1222)',
+  );
+});
+
+test('the close-on-recovery search matches the open-issue dedup search exactly (issues #1210/#1222)', () => {
+  const closeJob = workflow.split('  close-on-recovery:', 2)[1];
+  assert.ok(
+    /gh issue close "\$ISSUE_NUMBER" --repo "\$REPOSITORY"/.test(closeJob),
+    'the close-on-recovery job no longer closes the found issue; the lifecycle gap is back (issue #1222)',
+  );
+  assert.ok(
+    /--comment "The \$\{WORKFLOW_NAME\} workflow completed green again/.test(closeJob),
+    'the close-on-recovery job must leave a comment naming the green run so the close is auditable (issue #1222)',
+  );
+  // The search block must stay byte-identical to the open-issue job's dedup
+  // search: same label, same in:title search, same exact-title jq filter.
+  const searchBlock = (jobText) => {
+    const start = jobText.indexOf('gh issue list');
+    assert.ok(start !== -1, 'a job lost its gh issue list search; the close cannot drift from the creation side');
+    return jobText.slice(start, jobText.indexOf('--jq', start))
+      + jobText.slice(jobText.indexOf("--jq", start), jobText.indexOf('\n          )', start));
+  };
+  const openIssueJob = workflow.split('  open-issue:', 2)[1].split('\n  close-on-recovery:', 1)[0];
+  assert.equal(
+    searchBlock(closeJob).replace(/\s+/g, ' '),
+    searchBlock(openIssueJob).replace(/\s+/g, ' '),
+    'the close-on-recovery search drifted from the open-issue dedup search; the close can miss or hit issues the creation side would not (issue #1222)',
+  );
+});
 
 test('the main-push runbook documents the manual recovery-close procedure (issue #1210)', () => {
   const gapRunbook = readFileSync(
@@ -770,11 +824,15 @@ test('the main-push runbook documents the manual recovery-close procedure (issue
   );
   assert.ok(
     /## Closing the Auto-Filed Issue After Recovery/.test(gapRunbook),
-    'the "Closing the Auto-Filed Issue After Recovery" section was removed; the monitor files issues it never closes, so the manual procedure must stay documented until the close-on-recovery job lands (issue #1210)',
+    'the "Closing the Auto-Filed Issue After Recovery" section was removed; the fallback procedure for a close-on-recovery job that misses must stay documented (issue #1210)',
   );
   assert.ok(
     /close-on-recovery/.test(gapRunbook),
-    'the runbook no longer points at the close-on-recovery job spec in issue #1210; a lane picking up the workflow half loses its pointer',
+    'the runbook no longer points at the close-on-recovery job; the landed state and the fallback procedure must stay linked (issues #1210/#1222)',
+  );
+  assert.ok(
+    /The recovery-close job has landed/.test(gapRunbook),
+    'the runbook no longer records the close-on-recovery job as landed; docs describing a gap that is fixed are the #1074 failure mode (issue #1222)',
   );
   assert.ok(
     /The watched workflow's latest .push.-to-.main. run \(or .schedule/.test(
@@ -790,8 +848,8 @@ test('the scheduled-scan runbook hands the recovery close to the main-push proce
     'utf8',
   );
   assert.ok(
-    /does NOT close itself\s*when the workflow recovers/.test(scanRunbook),
-    'scheduled-scan-alert-gap.md no longer states that the monitor-filed issue does not close itself on recovery; the Verifying Recovery step must keep the lifecycle gap visible (issue #1210)',
+    /closes itself once\s*the workflow recovers/.test(scanRunbook),
+    'scheduled-scan-alert-gap.md no longer states that the monitor-filed issue closes itself on recovery; the Verifying Recovery step must keep the landed close-on-recovery job visible (issues #1210/#1222)',
   );
   assert.ok(
     /main-push-ci-failure-gap\.md.*Closing the\s*Auto-Filed Issue After Recovery/.test(

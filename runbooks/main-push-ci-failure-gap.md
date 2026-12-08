@@ -58,12 +58,12 @@ If a failure is found, open a `[operations]`- or role-appropriate issue immediat
 
 ## Closing the Auto-Filed Issue After Recovery (issue #1210)
 
-The monitor's issue lifecycle is asymmetric: `workflow-failure-issue.yml`
-opens an issue on a failing run and comments on every later failure, but
-nothing in the repository closes the issue when the watched workflow goes
+The monitor's issue lifecycle was asymmetric: `workflow-failure-issue.yml`
+opened an issue on a failing run and commented on every later failure, but
+nothing in the repository closed the issue when the watched workflow went
 green again. The auto-filed body's own step 3 ("**Do not close** this issue
-until the workflow passes on `main`") names a close condition that only a
-human or an agent session can execute. Measured on the Python Unit Tests
+until the workflow passes on `main`") named a close condition that only a
+human or an agent session could execute. Measured on the Python Unit Tests
 collateral-close class alone, that hand-close fired five times in three
 days ([#1148](https://github.com/kubestellar/console-marketplace/issues/1148),
 [#1163](https://github.com/kubestellar/console-marketplace/issues/1163),
@@ -74,12 +74,14 @@ and [#1208](https://github.com/kubestellar/console-marketplace/issues/1208)
 stayed in the actionable queue for hours after its close condition was met
 (workflow green on `main` at 09:43:41Z), inviting a duplicate triage.
 
-**Until the recovery-close job lands** (the exact `close-on-recovery` job
-spec is in issue
-[#1210](https://github.com/kubestellar/console-marketplace/issues/1210); it
-needs a `workflows`-permission lane because it edits
-`.github/workflows/workflow-failure-issue.yml`), close these issues by hand
-once BOTH hold:
+**The recovery-close job has landed**: `workflow-failure-issue.yml` now
+carries a `close-on-recovery` job (landed per issue
+[#1222](https://github.com/kubestellar/console-marketplace/issues/1222), the
+workflow-file remainder of the #1210 finding) that closes the matching open
+`workflow-failure` issue within one `workflow_run` event of the watched
+workflow completing green on the same leg again, with a comment naming the
+green run. The hand procedure below stays as the fallback and as the
+verification rule the job encodes: close once BOTH hold:
 
 1. The watched workflow's latest `push`-to-`main` run (or `schedule`/
    `workflow_dispatch` run, for the scheduled legs) completed `success` —
