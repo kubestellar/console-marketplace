@@ -200,11 +200,12 @@ aspirational, already-healthy state:
   auto-filed issue #1208, and the reopen at 09:23:17Z followed the
   main-push runbook's triage steps, with two further sweep closes and
   reopens inside the following half hour - and then an afternoon
-  close/reopen war, the likely-done sweep closing the tracker eleven more
-  times 09:57Z-14:38Z while the liveness guard reddened two more
-  push-to-main runs, the monitor auto-filing issue #1224 for the second;
-  the war and its deadlock are diagnosed in issue #1225, and the tracker
-  was open again at the fifth-pass verification, reopened 14:44:51Z),
+  close/reopen war, the likely-done sweep closing the tracker twenty more
+  times 09:57Z-15:02Z (24 closes on the day against 24 reopens) while the
+  liveness guard reddened four more push-to-main runs, the monitor
+  auto-filing issue #1224 for the 12:28Z red; the war and its deadlock are
+  diagnosed in issue #1225, and the tracker was open again at the
+  fifth-pass verification, reopened 15:04:15Z),
   still cleared with no repository change
   here. The revisit criterion is now explicit in the runbook's response section: a
   burst day on which 100% of this repository's `pull_request_target` runs fail

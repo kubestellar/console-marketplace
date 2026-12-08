@@ -642,7 +642,7 @@ further sweep-driven closes followed the reopen in the next twenty minutes
 sweep re-targeting the tracker, the same loop shape #1185 took on the morning's
 first rotation. The close-reopen history stood at that point at fourteen closes
 of #1171, three of #1185, four of #1192; the afternoon war below took the
-re-filed tracker's own day total to twenty.
+re-filed tracker's own day total to twenty-four.
 
 **The fifth day's record PR survived one supersession misfire and re-landed.**
 PR #1203 (the fifth-day record, head 8906d2d) was closed unmerged at ~06:0xZ by
@@ -711,26 +711,40 @@ boundary note above), but it converts the collateral close into an actionable
 CI failure with the recovery command in the failure message itself.
 
 **The morning's two sweep closes became an afternoon close/reopen war, and the
-guard reddened `main` twice while it ran.** After the 09:43:23Z reopen the
+guard reddened `main` four times while it ran.** After the 09:43:23Z reopen the
 tracker did not hold: the likely-done sweep (the fourth collateral-close
 vector, recorded as a failure class in
 [main-push-ci-failure-gap.md](./main-push-ci-failure-gap.md) and diagnosed as
 [issue #1225](https://github.com/kubestellar/console-marketplace/issues/1225))
-closed it eleven more times between 09:57:04Z and 14:38:30Z, each reopen
-carrying fresh evidence (the reopens are the liveness machinery and agent
-sessions; every close actor the same bot identity), with two
+closed it twenty more times between 09:57:04Z and 15:02:11Z (24 closes on the
+day, 04:36:15Z-15:02:11Z, against 24 reopens, the last at 15:04:15Z; cadence
+2-9 minutes, every state-change actor the same bot identity - the reopens are
+the liveness machinery and agent sessions), with four
 `push`-to-`main` `Python Unit Tests` runs reddening on the tracker-contract
 liveness arm while the tracker was closed at run time -
+[run 48039517902](https://github.com/kubestellar/console-marketplace/actions/runs/48039517902)
+(10:25:19Z on `a2d0d02`, the #1212 merge, subtest 18 - the 10:12:07Z close
+held through the run, reopened 10:33:40Z),
+[run 48045734124](https://github.com/kubestellar/console-marketplace/actions/runs/48045734124)
+(11:02:20Z on `396350c`, the #1221 merge, subtest 18 - the 11:02:11Z close
+landed nine seconds before the run started),
 [run 48059959213](https://github.com/kubestellar/console-marketplace/actions/runs/48059959213)
-(12:28:18Z, subtest 18) and
+(12:28:18Z on `a6b3cd6`, the #1223 merge, subtest 18 - the 12:08:45Z close
+held through the run, reopened 13:01:14Z) and
 [run 48083786553](https://github.com/kubestellar/console-marketplace/actions/runs/48083786553)
-(14:38:19Z, subtest 18) - the monitor auto-filing
+(14:38:19Z on `57ce14d`, the #1227 merge - the likely-done-sweep runbook's own
+landing, subtest 18 - the 14:38:30Z close landed eleven seconds after the run
+started) - the monitor auto-filing
 [issue #1224](https://github.com/kubestellar/console-marketplace/issues/1224)
-for the second of them. The close/reopen history of the re-filed tracker
-therefore stands at 20 closes and 19 reopens on the day (the runbook's
-earlier tally of "four closes of #1192" was the 09:43Z snapshot; the war
-figure is the timeline's count, 09:04Z-14:38Z), and the tracker was open at
-the ~15:0xZ fifth-pass verification, reopened 14:44:51Z. The war's deadlock
+for the 12:28Z red and commenting the 14:39Z red on it. The green runs between
+them (09:43:19Z on `1e274f6`, 09:53:19Z on `d9f5d00`, 10:56:18Z on `8ac3614`,
+11:57:16Z on `904ed1c`) are the moments the reopen side held the tracker open
+across a push - the guard's own pass/fail pattern measuring the war. The
+close/reopen history of the re-filed tracker therefore stands at 24 closes
+and 24 reopens on the day (the runbook's earlier tally of "four closes of
+#1192" was the 09:43Z snapshot; the war figure is the timeline's count,
+04:36Z-15:02Z), and the tracker was open at the ~15:0xZ fifth-pass
+verification, reopened 15:04:15Z. The war's deadlock
 shape - the guard requires the tracker open, the recovery-close job from
 PR #1223 requires a green run, the sweep keeps closing the tracker - is
 recorded with its diagnosis in issue #1225; nothing repo-side can stop the
