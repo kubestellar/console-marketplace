@@ -187,7 +187,7 @@ Marketplace contributions are config-only, but you should still validate them be
 
 ### Prerequisites
 
-- **Python 3** (Python 3.6+ recommended) — the marketplace validator uses only standard library modules, no pip dependencies required
+- **Python 3.7+** (CI runs 3.11) — the marketplace validator uses only standard library modules, no pip dependencies required. 3.7 is a hard floor, not a preference: the validator's duplication and pinned-content checks call `subprocess.run(..., capture_output=True, text=True)`, and those keyword arguments exist only from Python 3.7 onward — on 3.6 the local command below raises `TypeError` before producing a single finding.
 - **Git**
 - A local checkout of [`kubestellar/console`](https://github.com/kubestellar/console) for `--mode cross-repo`, local Marketplace UI testing, and TypeScript unit tests
 - **Node.js 22.x** when working with the Console checkout (matches the current Console dev/CI environment)
