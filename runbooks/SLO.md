@@ -205,7 +205,18 @@ aspirational, already-healthy state:
   liveness guard reddened four more push-to-main runs, the monitor
   auto-filing issue #1224 for the 12:28Z red; the war and its deadlock are
   diagnosed in issue #1225, and the tracker was open again at the
-  fifth-pass verification, reopened 15:04:15Z),
+  fifth-pass verification, reopened 15:04:15Z - then a fifth
+  collateral-close vector closed it on a keyword-free merge (PR #1231's
+  Development-side link, prow closing at 16:51:18Z three seconds after
+  the 16:51:15Z merge; no closing keyword in the PR body, its commits,
+  or the merge commit, `lifecycle/frozen` notwithstanding) and the flap
+  re-fired past the freeze to 28 closes against 27 reopens on the day by
+  17:42Z, reddening the 16:51Z push run 48111095463 on the liveness arm;
+  the fifth vector and the flap are recorded in the runbook's Dec-8
+  continuation section and the rotation deliverable is issue #1233; the
+  day closed the day's count at 71 of 71 in-class runs through the
+  16:06:13Z event at the ~17:40Z verification, the sixth consecutive
+  100% day),
   still cleared with no repository change
   here. The revisit criterion is now explicit in the runbook's response section: a
   burst day on which 100% of this repository's `pull_request_target` runs fail

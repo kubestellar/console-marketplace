@@ -298,3 +298,60 @@ for a `labeled` event within seconds of the `closed` event, same actor):
 the sweep's misfire visible on the next push. The writing rules in the
 closing-keyword section do not apply here (no keyword is involved); the
 defense is the registry itself plus the triage loop above.
+
+
+## Failure Class: Development-Link Collateral Close (2026-12-08, #1192's 25th close, issue #1233)
+
+`Validator Unit Tests` can fail on `main` with no code defect, no closing
+keyword, and no sweep label: a PR opened by the hive relay carries a
+Development-side `connected` link from the PR to a protected tracker
+(attached at PR-open time, one second after creation), and merging the
+linked PR into the default branch closes the linked issue through the
+link alone. Measured on the burst count-record tracker #1192: PR #1231
+(merged 16:51:15Z) had a `Refs`-only body line, two commit messages whose
+tracker citations say "deliberately not a closing keyword", and no closing
+keyword anywhere in its submitted text, its commits, or prow's merge
+commit - yet its `closingIssuesReferences` showed the tracker, because the
+relay's `connected` event (15:19:19Z, on the PR's own timeline) had linked
+them, and `kubestellar-prow[bot]` closed the tracker at 16:51:18Z, three
+seconds after the merge.
+
+**Why the existing guards cannot see it.** The closing-keyword collision
+suite scans commit messages and PR bodies for keyword adjacency; the
+PR-side liveness arm fetches the tracker state on the PR's own runs. A
+Development link is neither: it is a timeline event on the PR, attached
+hive-side at open, invisible to every text surface the discipline audits.
+The PR author did everything the closing-keyword section prescribes and
+the close happened anyway - this is the first vector in the chain that
+text discipline cannot prevent.
+
+**Triage.** If the failing test is the tracker-liveness arm (subtest 18,
+"the relay-rewrite vector" in `tests/closing-keyword-tracker-collision.test.mjs`)
+and the tracker's timeline shows a close at the same second as a merge
+with no `hive/likely-done` label preceding it:
+
+1. Check the merged PR's own timeline for a `connected` event at
+   PR-open time (`gh api repos/kubestellar/console-marketplace/issues/<PR>/events`):
+   a `connected` event with no closing keyword in the PR's text is this
+   class. `lifecycle/frozen` on the tracker does not prevent it (the
+   label blocks `stale.yml`, not a Development-linked merge close).
+2. Reopen the tracker if its own close condition is unmet (for the burst
+   count-record class: a patrol window with zero in-class
+   `pull_request_target` runs, verified per repo) - and expect the
+   likely-done sweep to keep trading it (the 2026-12-08 flap ran to 28
+   closes against 27 reopens on the day). The guard's red follows the
+   flap: every `Python Unit Tests` run starting while the tracker is
+   closed reds; every run starting while it is open passes.
+3. The durable repair is the rotation the chain has needed at every
+   vector so far - file a fresh tracker under the patrol's dedup title
+   (from a moment the old one is closed) and rotate the contract
+   citation, tracked for this instance in
+   [issue #1233](https://github.com/kubestellar/console-marketplace/issues/1233).
+4. The link attachment itself is hive-side (the opening relay attaches
+   it; the PR author cannot see or remove it), the same owner-side
+   boundary the Likely-Done section records for the sweep.
+
+**Prevention.** None repo-side: the link is not text any commit or body
+carries, so no repo-side scan can catch it pre-merge. The defense is the
+same registry liveness arm - it converts the close into the red that
+names the recovery command - plus the rotation loop above.
