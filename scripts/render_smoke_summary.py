@@ -60,7 +60,7 @@ from dataclasses import dataclass, field
 # this script, not beside the caller's CWD.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from step_summary_io import write_step_summary  # noqa: E402
+from step_summary_io import md_escape, write_step_summary  # noqa: E402
 from validate_marketplace_lib.checks_schema import get_registry_entries  # noqa: E402
 
 # The data-driven sample the render-smoke spec iterates (see the workflow's
@@ -249,7 +249,7 @@ def render_summary_md(result: SmokeResult) -> str:
         lines.append("")
         lines.append("**Findings:**")
         for finding in result.unresolved:
-            lines.append(f"- {finding}")
+            lines.append(f"- {md_escape(finding)}")
     return "\n".join(lines) + "\n"
 
 

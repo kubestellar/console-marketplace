@@ -183,6 +183,24 @@ class TestRendering:
         assert "**Errors:**" in md
         assert "registry.json: boom" in md
 
+    def test_summary_md_escapes_hostile_corpus_paths(self):
+        """render_summary_md must not render PR-controlled paths raw (#1178 class).
+
+        fuzz.yml runs on every PR, and the corpus file names the fuzzer
+        iterates come from the tree a PR controls (any bytes except '/' and
+        NUL in a name). The error messages quote those paths and
+        render_summary_md writes them into the run's $GITHUB_STEP_SUMMARY;
+        unescaped, a hostile name plants live link syntax and raw HTML on
+        the Summary page a maintainer reads while triaging the failing gate.
+        """
+        hostile = 'card-presets/ev`il|[b](https:evil.example) <i>.json: boom'
+        result = _mod.FuzzResult(corpus_failed=1, errors=[hostile])
+        md = _mod.render_summary_md(result)
+        assert "ev&#96;il" in md, "the backtick must render as an entity, not raw"
+        assert "\\|" in md, "the pipe must be escaped so a table cell cannot split"
+        assert "[b](https:evil.example)" not in md, "live link syntax must not render"
+        assert "<i>" not in md, "raw HTML must not render"
+
     def test_summary_json_is_single_line_with_fixed_keys(self):
         result = _mod.FuzzResult(
             corpus_count=4,

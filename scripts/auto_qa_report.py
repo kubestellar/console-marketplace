@@ -55,7 +55,7 @@ from collections import defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from step_summary_io import write_step_summary  # noqa: E402
+from step_summary_io import md_escape, write_step_summary  # noqa: E402
 
 # Truncation limits for the two report views. Kept as named constants (were
 # inline magic numbers `30` and `20` in the original heredoc) so the two
@@ -93,9 +93,9 @@ def render_category_md(items: dict, limit: int) -> str:
     """
     lines = []
     for msg in items["errors"][:limit]:
-        lines.append(f"- :x: {msg}\n")
+        lines.append(f"- :x: {md_escape(msg)}\n")
     for msg in items["warnings"][:limit]:
-        lines.append(f"- :warning: {msg}\n")
+        lines.append(f"- :warning: {md_escape(msg)}\n")
 
     total = len(items["errors"]) + len(items["warnings"])
     shown = min(len(items["errors"]), limit) + min(len(items["warnings"]), limit)
@@ -111,11 +111,11 @@ def render_grouped_summary_md(groups: dict, limit: int) -> str:
     for cat in sorted(groups.keys()):
         items = groups[cat]
         total = len(items["errors"]) + len(items["warnings"])
-        lines.append(f"**{cat}** ({total} finding(s))\n")
+        lines.append(f"**{md_escape(cat)}** ({total} finding(s))\n")
         for msg in items["errors"][:limit]:
-            lines.append(f"- {msg}\n")
+            lines.append(f"- {md_escape(msg)}\n")
         for msg in items["warnings"][:limit]:
-            lines.append(f"- {msg}\n")
+            lines.append(f"- {md_escape(msg)}\n")
         shown = min(len(items["errors"]), limit) + min(len(items["warnings"]), limit)
         if total > shown:
             lines.append(f"- ... and {total - shown} more\n")

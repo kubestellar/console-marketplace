@@ -393,6 +393,28 @@ class TestRendering:
         assert "**Findings:**" in _mod.render_summary_md(result)
         assert "- something is wrong" in _mod.render_summary_md(result)
 
+    def test_markdown_escapes_hostile_findings(self):
+        """render_summary_md must not render PR-controlled strings raw (#1178 class).
+
+        console-render-smoke.yml runs on every PR touching the sample, the
+        registry or the presets, and its findings quote sample ids a PR
+        controls (smoke-sample.json is committed content). Unescaped, a
+        hostile id breaks out of any inline-code span, splits a table row
+        and plants live link syntax on the Summary page a maintainer reads
+        while triaging the failing gate.
+        """
+        hostile = 'ev`il|[b](https:evil.example) <i>'
+        result = _mod.SmokeResult()
+        result.unresolved.append(
+            f'smoke-sample.json lists card-preset "{hostile}" '
+            f"but registry.json has no such entry"
+        )
+        md = _mod.render_summary_md(result)
+        assert "ev&#96;il" in md, "the backtick must render as an entity, not raw"
+        assert "\\|" in md, "the pipe must be escaped so a table cell cannot split"
+        assert "[b](https:evil.example)" not in md, "live link syntax must not render"
+        assert "<i>" not in md, "raw HTML must not render"
+
     def test_json_record_is_single_line_fixed_keys(self):
         result = _mod.SmokeResult()
         result.sample_counts = {"dashboard": 3, "card-preset": 34, "theme": 2}
