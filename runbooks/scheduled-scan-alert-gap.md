@@ -75,10 +75,13 @@ on the alert's watch list at all, rather than being added to it by a later PR.
 >   75 in-window `startup_failure` runs — see the incident-class section below,
 >   whose running count record continues on the re-filed tracker
 >   [#1192](https://github.com/kubestellar/console-marketplace/issues/1192)
->   (the burst has now run five consecutive 100% days, Dec-4 through the
->   Dec-8 partial at the ~15:0xZ fifth-pass verification - 64 of 64 in-class
->   runs here that day, all `startup_failure`; see the Dec-8 continuation
->   section for the current snapshot).
+>   (the burst has now run six consecutive 100% days, Dec-4 through the
+>   Dec-8 71-of-71 in-class runs at the ~17:40Z verification, all
+>   `startup_failure`; the tracker spent the Dec-8 afternoon and evening in
+>   a close/reopen flap that reached 28 closes against 27 reopens - the
+>   fifth collateral-close vector and the flap are recorded in the Dec-8
+>   continuation section, and the rotation deliverable is
+>   [issue #1233](https://github.com/kubestellar/console-marketplace/issues/1233)).
 >
 > The "Detecting a Failure Today" table below is retained anyway: it remains the
 > fallback for exactly the window the alerting layer cannot cover — while the monitor
@@ -750,6 +753,44 @@ PR #1223 requires a green run, the sweep keeps closing the tracker - is
 recorded with its diagnosis in issue #1225; nothing repo-side can stop the
 sweep, and the recovery-close job closes issue #1224 on the first green
 `push`-to-`main` run after a reopen holds.
+
+**The war outlived the 15:04Z tally: a fifth collateral-close vector closed
+the tracker on a keyword-free merge, and the flap is the standing state.**
+PR #1231 (the sixth-pass count extension, branch
+`ops/dec8-sixth-pass-count-1192`) was opened 15:19:18Z with the full
+citation discipline - a `Refs`-only body line, two commit messages whose
+1192 citations say "deliberately not a closing keyword", no closing keyword
+anywhere in the submitted text - and yet the opening relay attached a
+Development-side link from the PR to this tracker (`connected` event on the
+PR's timeline, 15:19:19Z, one second after opening; the PR's
+`closingIssuesReferences` therefore shows 1192), and
+`kubestellar-prow[bot]`'s merge at 16:51:15Z closed the tracker at
+16:51:18Z through that link alone. No keyword fired; the
+closing-keyword collision suite's BEFORE-side scan and the PR-side
+liveness arm both had nothing to see, because the link is not text any
+commit or body carries - it is a Development-panel connection attached
+hive-side at PR-open, the fifth collateral-close vector in the chain
+(after the commit-message prose, the PR-body keyword, the relay's
+body-append rewrite, and the claim-metadata sweeps;
+[issue #1233](https://github.com/kubestellar/console-marketplace/issues/1233)
+records the full evidence). `lifecycle/frozen` does not stop it - the
+label blocks `stale.yml`, not a Development-linked merge close. The
+close made the day 25 closes against the 17:32:22Z reopen's 25, and the
+war re-fired past the freeze: closes at 17:41:56Z and later took the
+day to 28 closes against 27 reopens by 17:42Z, the sweep and the reopen
+machinery still trading the tracker at a minutes cadence. `main` is red
+in the same flapping pattern - the 16:51Z push run
+([48111095463](https://github.com/kubestellar/console-marketplace/actions/runs/48111095463),
+created one second after the merge, subtest 18) is the first red of the
+fifth-vector phase, and every `Python Unit Tests` run that starts while
+the tracker is closed reds on the liveness arm while every run that
+starts while it is open passes it. The rotation to a fresh tracker - the
+same repair #1171 -> #1185 -> #1192 each needed - is the tracked
+deliverable in
+[issue #1233](https://github.com/kubestellar/console-marketplace/issues/1233);
+a fresh filing under the patrol's dedup title was deduped into the
+then-open #1192 at 17:40Z, so the rotation waits on a filing moment
+when the tracker is closed or on the owner-side flap fix.
 
 Signature (verified on all three runs): zero jobs (`GET .../runs/<id>/jobs` returns
 `total_count: 0`), zero check runs, and 404 on the run-logs endpoint — a run rejected
