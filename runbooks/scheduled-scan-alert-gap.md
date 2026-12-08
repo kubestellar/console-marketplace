@@ -74,7 +74,10 @@ on the alert's watch list at all, rather than being added to it by a later PR.
 >   [issue #1171](https://github.com/kubestellar/console-marketplace/issues/1171) with
 >   75 in-window `startup_failure` runs — see the incident-class section below,
 >   whose running count record continues on the re-filed tracker
->   [#1192](https://github.com/kubestellar/console-marketplace/issues/1192).
+>   [#1192](https://github.com/kubestellar/console-marketplace/issues/1192)
+>   (the burst has now run five consecutive 100% days, Dec-4 through the
+>   Dec-8 partial at the ~05:15Z verification; see the Dec-8 continuation
+>   section for the current snapshot).
 >
 > The "Detecting a Failure Today" table below is retained anyway: it remains the
 > fallback for exactly the window the alerting layer cannot cover — while the monitor
@@ -510,7 +513,9 @@ first window's edge (the three 09:54Z runs, then the 12:47Z-23:14Z PR
 stream, 57 in-class runs through the 23:14:22Z event at the 23:50Z
 verification, then the 23:58Z triple and Dec-8's runs) is recorded on the
 open tracker instead, the same covered-portion/full-day split the Dec-6
-count took. The tracker's own history is why the record needs the patrol's
+count took; the Dec-8 continuation section below records the fifth
+consecutive 100% day that trail is now climbing. The tracker's own history
+is why the record needs the patrol's
 comment loop rather than a one-shot filing, and it is why this paragraph's
 contract citation names the re-filed tracker: each rotation was forced by
 the merge of a PR whose body citation the opening relay had rewritten
@@ -521,6 +526,45 @@ merge at 01:40Z closed #1185 the same way, redding run 47964499955, issue
 #1191) - the guard working as designed, on the wrong tracker. The
 recurring-close mechanism stays parked owner-side in
 [issue #1182](https://github.com/kubestellar/console-marketplace/issues/1182).
+
+### The 2026-12-08 continuation (the fifth consecutive 100% day)
+
+The condition ran into a **fifth consecutive 100% day**: **all 12
+`pull_request_target` runs on 2026-12-08 through the 04:16:40Z event failed
+`startup_failure`** at the ~05:15Z verification (the day still producing events:
+00:20:18Z-04:16:40Z, four PR-event triples on four branches -
+`ops/count-record-rotate-1187`, `ops/dec6-count-correction-1185`,
+`ops/rotate-record-1192`, `outreach/repoint-funnel-trackers` - each triple one
+`AI Fix with Copilot` + one `Copilot PR Automation` + one `Greetings`, per-workflow
+split 4/4/4; zero-jobs signature re-verified on all six runs of the two newest
+triples, `GET .../runs/<id>/jobs` returning `total_count: 0`). The day's count is
+a snapshot, not a closed total - the same snapshot-to-closed-total drift the
+Dec 4/5/6/7 sections each needed a second pass to correct; every triple so far is
+the PR stream's own push events (the three count-record rotation PRs #1189/#1190/
+#1193 and the funnel-tracker PR #1199), so the count climbs even from the PRs that
+record it. The four-day closed total through the 23:14:22Z Dec-7 bound remains
+223 (49 + 54 + 63 + 57); Dec-7's own day closed at 60 when the 23:58Z triple
+(runs [47949397339](https://github.com/kubestellar/console-marketplace/actions/runs/47949397339)
+and siblings, PR #1188's push) landed after the 23:50Z verification, the seventh
+snapshot extension across the four recorded days.
+
+**The tracker survived its first merge after the second rotation, then lost one
+more close to the same mechanism.** The re-filed tracker
+[#1192](https://github.com/kubestellar/console-marketplace/issues/1192) was
+collateral-closed a fourth time at 04:36:15Z on Dec 8: PR #1193's merge fired the
+`hive-close-on-merge` marker (its own rotation PR - the marker was attached by the
+relay that opened it, not by the PR's Refs-only body), and the reopen at 04:55:42Z
+carried fresh Actions-API evidence rather than a bare reopen (the 04:55Z comment's
+per-repo table, 04:00Z-04:55Z). That makes the tracker's close-reopen history
+fourteen closes of #1171, three of #1185, one of #1192 - the fifth shape the
+owner-side #1182 loop has now produced. The close condition is unchanged and still
+unmet: a patrol window with zero in-class `pull_request_target` runs, verified per
+repo (the 04:55Z comment re-verified all six repos failing in the window; newest
+in-class events Dec 8 03:03Z-05:12Z across the siblings). The patrol's second
+scheduled run is due at its 08:13 UTC cron slot today (its first run was
+2026-12-07T08:25:40Z, ~12 minutes past the slot); when it fires it should comment
+on the open exact-title tracker, not file a duplicate - exactly one open
+exact-title match exists as of the ~05:10Z verification.
 
 Signature (verified on all three runs): zero jobs (`GET .../runs/<id>/jobs` returns
 `total_count: 0`), zero check runs, and 404 on the run-logs endpoint — a run rejected
@@ -662,6 +706,11 @@ done
    with all 75 in-window runs (see the Dec-7 continuation section above), and
    the running record for what came after that first window is the re-filed
    tracker [issue #1192](https://github.com/kubestellar/console-marketplace/issues/1192).
+   A fifth consecutive 100% day followed (2026-12-08, 12 of 12 runs through
+   the 04:16:40Z event at the ~05:15Z verification - see the Dec-8
+   continuation section); the classification did not change with the fifth
+   day any more than it did with the second through fourth, and the response
+   ladder above still governs.
 
 ## Scheduled workflow liveness (never-started class)
 
