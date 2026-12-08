@@ -77,7 +77,7 @@ jobs:
           # A multi-match emits [number, warning]; echo the warning to
           # the run log and keep only the number.
           EXISTING="$(printf '%s\n' "$MATCHES" | jq -r 'if type == "array" then (if length == 2 then .[1], (.[0] | tostring) elif length == 1 then (.[0] | tostring) else empty end) else . end' || true)"
-          if printf '%s\n' "$EXISTING" | grep -q '^::warning::'; then
+          if grep -q '^::warning::' <<< "$EXISTING"; then
             printf '%s\n' "$EXISTING" | sed -n 's/^::warning:://p'
             EXISTING="$(printf '%s\n' "$EXISTING" | grep -v '^::warning::')"
           fi
@@ -258,7 +258,7 @@ jobs:
           # A multi-match emits [number, warning]; echo the warning to
           # the run log and keep only the number.
           ISSUE_NUMBER="$(printf '%s\n' "$MATCHES" | jq -r 'if type == "array" then (if length == 2 then .[1], (.[0] | tostring) elif length == 1 then (.[0] | tostring) else empty end) else . end' || true)"
-          if printf '%s\n' "$ISSUE_NUMBER" | grep -q '^::warning::'; then
+          if grep -q '^::warning::' <<< "$ISSUE_NUMBER"; then
             printf '%s\n' "$ISSUE_NUMBER" | sed -n 's/^::warning:://p'
             ISSUE_NUMBER="$(printf '%s\n' "$ISSUE_NUMBER" | grep -v '^::warning::')"
           fi
