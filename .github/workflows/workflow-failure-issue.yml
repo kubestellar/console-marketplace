@@ -194,3 +194,51 @@ jobs:
             --body-file "$BODY_FILE"
 
           rm -f "$BODY_FILE"
+
+  close-on-recovery:
+    # Recovery half of the monitor's issue lifecycle (issue #1210, landed
+    # per issue #1222): the open-issue job above files on failure; this
+    # closes the matching issue once the SAME watched workflow completes
+    # green on the same leg again. The gate mirrors the open-issue job's
+    # trigger admission exactly (same watched-leg logic including the
+    # watcher-name arm, `success` instead of `failure`), so a green PR-preview
+    # run can never close a main-push failure issue. The search block is
+    # byte-identical to the open-issue job's dedup search (same label, same
+    # in:title search, same exact-title jq filter), so the close cannot drift
+    # from the creation side.
+    permissions:
+      issues: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      (github.event.workflow_run.event == 'schedule' ||
+       github.event.workflow_run.event == 'workflow_dispatch' ||
+       github.event.workflow_run.name == 'Workflow Failure Watcher' ||
+       (github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_branch == 'main'))
+    steps:
+      - name: Close recovered workflow-failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          WORKFLOW_NAME: ${{ github.event.workflow_run.name }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: |
+          LABEL="workflow-failure"
+          export SEARCH_TITLE="Workflow failure: ${WORKFLOW_NAME}"
+          ISSUE_NUMBER=$(gh issue list \
+            --repo "$REPOSITORY" \
+            --state open \
+            --label "$LABEL" \
+            --search "in:title \"${SEARCH_TITLE}\"" \
+            --json number,title \
+            --jq '.[] | select(.title == env.SEARCH_TITLE) | .number' \
+          )
+          if [ -z "$ISSUE_NUMBER" ]; then
+            echo "No open issue titled: ${SEARCH_TITLE} - nothing to close."
+            exit 0
+          fi
+          gh issue close "$ISSUE_NUMBER" --repo "$REPOSITORY" \
+            --comment "The ${WORKFLOW_NAME} workflow completed green again (${RUN_URL}); closing per this issue's own close condition. Filed by the failure monitor's recovery-close job."
