@@ -3,6 +3,7 @@
 Extracted from scripts/validate_marketplace.py (see issue #670).
 """
 import http.client
+import json
 import ipaddress
 import os
 import re
@@ -473,3 +474,141 @@ def check_download_urls(base, results):
         except Exception as e:
             results.warn("download-url",
                         f"'{item_id}' URL unreachable: {e}")
+
+
+def check_installability(base, results, console_path, *, fetch=None, offline=None):
+    """Verify each card-preset downloadUrl resolves to an installable payload.
+
+    The other fetch-based checks guard proxies: ``check_download_urls``
+    asserts a 200 on HEAD, ``check_pinned_content`` asserts byte equality
+    with the working tree (and can skip visibly on a shallow clone). A
+    renamed, truncated, or wrong-content payload that keeps the URL live
+    passes both, and a payload whose ``card_type`` no longer exists in
+    console's registry installs as an empty card - the exact failure the
+    Marketplace v2 install-links requirement (epic #1079 / issue #1134)
+    exists to prevent.
+
+    This check closes the chain at the act itself: for every registry
+    entry of type ``card-preset``, it fetches the pinned bytes (reusing
+    the SSRF-hardened GET path), parses them, validates the
+    ``kc-card-preset-v1`` schema shape (``format``, ``card_type``,
+    ``title``), and resolves the payload's ``card_type`` against
+    console's card registry. Offline (or on fetch failure) it degrades
+    to the same visible-skip rule as ``check_pinned_content`` so CI on a
+    shallow clone reports the gap instead of failing silently.
+
+    ``fetch`` is injectable so unit tests can stub the network path.
+    """
+    from .checks_schema import get_registry_entries
+    from .ts_parsing import get_all_console_card_types
+
+    cards_dir = os.path.join(console_path, "web/src/components/cards")
+    console_types = get_all_console_card_types(cards_dir, results=results)
+    if not console_types:
+        results.error("installability",
+                      "Console card registry empty or not found under "
+                      f"{cards_dir}; cannot resolve payload card_types")
+        return
+
+    data, err = load_json(os.path.join(base, "registry.json"))
+    if err:
+        return
+
+    if fetch is None:
+        if offline is None:
+            offline = not _network_available()
+        fetch = (lambda url: _fetch_pinned_bytes(url)) if not offline \
+            else (lambda url: (None, "offline: network check skipped"))
+
+    checked = 0
+    for item in get_registry_entries(data):
+        if item.get("type") != "card-preset":
+            continue
+        url = item.get("downloadUrl", "")
+        item_id = item.get("id", "?")
+        m = _RAW_REF_RE.search(url)
+        if not m or not _SHA40_RE.match(m.group("ref") or ""):
+            # Non-SHA-pinned entries download whatever HEAD looks like;
+            # pinned content is the re-pinnable surface this check owns.
+            results.warn("installability",
+                         f"Registry '{item_id}': downloadUrl is not SHA-pinned "
+                         "- skipped")
+            continue
+
+        payload_bytes, reason = fetch(url)
+        if payload_bytes is None:
+            results.warn("installability",
+                         f"Registry '{item_id}': could not fetch payload "
+                         f"({reason}) - skipped")
+            continue
+
+        try:
+            payload = json.loads(payload_bytes.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as e:
+            results.error("installability",
+                          f"Registry '{item_id}': payload is not parseable "
+                          f"JSON ({e})")
+            continue
+        if not isinstance(payload, dict):
+            results.error("installability",
+                          f"Registry '{item_id}': payload is not a JSON object")
+            continue
+
+        issues = []
+        if payload.get("format") != "kc-card-preset-v1":
+            issues.append(f"format must be 'kc-card-preset-v1', got "
+                          f"'{payload.get('format')}'")
+        if not payload.get("card_type"):
+            issues.append("missing or empty 'card_type'")
+        if not payload.get("title"):
+            issues.append("missing or empty 'title'")
+
+        card_type = payload.get("card_type")
+        # Fetched bytes are untrusted input: a malformed payload can carry
+        # a non-string ``card_type`` (list/dict/int), which must be an
+        # installability error, not a TypeError that aborts the whole
+        # nightly run. The check's own input is renamed/truncated/wrong-
+        # content payloads, and the tree-side schema gate only requires
+        # the field to be truthy (checks_schema.check_preset_schema), so
+        # a non-string value can reach the pinned blob.
+        if not isinstance(card_type, str):
+            if card_type:
+                issues.append(f"card_type must be a string, got "
+                              f"{type(card_type).__name__}")
+        elif card_type and card_type not in console_types:
+            # Same ruling as check_card_type_existence's fallback
+            # (checks_console.py): a card_type console does not register is
+            # a recognized CNCF dynamic-card pattern when the payload
+            # declares itself a placeholder (``_placeholder: true``) or the
+            # marketplace carries a local component directory for it;
+            # anything else installs as an empty card and must fail.
+            local_dir = os.path.join(
+                base, "web/src/components/cards", card_type)
+            if payload.get("_placeholder") is True or os.path.isdir(local_dir):
+                # A placeholder entry is not "verified installable": it
+                # installs as an empty card until implemented, so stop
+                # here (like the fetch-failure and non-SHA skip branches)
+                # instead of also falling through to the per-entry ok and
+                # the closing "verified installable" summary.
+                results.warn("installability",
+                             f"Registry '{item_id}': card_type '{card_type}' "
+                             f"is not in the console card registry - "
+                             f"recognized placeholder/local-component "
+                             f"pattern; installs as an empty card until "
+                             f"implemented")
+                continue
+            issues.append(f"card_type '{card_type}' not found in console "
+                          f"card registry - installs as an empty card")
+
+        if issues:
+            results.error("installability",
+                          f"Registry '{item_id}': " + "; ".join(issues))
+        else:
+            results.ok("installability",
+                       f"Registry '{item_id}': payload installs as "
+                       f"'{card_type}'")
+            checked += 1
+
+    if checked:
+        results.ok("installability",
+                   f"{checked} card-preset payloads verified installable")

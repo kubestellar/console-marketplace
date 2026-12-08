@@ -42,6 +42,7 @@ from .checks_console import (
 from .url_safety import (
     check_download_urls as _check_download_urls,
     check_pinned_content as _check_pinned_content,
+    check_installability as _check_installability,
 )
 from .checks_duplication import check_duplication as _check_duplication
 from .checks_controls import check_unified_controls as _check_unified_controls
@@ -84,6 +85,7 @@ def main(
     check_cors_proxy=_check_cors_proxy,
     check_download_urls=_check_download_urls,
     check_pinned_content=_check_pinned_content,
+    check_installability=_check_installability,
     check_duplication=_check_duplication,
     check_unified_controls=_check_unified_controls,
     check_workflow_concurrency=_check_workflow_concurrency,
@@ -176,6 +178,14 @@ def main(
         log("\n=== Nightly Checks ===")
         _t0 = time.perf_counter()
         check_download_urls(base, results)
+        # Installable-target gate (epic #1079's last item, issue #1134):
+        # fetch each card-preset payload and validate the installability
+        # contract (parseable JSON, kc-card-preset-v1 shape, card_type
+        # resolvable in console's registry) instead of the proxies the
+        # other fetch checks guard. Needs the console checkout, so it
+        # runs beside check_cncf_coverage.
+        if console_path:
+            check_installability(base, results, console_path)
         check_registry_staleness(base, results, pin_matches_tree=pin_matches_tree)
         check_theme_consistency(base, results)
         if console_path:
