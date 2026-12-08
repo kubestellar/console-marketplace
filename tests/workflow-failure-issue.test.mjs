@@ -322,10 +322,11 @@ test('the incident-class section rotates the count record to the re-filed tracke
 // consecutive 100% day): the day stood at 12 of 12 in-class runs through the
 // 04:16:40Z event at the ~05:15Z verification, 15 of 15 at the 06:33Z
 // re-verification during the fifth-day record PR's re-land, 21 of 21 through
-// the 07:48:59Z event at the ~08:00Z third pass, and 28 of 28 through the
-// 09:26:10Z event at the ~09:35Z fourth pass, still producing
+// the 07:48:59Z event at the ~08:00Z third pass, 28 of 28 through the
+// 09:26:10Z event at the ~09:35Z fourth pass, and 64 of 64 through the
+// 14:43:00Z event at the ~15:0xZ fifth pass, still producing
 // events - every prior burst day's snapshot needed a second pass to reach its
-// closed total, and this day has now taken the same drift three times. The
+// closed total, and this day has now taken the same drift four times. The
 // tracker took its fourth collateral close at 04:36:15Z (PR #1193's merge
 // firing the relay's hive-close-on-merge marker, the owner-side #1182 loop's
 // fifth shape) and was reopened at 04:55:42Z with fresh per-repo evidence; the
@@ -338,9 +339,17 @@ test('the incident-class section rotates the count record to the re-filed tracke
 // relay-rewrite vector appending a closing keyword to the live PR body after
 // opening), the first caught by the registry liveness test rather than a
 // patrol comment; the monitor auto-filed issue #1208 and the reopen followed
-// the main-push runbook's triage steps. These pins keep the fifth day, its
-// drift trail, the closes, and the misfire-and-re-land on the record so the
-// tracker's history cannot be silently trimmed to the clean rotations.
+// the main-push runbook's triage steps. The afternoon that followed became a
+// close/reopen war: the likely-done sweep (issue #1225's class) closed the
+// tracker twenty more times 09:57Z-15:02Z (24 closes on the day against 24
+// reopens, the last at 15:04:15Z), the liveness guard reddened four more
+// push-to-main runs (48039517902, 48045734124, 48059959213 and 48083786553,
+// the monitor auto-filing issue #1224 for the 12:28Z red), and the tracker's
+// day total of closes reached twenty-four before the 15:04:15Z reopen held
+// into the fifth-pass verification.
+// These pins keep the fifth day, its
+// drift trail, the closes, the war, and the misfire-and-re-land on the record
+// so the tracker's history cannot be silently trimmed to the clean rotations.
 
 test('the incident-class section records the 2026-12-08 fifth consecutive 100% day', () => {
   assert.ok(
@@ -350,8 +359,8 @@ test('the incident-class section records the 2026-12-08 fifth consecutive 100% d
     'the Dec 8 continuation section heading was renamed or removed; update the SLO 12 row and README that reference the five-day record',
   );
   assert.ok(
-    /all 28\s*`pull_request_target` runs on 2026-12-08 through the 09:26:10Z event/.test(runbook),
-    'the Dec 8 count is no longer recorded at the 09:26:10Z event bound (28 of 28 at the ~09:35Z verification; 21 of 21 at ~08:00Z, 15 of 15 at 06:33Z, 12 of 12 at ~05:15Z before it); re-verify against the Actions API before rewording (issue #1192 count record)',
+    /all 64\s*`pull_request_target` runs on 2026-12-08 through the 14:43:00Z event/.test(runbook),
+    'the Dec 8 count is no longer recorded at the 14:43:00Z event bound (64 of 64 at the ~15:0xZ fifth-pass verification; 28 of 28 at ~09:35Z, 21 of 21 at ~08:00Z, 15 of 15 at 06:33Z, 12 of 12 at ~05:15Z before it); re-verify against the Actions API before rewording (issue #1192 count record)',
   );
   assert.ok(
     /a snapshot, not a closed total/.test(runbook),
@@ -359,7 +368,7 @@ test('the incident-class section records the 2026-12-08 fifth consecutive 100% d
   );
   assert.ok(
     /12 of 12 through the 04:16:40Z event at the\s*~05:15Z verification, 15 of 15 at the 06:33Z/.test(runbook.replace(/\s+/g, ' ')),
-    'the Dec 8 day\'s own snapshot-drift trail (12 of 12 at ~05:15Z, then 15 of 15 at the 06:33Z re-verification, then 21 of 21, then 28 of 28) is no longer recorded; keep it so the day\'s figure is never mistaken for its first snapshot (issue #1192 count record)',
+    'the Dec 8 day\'s own snapshot-drift trail (12 of 12 at ~05:15Z, then 15 of 15 at the 06:33Z re-verification, then 21 of 21, then 28 of 28, then 64 of 64) is no longer recorded; keep it so the day\'s figure is never mistaken for its first snapshot (issue #1192 count record)',
   );
   assert.ok(
     /47949397339/.test(runbook),
@@ -376,6 +385,59 @@ test('the incident-class section records the 2026-12-08 fifth consecutive 100% d
   assert.ok(
     /outreach\/funnel-tracker-liveness-guard/.test(runbook),
     'the ninth Dec-8 branch (outreach/funnel-tracker-liveness-guard, PR #1209) is no longer named in the per-branch trail; re-verify against the Actions API before rewording (issue #1192 count record)',
+  );
+  assert.ok(
+    /scanner\/fix-1222/.test(runbook),
+    'the sixteenth Dec-8 branch (scanner/fix-1222, the close-on-recovery job PR #1223 behind issue #1222) is no longer named in the per-branch trail; re-verify against the Actions API before rewording (issue #1192 count record)',
+  );
+  assert.ok(
+    /guide\/docs-python-floor/.test(runbook),
+    'the twentieth Dec-8 branch (guide/docs-python-floor, the day\'s newest triple at 14:42:59Z-14:43:00Z) is no longer named in the per-branch trail; re-verify against the Actions API before rewording (issue #1192 count record)',
+  );
+  assert.ok(
+    /console 489, console-kb 63, docs 60, kubestellar-mcp 54,\s*homebrew-tap 32/.test(runbook.replace(/\s+/g, ' ')),
+    'the org-wide Dec-8 totals at the fifth-pass verification (console 489, console-kb 63, docs 60, kubestellar-mcp 54, homebrew-tap 32) are no longer recorded; re-verify against the Actions API before rewording (issue #1192 count record)',
+  );
+});
+
+// The Dec-8 afternoon close/reopen war (issues #1224/#1225): after the
+// 09:43:23Z reopen the likely-done sweep closed the tracker twenty more
+// times (09:57:04Z-15:02:11Z, 24 closes on the day against 24 reopens), the
+// liveness guard reddened four more push-to-main Python Unit Tests runs
+// while it was closed (48039517902 at 10:25Z, 48045734124 at 11:02Z,
+// 48059959213 at 12:28Z, 48083786553 at 14:38Z), and the monitor auto-filed
+// issue #1224 for the 12:28Z red. The pins keep the war, the four red runs,
+// and the day-total figure on the record so the guard's firings cannot be
+// trimmed to its first.
+
+test('the incident-class section records the Dec-8 afternoon close/reopen war and its four red runs', () => {
+  assert.ok(
+    /afternoon close\/reopen war, and the\s*guard reddened `main` four times/.test(runbook),
+    'the Dec-8 afternoon close/reopen war (the likely-done sweep, twenty more closes 09:57Z-15:02Z, 24 on the day) is no longer recorded as the context of the guard\'s later firings; re-verify against the issue timeline before rewording (issue #1192 count record)',
+  );
+  assert.ok(
+    /48039517902/.test(runbook),
+    'the first war-time red run (48039517902, 10:25:19Z on the #1212 merge, subtest 18 with the tracker closed) is no longer cited as liveness-guard firing evidence (issues #1192/#1224)',
+  );
+  assert.ok(
+    /48045734124/.test(runbook),
+    'the second war-time red run (48045734124, 11:02:20Z on the #1221 merge, subtest 18 - the close landed nine seconds before the run started) is no longer cited as liveness-guard firing evidence (issues #1192/#1224)',
+  );
+  assert.ok(
+    /48059959213/.test(runbook),
+    'the third war-time red run (48059959213, 12:28:18Z on the #1223 merge, subtest 18 with the tracker closed) is no longer cited as liveness-guard firing evidence (issues #1192/#1224)',
+  );
+  assert.ok(
+    /48083786553/.test(runbook),
+    'the fourth war-time red run (48083786553, 14:38:19Z on the #1227 merge, subtest 18, the monitor commenting it on issue #1224) is no longer cited as liveness-guard firing evidence (issues #1192/#1224)',
+  );
+  assert.ok(
+    /24 closes\s*and 24 reopens on the day/.test(runbook),
+    'the re-filed tracker\'s day-total close/reopen figure (24 closes, 24 reopens, 04:36Z-15:04Z) is no longer recorded; keep the war countable (issue #1192 count record)',
+  );
+  assert.ok(
+    /reopened 15:04:15Z/.test(runbook),
+    'the war\'s last reopen timestamp (15:04:15Z, the reopen that held into the fifth-pass verification) is no longer recorded (issue #1192 count record)',
   );
 });
 
@@ -607,12 +669,16 @@ test('SLO 12 closes the Dec 6 count and names the fourth 100% day', () => {
     'SLO 12 no longer records 2026-12-07 as the fourth consecutive 100% day',
   );
   assert.ok(
-    /a fifth day is running as of the ~09:35Z verification on 2026-12-08/.test(slo.replace(/\s+/g, ' ')),
-    'SLO 12 no longer records the fifth consecutive 100% day (2026-12-08 partial at the ~09:35Z verification, 28 of 28 through the 09:26:10Z event); re-verify against the Actions API before rewording (issue #1192 count record)',
+    /a fifth day is running as of the ~15:0xZ fifth-pass verification on\s*2026-12-08/.test(slo.replace(/\s+/g, ' ')),
+    'SLO 12 no longer records the fifth consecutive 100% day (2026-12-08 partial at the ~15:0xZ fifth-pass verification, 64 of 64 through the 14:43:00Z event); re-verify against the Actions API before rewording (issue #1192 count record)',
   );
   assert.ok(
     /a fifth collateral close on the\s*#1207 merge at 09:04:17Z/.test(slo.replace(/\s+/g, ' ')),
     'SLO 12 no longer records the tracker\'s fifth collateral close (the #1207 merge at 09:04:17Z, relay-appended keyword, caught by the registry liveness test which auto-filed issue #1208); re-verify against the issue timeline before rewording (issues #1192/#1208)',
+  );
+  assert.ok(
+    /twenty more\s*times 09:57Z-15:02Z \(24 closes on the day against 24 reopens\) while the\s*liveness guard reddened four more/.test(slo.replace(/\s+/g, ' ')),
+    'SLO 12 no longer records the afternoon close/reopen war (the likely-done sweep\'s twenty further closes for a 24-close day, four more red runs, issue #1224 auto-filed); re-verify against the issue timeline before rewording (issues #1192/#1224/#1225)',
   );
   assert.ok(
     /re-landed\s*byte-identical as PR #1204 and merged 07:00:24Z/.test(slo.replace(/\s+/g, ' ')),
@@ -637,18 +703,28 @@ test('the README burst row names the patrol as the filing mechanism and the five
   );
   assert.match(
     row,
-    /plus 28 of 28 on the still-running Dec 8/,
-    'the README row must carry the fifth day as a separate still-running figure (28 of 28 on Dec 8 at the ~09:35Z verification, extended from the 12-of-12 ~05:15Z and 21-of-21 ~08:00Z snapshots), not fold it into the closed-day total (issue #1192 count record)',
+    /plus 64 of 64 on the still-running Dec 8/,
+    'the README row must carry the fifth day as a separate still-running figure (64 of 64 on Dec 8 at the ~15:0xZ fifth-pass verification, extended from the 12-of-12 ~05:15Z, 21-of-21 ~08:00Z and 28-of-28 ~09:35Z snapshots), not fold it into the closed-day total (issue #1192 count record)',
   );
   assert.match(
     row,
-    /~102-hour org-wide window/,
-    'the README row must carry the org-wide window at the ~09:35Z verification mark (~102 hours from 02:54 Dec 4), not the retired ~98-hour mark (issue #1192 count record)',
+    /~108-hour org-wide window/,
+    'the README row must carry the org-wide window at the ~15:0xZ fifth-pass verification mark (~108 hours from 02:54 Dec 4), not the retired ~102-hour mark (issue #1192 count record)',
   );
   assert.match(
     row,
     /auto-filed issue #1208/,
     'the README row must carry the liveness guard\'s first firing (the fifth collateral close caught by the registry liveness test, auto-filing issue #1208), not present the chain as patrol-comment-only detection (issue #1208)',
+  );
+  assert.match(
+    row,
+    /twenty-four closes on Dec 8 of the re-filed #1192 itself/,
+    'the README row must carry the re-filed tracker\'s day-total close figure (twenty-four closes in the likely-done-sweep war, the first caught by the liveness guard and three more red runs auto-filing/commenting issue #1224), not stop at the morning\'s four-close snapshot (issues #1192/#1224)',
+  );
+  assert.match(
+    row,
+    /auto-filing issue #1224/,
+    'the README row must carry the war\'s second red run\'s auto-filed issue (#1224, the monitor issue the recovery-close job closes on the first green run), not present the guard as a one-firing event (issues #1224/#1225)',
   );
   assert.ok(
     !/\b250\/250 `pull_request_target` runs\b/.test(row),
