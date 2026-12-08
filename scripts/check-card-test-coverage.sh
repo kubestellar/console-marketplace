@@ -23,7 +23,11 @@
 set -euo pipefail
 
 BASE_REF="${1:-origin/main}"
-REPORT="/tmp/card-test-coverage-gaps.md"
+# REPORT_PATH lets a caller redirect the report (the unit-test suite
+# points it into each case's own directory so concurrent runs — or a
+# stale /tmp file left by a previous run or another user — cannot
+# collide on the shared default path). The workflow keeps the default.
+REPORT="${REPORT_PATH:-/tmp/card-test-coverage-gaps.md}"
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 
 cd "$REPO_ROOT"
