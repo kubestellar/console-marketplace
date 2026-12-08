@@ -232,3 +232,22 @@ class TestCheckInstallability:
         assert any("recognized placeholder/local-component pattern" in m
                    for m in warns)
         assert not errs
+
+    def test_malformed_registry_json_returns_silently(self, tmp_path):
+        """A registry.json that does not parse is json-syntax's error to
+        report; the fetch checks return without findings, exactly as
+        check_pinned_content and check_download_urls do."""
+        base = _make_base(
+            tmp_path,
+            entries=[{"id": "pods", "type": "card-preset",
+                      "downloadUrl": _url("card-presets/pods.json")}],
+        )
+        (base / "registry.json").write_text("{not json")
+        console = _make_console(tmp_path, {"pods"})
+        results = Results()
+        check_installability(str(base), results, str(console),
+                             fetch=lambda url: (_payload().encode(), None))
+        assert not any(cat == "installability"
+                       for cat, _ in results.errors)
+        assert not any(cat == "installability"
+                       for cat, _ in results.passes)
