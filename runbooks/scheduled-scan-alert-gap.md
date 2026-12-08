@@ -191,6 +191,15 @@ Actions tab as a fallback if you suspect the alert workflow itself failed to run
 
 - Confirm the next scheduled run of the affected workflow completes green and, for
   `fuzz.yml`, that the log shows no Atheris crash output above the completion message.
+- The `workflow-failure`-labeled issue the monitor auto-filed does NOT close itself
+  when the workflow recovers (issue
+  [#1210](https://github.com/kubestellar/console-marketplace/issues/1210) records the
+  lifecycle gap and the spec for a `close-on-recovery` job, which needs a
+  `workflows`-permission lane). Close it by hand once the run above is green, with a
+  comment naming the green run —
+  [`main-push-ci-failure-gap.md`](./main-push-ci-failure-gap.md)'s "Closing the
+  Auto-Filed Issue After Recovery" section has the full procedure and the measured
+  cost of leaving these open.
 
 ## Stale Issues Workflow
 

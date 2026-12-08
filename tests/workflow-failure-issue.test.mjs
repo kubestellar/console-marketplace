@@ -750,3 +750,53 @@ test('the watcher files under the distinct monitor-down label and freezes the is
     'the dedup search must destructure github.graphql correctly or the watcher throws instead of filing',
   );
 });
+
+// The monitor's issue-lifecycle gap (issue #1210): workflow-failure-issue.yml
+// files an issue on a failing run and comments on every later failure, but
+// nothing closes the issue when the watched workflow goes green again — the
+// auto-filed body's own "Do not close until the workflow passes on main"
+// names a condition only a human or agent session executes. Five hand-closes
+// in three days (#1148/#1163/#1184/#1187/#1191) and #1208 sitting actionable
+// for hours after recovery are the measured cost. Until the close-on-recovery
+// job lands (spec in #1210, workflow-file half needs a workflows-permission
+// lane), the runbooks must carry the manual procedure so the hand-close is at
+// least documented, discoverable, and pinned to the same evidence the
+// closing comment must name.
+
+test('the main-push runbook documents the manual recovery-close procedure (issue #1210)', () => {
+  const gapRunbook = readFileSync(
+    new URL('../runbooks/main-push-ci-failure-gap.md', import.meta.url),
+    'utf8',
+  );
+  assert.ok(
+    /## Closing the Auto-Filed Issue After Recovery/.test(gapRunbook),
+    'the "Closing the Auto-Filed Issue After Recovery" section was removed; the monitor files issues it never closes, so the manual procedure must stay documented until the close-on-recovery job lands (issue #1210)',
+  );
+  assert.ok(
+    /close-on-recovery/.test(gapRunbook),
+    'the runbook no longer points at the close-on-recovery job spec in issue #1210; a lane picking up the workflow half loses its pointer',
+  );
+  assert.ok(
+    /The watched workflow's latest .push.-to-.main. run \(or .schedule/.test(
+      gapRunbook.replace(/\s+/g, ' '),
+    ),
+    'the recovery-close procedure no longer requires verifying the green run on main itself; a local re-run does not exercise the same workflow file on the default branch (issue #1210)',
+  );
+});
+
+test('the scheduled-scan runbook hands the recovery close to the main-push procedure', () => {
+  const scanRunbook = readFileSync(
+    new URL('../runbooks/scheduled-scan-alert-gap.md', import.meta.url),
+    'utf8',
+  );
+  assert.ok(
+    /does NOT close itself\s*when the workflow recovers/.test(scanRunbook),
+    'scheduled-scan-alert-gap.md no longer states that the monitor-filed issue does not close itself on recovery; the Verifying Recovery step must keep the lifecycle gap visible (issue #1210)',
+  );
+  assert.ok(
+    /main-push-ci-failure-gap\.md.*Closing the\s*Auto-Filed Issue After Recovery/.test(
+      scanRunbook.replace(/\n/g, ' '),
+    ),
+    'the scheduled-scan runbook no longer links the main-push runbook\'s recovery-close procedure; scheduled-leg failures recovered through this runbook would close their issue with no documented path (issue #1210)',
+  );
+});
