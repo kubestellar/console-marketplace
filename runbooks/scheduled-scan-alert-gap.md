@@ -74,7 +74,7 @@ on the alert's watch list at all, rather than being added to it by a later PR.
 >   [issue #1171](https://github.com/kubestellar/console-marketplace/issues/1171) with
 >   75 in-window `startup_failure` runs — see the incident-class section below,
 >   whose running count record continues on the re-filed tracker
->   [#1185](https://github.com/kubestellar/console-marketplace/issues/1185).
+>   [#1192](https://github.com/kubestellar/console-marketplace/issues/1192).
 >
 > The "Detecting a Failure Today" table below is retained anyway: it remains the
 > fallback for exactly the window the alerting layer cannot cover — while the monitor
@@ -490,27 +490,36 @@ at 08:25:50Z, labeled `workflow-failure`/`bug`/`lifecycle/frozen`, with all **75
 in-window runs** in its table (48 from Dec 6 + 27 from Dec 7, the window edge
 being the 26-hour lookback from 08:25:40Z, i.e. 2026-12-06 ~06:25Z). The
 re-filed burst-window tracker is
-[issue #1185](https://github.com/kubestellar/console-marketplace/issues/1185);
+[issue #1192](https://github.com/kubestellar/console-marketplace/issues/1192);
 that issue is the count record for the covered portion beyond the first window
-and for every later run until the window closes. It is the successor to the first
-window's record: #1171 was collateral-closed **thirteen times** on 2026-12-07
-(a relay-rewritten `Fixes #1171` keyword in PR #1174's body at 13:07:16Z, then
-a sweep/prow re-close loop through 23:40:54Z re-firing that immutable
-connection on every later merge touching the connected graph - tracked
-owner-side in [issue #1182](https://github.com/kubestellar/console-marketplace/issues/1182)), so the record rotated to a fresh tracker with a clean
-timeline under the patrol's exact dedup title. Every run after the first
-window's edge (the three 09:54Z runs, then the 12:47Z-23:14Z PR stream, 57
-in-class runs through the 23:14:22Z event at the 23:50Z verification) is
-recorded there instead, the same covered-portion/full-day split the Dec-6
+and for every later run until the window closes. It is the successor to the
+first window's record and to its first re-filing: #1171 was collateral-closed
+**thirteen times** on 2026-12-07 (a relay-rewritten `Fixes #1171` keyword in
+PR #1174's body at 13:07:16Z, then a sweep/prow re-close loop through
+23:40:54Z re-firing that immutable connection on every later merge touching
+the connected graph - tracked owner-side in
+[issue #1182](https://github.com/kubestellar/console-marketplace/issues/1182)),
+so the record rotated to the re-filed tracker #1185; #1185 was then
+collateral-closed **three times within 17 minutes** on 2026-12-08 (prow at
+01:40:16Z on the #1190 merge, because the opening relay rewrote that PR's
+`Refs` citation into a `Fixes` keyword - the same #1174 vector; then the
+sweep at 01:48:30Z and 01:56:56Z, keyed on #1190's claim metadata and firing
+over `lifecycle/frozen`), so the record rotated again to a fresh tracker with
+a clean timeline under the patrol's exact dedup title. Every run after the
+first window's edge (the three 09:54Z runs, then the 12:47Z-23:14Z PR
+stream, 57 in-class runs through the 23:14:22Z event at the 23:50Z
+verification, then the 23:58Z triple and Dec-8's runs) is recorded on the
+open tracker instead, the same covered-portion/full-day split the Dec-6
 count took. The tracker's own history is why the record needs the patrol's
 comment loop rather than a one-shot filing, and it is why this paragraph's
-contract citation names the re-filed tracker: PR #1186's merge
-(23:42:26Z) kept the present-tense contract sentence on #1171 while the sweep
-held it closed (thirteenth close 23:40:54Z, two minutes before the merge), so
-the tracker-contract liveness arm of
-`tests/closing-keyword-tracker-collision.test.mjs` went red on the merge's own
-main push (run 47946926805, issue #1187) - the guard working as designed, on
-the wrong tracker. The recurring-close mechanism stays parked owner-side in
+contract citation names the re-filed tracker: each rotation was forced by
+the merge of a PR whose body citation the opening relay had rewritten
+(#1186's merge at 23:42:26Z kept the present-tense contract sentence on
+#1171 while the sweep held it closed, redding the tracker-contract liveness
+arm on the merge's own main push, run 47946926805, issue #1187; #1190's
+merge at 01:40Z closed #1185 the same way, redding run 47964499955, issue
+#1191) - the guard working as designed, on the wrong tracker. The
+recurring-close mechanism stays parked owner-side in
 [issue #1182](https://github.com/kubestellar/console-marketplace/issues/1182).
 
 Signature (verified on all three runs): zero jobs (`GET .../runs/<id>/jobs` returns
@@ -652,7 +661,7 @@ done
    [issue #1171](https://github.com/kubestellar/console-marketplace/issues/1171)
    with all 75 in-window runs (see the Dec-7 continuation section above), and
    the running record for what came after that first window is the re-filed
-   tracker [issue #1185](https://github.com/kubestellar/console-marketplace/issues/1185).
+   tracker [issue #1192](https://github.com/kubestellar/console-marketplace/issues/1192).
 
 ## Scheduled workflow liveness (never-started class)
 

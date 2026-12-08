@@ -265,24 +265,27 @@ test('the incident-class section records the 2026-12-07 fourth consecutive 100% 
 });
 
 // The Dec-7 count at the 23:50Z verification and the count-record rotation
-// (issue #1185): the day's count kept growing past every snapshot taken of it
-// (27 through 06:16:17Z, 30 through 09:54:20Z, 45 through 14:45:52Z, 50
+// (issues #1185/#1192): the day's count kept growing past every snapshot taken
+// of it (27 through 06:16:17Z, 30 through 09:54:20Z, 45 through 14:45:52Z, 50
 // through 16:26:07Z, 53 through 18:07:20Z, then 57 through 23:14:22Z - the
 // same snapshot-to-closed-total drift every prior burst day needed a second
 // pass to correct, four times inside one day), reaching 57 of 57 in-class
 // runs across 17 branches. The running record rotated from #1171 (thirteen
 // collateral closes on 2026-12-07: a relay-rewritten `Fixes` keyword plus
 // the sweep/prow re-close loop re-firing that immutable connection) to the
-// re-filed tracker #1185, filed under the patrol's exact dedup title so the
-// patrol's next run comments there instead of filing a duplicate. These pins
-// keep the rotation from being silently reverted to a closed tracker.
+// re-filed tracker #1185, which was itself collateral-closed three times
+// within 17 minutes on 2026-12-08 (prow on the #1190 merge - the same
+// relay-rewrite vector - then the sweep twice), so the record rotated on to
+// #1192, filed under the patrol's exact dedup title so the patrol's next run
+// comments there instead of filing a duplicate. These pins keep the rotation
+// from being silently reverted to a closed tracker.
 
 test('the incident-class section records the Dec 7 count at the 23:50Z verification bound', () => {
   assert.ok(
     /57 in-class runs through the 23:14:22Z\s*event at the 23:50Z verification/.test(
       runbook.replace(/\s+/g, ' '),
     ),
-    'the Dec 7 count is no longer recorded at the 23:50Z verification bound (57 through the 23:14:22Z event); re-verify against the Actions API before rewording (issue #1185)',
+    'the Dec 7 count is no longer recorded at the 23:50Z verification bound (57 through the 23:14:22Z event); re-verify against the Actions API before rewording (issues #1172/#1185)',
   );
   assert.ok(
     /47886865696/.test(runbook),
@@ -296,18 +299,22 @@ test('the incident-class section records the Dec 7 count at the 23:50Z verificat
 
 test('the incident-class section rotates the count record to the re-filed tracker', () => {
   assert.ok(
-    /\[issue #1185\]/.test(runbook),
-    'the runbook no longer cites issue #1185, the re-filed count-record tracker (issue #1185)',
+    /\[issue #1192\]/.test(runbook),
+    'the runbook no longer cites issue #1192, the re-filed count-record tracker (issues #1185/#1192)',
   );
   assert.ok(
     /that issue is the count record for the covered portion beyond the first window/.test(
       runbook.replace(/\s+/g, ' '),
     ),
-    'the count-record contract sentence no longer names #1185 as the running record; the tracker-contract registry in tests/closing-keyword-tracker-collision.test.mjs protects this citation (issue #1185)',
+    'the count-record contract sentence no longer names #1192 as the running record; the tracker-contract registry in tests/closing-keyword-tracker-collision.test.mjs protects this citation (issues #1185/#1192)',
   );
   assert.ok(
-    /thirteen collateral closes|collateral-closed thirteen times|collateral-closed \*\*thirteen times\*\*/.test(runbook),
+    /collateral-closed \*\*thirteen times\*\*/.test(runbook.replace(/\s+/g, ' ')),
     'the rotation rationale (thirteen collateral closes of #1171) is no longer recorded next to the citation (issue #1185)',
+  );
+  assert.ok(
+    /collateral-closed \*\*three times within 17 minutes\*\* on 2026-12-08/.test(runbook),
+    'the second rotation rationale (three collateral closes of #1185 on 2026-12-08: the relay-rewritten PR #1190 citation, then the sweep twice) is no longer recorded next to the citation (issues #1185/#1192)',
   );
 });
 
