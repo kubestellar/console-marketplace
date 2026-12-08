@@ -299,14 +299,14 @@ test('the incident-class section records the Dec 7 count at the 23:50Z verificat
 
 test('the incident-class section rotates the count record to the re-filed tracker', () => {
   assert.ok(
-    /\[issue #1192\]/.test(runbook),
-    'the runbook no longer cites issue #1192, the re-filed count-record tracker (issues #1185/#1192)',
+    /\[issue #1238\]/.test(runbook),
+    'the runbook no longer cites issue #1238, the re-filed count-record tracker (issues #1185/#1192/#1238)',
   );
   assert.ok(
     /that issue is the count record for the covered portion beyond the first window/.test(
       runbook.replace(/\s+/g, ' '),
     ),
-    'the count-record contract sentence no longer names #1192 as the running record; the tracker-contract registry in tests/closing-keyword-tracker-collision.test.mjs protects this citation (issues #1185/#1192)',
+    'the count-record contract sentence no longer names #1238 as the running record; the tracker-contract registry in tests/closing-keyword-tracker-collision.test.mjs protects this citation (issues #1185/#1192/#1238)',
   );
   assert.ok(
     /collateral-closed \*\*thirteen times\*\*/.test(runbook.replace(/\s+/g, ' ')),
@@ -779,8 +779,8 @@ test('the README burst row names the patrol as the filing mechanism and the five
   );
   assert.match(
     row,
-    /twenty-four closes on Dec 8 of the re-filed #1192 itself/,
-    'the README row must carry the re-filed tracker\'s day-total close figure (twenty-four closes in the likely-done-sweep war, the first caught by the liveness guard and three more red runs auto-filing/commenting issue #1224), not stop at the morning\'s four-close snapshot (issues #1192/#1224)',
+    /twenty-eight closes on Dec 8 of the second re-filing #1192 itself/,
+    'the README row must carry the re-filed tracker\'s day-total close figure (twenty-eight closes: the likely-done-sweep war, then the Development-link close and the post-freeze flap; the first caught by the liveness guard and three more red runs auto-filing/commenting issue #1224), not stop at an earlier snapshot (issues #1192/#1224/#1233)',
   );
   assert.match(
     row,
