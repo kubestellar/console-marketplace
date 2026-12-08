@@ -178,3 +178,34 @@ test('the wiring stays honest: the liveness job runs the tested mode', () => {
     'startup-failure-patrol.yml must keep a dedicated liveness job with its own scoped permissions (actions: read, issues: write)',
   );
 });
+
+test('the first scheduled liveness run stays recorded as the close condition met', () => {
+  // Issue #1169's close condition was "the liveness leg is live on main AND
+  // its first scheduled run has completed green". The run happened
+  // 2026-12-08T08:22Z (run 48018976257, "all scheduled workflows within
+  // cadence"); pinning the record keeps the SLO 18 "met since" date
+  // evidential instead of asserted, the same shape SLO 12's first-firing
+  // test holds for the patrol itself.
+  const section = runbook.split(
+    '## Scheduled workflow liveness (never-started class)',
+    2,
+  )[1]?.split('\n## ', 1)[0];
+  assert.ok(section, 'the liveness section must exist');
+  assert.match(
+    section,
+    /First scheduled run \(2026-12-08/,
+    'the liveness section must keep its First scheduled run record (run 48018976257, the tracker\'s close condition met); removing it severs SLO 18\'s met-since evidence',
+  );
+  assert.match(
+    section,
+    /all scheduled workflows within cadence/,
+    'the record must quote the job\'s clean-window line, the empty-window clean-run contract the issue spec set',
+  );
+  const row = slo.split('\n').find((line) => line.startsWith('| 18 |'));
+  assert.ok(row, 'SLO table must have a row 18');
+  assert.match(
+    row,
+    /met since 2026-12-08/,
+    'SLO 18\'s verification column must state the met-since date backed by the first green run, not an open-ended "once the first run completes" promise',
+  );
+});

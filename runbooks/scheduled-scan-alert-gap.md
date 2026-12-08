@@ -1019,6 +1019,24 @@ below remains the final fallback: the patrol's own watch-table row is the belt
 to the liveness job's braces, and if the workflow stops running entirely BOTH
 go silent together, which only the manual invocation can see.
 
+**First scheduled run (2026-12-08, the tracker's close condition):** the
+liveness job's first cron slot ran green and completed the class's landing.
+Run [48018976257](https://github.com/kubestellar/console-marketplace/actions/runs/48018976257)
+(the patrol workflow's Dec-8 08:22:35Z schedule run, head `09d7e2e6`) ran both
+jobs: `patrol` succeeded 08:22:37-08:22:45Z and `liveness` succeeded
+08:22:37-08:22:44Z, its "Check scheduled workflows are within cadence" step
+printing `all scheduled workflows within cadence` and setting
+`late_count=0`/`late=false` - the empty-window clean-run contract the issue's
+spec set for the first firing, verified in the job log (job 147314993361).
+Because the window was clean, no liveness issue was filed or commented: the
+`late == 'true'` guards on the dedup/comment/open steps correctly skipped all
+three, which is the intended quiet path for this class (the burst leg's
+comment-on-existing path is the one that stays chatty during an outage). The
+tracker's close condition - "the liveness leg is live on `main` and its first
+scheduled run has completed green" - is therefore met as of 2026-12-08T08:22Z;
+the manual fallback below remains the final backstop for the window where the
+workflow itself stops running entirely.
+
 ### Detecting it manually
 
 ```bash
