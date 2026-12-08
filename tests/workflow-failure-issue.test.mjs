@@ -368,6 +368,50 @@ test('the incident-class section records the tracker\'s fourth collateral close 
   );
 });
 
+// The sixth #1182 shape (issue #1205): the supersession sweep closed the
+// record PR itself (not the tracker) on 2026-12-08 at 05:54:19Z, attributing
+// a claim on the closed ancestor #1185 that the PR's own text never made.
+// The runbook must keep recording the shape and its repo-side boundary so a
+// recurrence has a number to cite and no one "fixes" the wrong half here.
+
+test('the incident-class section records the sixth #1182 shape: the sweep closed the record PR', () => {
+  assert.ok(
+    /sixth shape: closing the PR that carries the\s*record/.test(runbook),
+    'the sixth #1182 shape (the supersession sweep closing record PR #1203 rather than the tracker) is no longer recorded; re-verify against the PR timeline before rewording (issue #1205)',
+  );
+  assert.ok(
+    /05:54:19Z/.test(runbook),
+    'the PR #1203 close timestamp (05:54:19Z, marker hive:pr-supersession-sweep) is no longer recorded (issue #1205)',
+  );
+  assert.ok(
+    /#1203 never claimed #1185/.test(runbook),
+    'the runbook must keep stating that #1203 never claimed the closed ancestor #1185 - the sweep followed derived claim metadata, not the PR text (issue #1205)',
+  );
+  assert.ok(
+    /re-landed byte-identical as PR #1204/.test(runbook),
+    'the mechanical repair (the same commit re-landed byte-identical as PR #1204, merged 07:00:15Z) is no longer recorded; the next occurrence needs the pattern (issue #1205)',
+  );
+  assert.ok(
+    /one so far: #1203/.test(runbook),
+    'the separate count of PR-shape closes (one so far: #1203) is no longer stated; tracker closes and PR closes of this shape are counted separately (issue #1205)',
+  );
+});
+
+test('the closing-keyword runbook records the claim-metadata sweep vector', () => {
+  const gapRunbook = readFileSync(
+    new URL('../runbooks/main-push-ci-failure-gap.md', import.meta.url),
+    'utf8',
+  );
+  assert.ok(
+    /Third vector \(2026-12-08, issue #1205\): a sweep keyed on claim metadata/.test(gapRunbook),
+    'the third collateral-close vector (the claim-metadata-keyed supersession sweep) is no longer recorded in main-push-ci-failure-gap.md; re-verify against PR #1203\'s timeline before rewording',
+  );
+  assert.ok(
+    /verify the claimed number in the PR's own text/.test(gapRunbook),
+    'the sweep-side fix (verify the claimed number in the PR\'s own text, that it is closed, and that the closing PR covers the diff) is no longer stated; issue #1205 tracks it',
+  );
+});
+
 // The first-firing record (issue #1172): the patrol's first scheduled run fired
 // 2026-12-07T08:25:40Z and auto-filed issue #1171 with 75 in-window runs, and
 // the monitor auto-filed #1148/#1163/#1165 before that. Every "no alert has

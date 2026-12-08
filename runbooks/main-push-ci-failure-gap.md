@@ -95,6 +95,28 @@ keyword in the pull request's description ... or in a commit message", and
 that editing the description to remove the keyword is the only way to
 unlink a keyword-created link.
 
+**Third vector (2026-12-08, issue #1205): a sweep keyed on claim metadata,
+not on what the PR says.** The hive's supersession sweep closed the unmerged
+record PR #1203 as "superseded" (marker `hive:pr-supersession-sweep`,
+05:54:19Z), attributing to it a claim on the CLOSED ancestor tracker #1185
+that appears nowhere in the PR's body or commit message - both cite only the
+open tracker #1192 with a deliberately non-closing `Refs` citation. The sweep
+had followed the tracker rotation chain (#1185 -> #1192) backwards from
+derived claim metadata, and its duplicate-work premise failed on all three
+counts: the claimed number was not in the PR's own text, the PR's actual
+subject (#1192) was open, and main's tip at the close (`16fdd0b`) carried no
+part of the PR's diff - nothing was superseded. Unlike the first two vectors,
+this one closes the PR that carries the record rather than the tracker
+itself, so the default branch loses the record's update until the commit is
+re-landed (PR #1204 did this mechanically, byte-identical, merged 07:00:15Z).
+The repo-side boundary is real: the closing-keyword collision suite scans
+commit messages and PR bodies, not a hive-side sweep's derived metadata, and
+it correctly found nothing to flag - the PR did everything right. That
+asymmetry is the finding; the mechanism postmortem and the sweep-side fix
+(verify the claimed number in the PR's own text, that it is closed, and that
+the cited closing PR actually covers the diff before closing anything) live
+in [issue #1205](https://github.com/kubestellar/console-marketplace/issues/1205).
+
 **Triage.** If the failing test is `the wiring tracker named by the docs is
 still open` (or the suite-level collision guard in
 `tests/closing-keyword-tracker-collision.test.mjs` names a tracker):
