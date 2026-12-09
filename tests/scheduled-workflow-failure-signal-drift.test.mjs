@@ -222,3 +222,143 @@ test('the grace-period switch is a pinned boolean, ready to flip', () => {
     'the WARNING_ONLY grace-period switch must stay a pinned boolean literal (owner ruling on #1200: warning-only first, then enforce)',
   );
 });
+
+// ── The landing record: the gate's state stays documented (issue #1200) ──
+// PR #1252 landed the gate with no doc surface: nothing in the runbook, the
+// SLO table or the README recorded that the gate exists, that it is
+// warning-only per the owner ruling, or where to look for its annotations -
+// so a responder seeing a `scheduled-workflow drift gate (warning-only per
+// #1200)` warning had nowhere to go, and the enforcement flip had no
+// documented condition. These tests pin the record so it cannot slide back;
+// they follow the same record-pinning shape the liveness record used for
+// issue #1169 (tests/scheduled-workflow-liveness-doc-drift.test.mjs).
+
+const gateRunbook = readFileSync(
+  new URL('../runbooks/scheduled-scan-alert-gap.md', import.meta.url),
+  'utf8',
+);
+const gateSlo = readFileSync(
+  new URL('../runbooks/SLO.md', import.meta.url),
+  'utf8',
+);
+const gateReadme = readFileSync(
+  new URL('../README.md', import.meta.url),
+  'utf8',
+);
+
+test('the runbook documents the drift gate with its grace-period state', () => {
+  const section = gateRunbook.split(
+    '## Keeping the three lists honest: the drift gate (issue #1200)',
+    2,
+  )[1]?.split('\n## ', 1)[0];
+  assert.ok(
+    section,
+    'the runbook must keep a drift-gate section (heading "Keeping the three lists honest: the drift gate (issue #1200)"): without it a schedule-block warning has no documented response path',
+  );
+  assert.match(
+    section,
+    /scheduled-workflow-failure-signal-drift\.test\.mjs/,
+    'the drift-gate section must name the suite file, so a warning annotation is greppable to its source',
+  );
+  assert.match(
+    section,
+    /WARNING_ONLY/,
+    'the section must name the WARNING_ONLY switch, the one-line enforcement flip the owner ruling prescribed',
+  );
+  assert.match(
+    section,
+    /warning-only|::warning::/,
+    'the section must state the current grace-period state (warning-only), not present the gate as already enforced',
+  );
+  // The responder contract: a warning is a real finding on the causing PR.
+  assert.match(
+    section,
+    /not a note to ignore/,
+    'the section must tell a responder to treat every warning as a real finding fixed in the same PR - the grace period degrades the signal to a warning, it does not make it ignorable',
+  );
+});
+
+test('the runbook section exists between liveness and recording, keeping the runbook order', () => {
+  // The drift-gate section was appended after the liveness section's
+  // Recovery subsection and before "Recording the Incident": it documents
+  // the maintenance contract for everything above it. Pin the position so a
+  // future edit cannot strand it inside another section.
+  const gateIdx = gateRunbook.indexOf(
+    '## Keeping the three lists honest: the drift gate (issue #1200)',
+  );
+  const livenessIdx = gateRunbook.indexOf(
+    '## Scheduled workflow liveness (never-started class)',
+  );
+  const recordingIdx = gateRunbook.indexOf('## Recording the Incident');
+  assert.ok(gateIdx > livenessIdx, 'the drift-gate section must come after the liveness section it complements');
+  assert.ok(recordingIdx > gateIdx, 'the drift-gate section must come before "Recording the Incident"');
+});
+
+test('SLO 19 tracks the gate and its partially-met grace-period state', () => {
+  const row = gateSlo.split('\n').find((line) => line.startsWith('| 19 |'));
+  assert.ok(
+    row,
+    'the SLO table must have a row 19 for the drift gate (the class #1200 filed: a schedule-block landing without its failure-signal wiring)',
+  );
+  assert.match(
+    row,
+    /scheduled-workflow-failure-signal-drift\.test\.mjs/,
+    'SLO 19 must name the drift suite as its detection mechanism',
+  );
+  assert.match(
+    row,
+    /partially met since 2026-12-09/,
+    'SLO 19 must state the partially-met status with its landed date: the gate exists but is warning-only, so the target (fail on the causing PR) is not yet enforced',
+  );
+  assert.match(
+    row,
+    /#1200|issue 1200/,
+    'SLO 19 must cite issue #1200, where the grace period was ruled and the enforcement flip is tracked',
+  );
+});
+
+test('the SLO 19 status note records the open enforcement flip', () => {
+  const note = gateSlo
+    .split('## Reviewing These SLOs', 2)[0]
+    .split('- **SLO 19**', 2)[1];
+  assert.ok(
+    note,
+    'the SLO Status Notes must carry a SLO 19 bullet',
+  );
+  const bullet = note.split('- **SLO')[0];
+  assert.match(
+    bullet,
+    /WARNING_ONLY/,
+    'the note must name the WARNING_ONLY switch whose flip is the open remainder',
+  );
+  assert.match(
+    bullet,
+    /one green release window/,
+    'the note must keep the owner-ruled flip condition (after one green release window on main) - dropping it severs the ruling the grace period rests on',
+  );
+});
+
+test('the README runbooks table indexes the drift-gate row', () => {
+  const row = gateReadme
+    .split('\n')
+    .find((line) => line.includes('drift-gate section'));
+  assert.ok(
+    row,
+    'the README runbooks table must have a row for the drift gate (the three-list maintenance contract for anyone adding a schedule block)',
+  );
+  assert.match(
+    row,
+    /scheduled-scan-alert-gap\.md#keeping-the-three-lists-honest-the-drift-gate-issue-1200/,
+    'the README row must deep-link the drift-gate section anchor',
+  );
+  assert.match(
+    row,
+    /scheduled-workflow-failure-signal-drift\.test\.mjs/,
+    'the README row must name the suite so the warning annotation is greppable',
+  );
+  assert.match(
+    row,
+    /warning-only/,
+    'the README row must state the current warning-only state (the grace period the owner ruled), not present the gate as enforced',
+  );
+});

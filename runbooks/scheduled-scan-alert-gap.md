@@ -1085,6 +1085,52 @@ trigger one run via `workflow_dispatch` to confirm it starts, then verify the
 next scheduled slot actually fires - the liveness signal only clears once a
 run lands inside the period-plus-grace window.
 
+## Keeping the three lists honest: the drift gate (issue #1200)
+
+Everything above this section rests on three hand-maintained lists that must
+agree with the workflow tree: the monitor's `workflows:` watch list in
+`workflow-failure-issue.yml`, the `WATCHED_SCHED` table in
+`scripts/startup_failure_patrol.sh`, and this runbook's own enumeration (the
+[Detecting a Failure Today](#detecting-a-failure-today) table plus the
+dedicated sections). Seven landed instances of a workflow arriving without
+its failure-signal wiring ([#573](https://github.com/kubestellar/console-marketplace/issues/573)/[#545](https://github.com/kubestellar/console-marketplace/issues/545),
+[#598](https://github.com/kubestellar/console-marketplace/issues/598),
+[#849](https://github.com/kubestellar/console-marketplace/issues/849),
+[#890](https://github.com/kubestellar/console-marketplace/issues/890),
+[#1086](https://github.com/kubestellar/console-marketplace/issues/1086),
+[#1116](https://github.com/kubestellar/console-marketplace/issues/1116),
+[#1169](https://github.com/kubestellar/console-marketplace/issues/1169))
+were each found only after a red or silent window, because nothing bound the
+lists to the tree or to each other.
+
+The gate that closes the class is
+[`tests/scheduled-workflow-failure-signal-drift.test.mjs`](../tests/scheduled-workflow-failure-signal-drift.test.mjs)
+(landed in [PR #1252](https://github.com/kubestellar/console-marketplace/pull/1252),
+2026-12-09, per the owner ruling on
+[#1200](https://github.com/kubestellar/console-marketplace/issues/1200)):
+it derives the scheduled set from `.github/workflows/*.yml` and checks all
+three lists in both directions, so the eighth unwired landing fails its own
+PR. It runs in the existing `node --test 'tests/**/*.test.mjs'` step of
+Python Unit Tests, so a PR that adds a `schedule:` block with no list edits
+sees the failures on its own checks.
+
+**Current state: warning-only (the grace period).** The owner ruled "do it,
+as a warning-only gate first (one release), then enforce", so the suite's
+`WARNING_ONLY` constant is `true`: a derived mismatch prints a `::warning::`
+workflow annotation and the suite stays green. The annotations are visible
+on the PR's test run (and in its check logs) the moment any list drifts, so
+treat every `scheduled-workflow drift gate (warning-only per #1200)`
+warning as a real finding to fix in the same PR, not a note to ignore.
+
+**Enforcement (the flip, not yet done):** after one green release window on
+`main`, flip `const WARNING_ONLY = true;` to `false` in the test file - that
+one line turns every case into a hard failure with no test-body edits. The
+last test in the suite pins the switch's presence and boolean form so the
+ratchet cannot be silently disarmed. Until that flip lands, this issue stays
+open to track it; the flip itself is tracked on
+[#1200](https://github.com/kubestellar/console-marketplace/issues/1200),
+where the grace period and the one-release condition were ruled.
+
 ## Recording the Incident
 
 Use the [Incident Report issue template](../.github/ISSUE_TEMPLATE/incident-report.md)
