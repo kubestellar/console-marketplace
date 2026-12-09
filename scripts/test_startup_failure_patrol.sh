@@ -408,6 +408,147 @@ fi
 third_argv="$(cat "$stub_mixed/gh.argv.3")"
 assert_contains "list-runs mixed-event page-3 argv" "page=3" "$third_argv"
 
+# --- list-runs: a window the page cap cannot cover is exit 1, never a ---
+# --- silent truncated report (issue #1248, the tap #905 / mcp #1516  ---
+# --- contract)                                                       ---
+# MAX_PAGES is 10 pages x PER_PAGE=100 raw runs. Before this guard,
+# such a window stopped at 10 full pages with exit 0 and no signal
+# anywhere: the workflow's run_count, the burst body's counts and the
+# issue's run table all carried 1000 (a ceiling) as if it were the
+# window, and the dropped runs were the oldest ones - the half that
+# establishes burst duration. The stub serves 10 full raw pages (100
+# runs each) with the API's own total_count for the window (1200)
+# carried on every page as the `# window_total` marker: the mode must
+# fail loudly with both numbers instead of reporting 1000 of 1200.
+make_capped_stub_gh() {
+  # make_capped_stub_gh <dir> <window_total_or_empty>
+  # Serves MAX_PAGES full pages of 100 raw runs each, recording each
+  # argv. When <window_total_or_empty> is non-empty, every page also
+  # carries the `# window_total <n>` marker the real --jq projection
+  # emits from the API response's total_count field; when empty, the
+  # pages carry no total to verify against (the unverified-capped
+  # case below).
+  local dir="$1" window_total="$2"
+  mkdir -p "$dir"
+  {
+    printf '#!/usr/bin/env bash\n'
+    printf "dir='%s'\n" "$dir"
+    printf "window_total='%s'\n" "$window_total"
+    cat <<'STUB'
+printf '%s\n' "$*" > "$dir/gh.argv.$(ls "$dir" | grep -c '^gh\.argv\.' | xargs -I{} expr {} + 1)"
+if [ "$1" != "api" ]; then
+  echo "unexpected gh invocation: $*" >&2
+  exit 99
+fi
+calls=$(ls "$dir" | grep -c '^gh\.argv\.' || true)
+if [ -n "$window_total" ]; then
+  printf '# window_total %s\n' "$window_total"
+fi
+printf '# page_runs 100\n'
+start=$(( (calls - 1) * 100 + 1 ))
+end=$(( calls * 100 ))
+for i in $(seq "$start" "$end"); do
+  printf '%s\tPR Verifier\t2026-12-05T02:00:00Z\tbranch-cap\n' "$i"
+done
+STUB
+  } > "$dir/gh"
+  chmod +x "$dir/gh"
+}
+
+stub_capped="$work_dir/stub_capped"
+make_capped_stub_gh "$stub_capped" "1200"
+output=$(GH="$stub_capped/gh" REPOSITORY="kubestellar/console-marketplace" \
+  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+code=$?
+assert_exit_code "list-runs capped-window exit" 1 "$code"
+assert_contains "list-runs capped-window diagnostic" \
+  "page cap truncated the window" "$output"
+assert_contains "list-runs capped-window names API total" \
+  "the API reports 1200 startup_failure runs" "$output"
+assert_contains "list-runs capped-window names fetched total" \
+  "fetched only 1000" "$output"
+assert_contains "list-runs capped-window names the remedy" \
+  "raise MAX_PAGES" "$output"
+# The run lines themselves stay off the report: the failure is the
+# diagnostic on stderr, not a partial TSV an operator could mistake
+# for the whole window (2>&1 in the harness merges the streams, so
+# assert no run row leaks past the failure).
+if [ "$(printf '%s\n' "$output" | grep -c 'branch-cap')" -ne 0 ]; then
+  record_fail "list-runs capped-window emits no partial report" \
+    "the capped window must fail with the diagnostic alone, not emit the 1000 fetched runs as a report"
+else
+  record_pass "list-runs capped-window emits no partial report"
+fi
+
+# --- list-runs: a capped window fully covered by the fetched pages ---
+# --- stays exit 0 (the cap check must not false-alarm)             ---
+# total_count equal to the fetched total means the window held
+# exactly the runs the walk collected: the report is complete and the
+# mode must not fail. This is the boundary case between "capped and
+# truncated" and "capped and complete"; a guard that only keyed on
+# page-count would fail here and red a healthy patrol every day the
+# window happens to land on exactly MAX_PAGES x PER_PAGE runs.
+stub_exact="$work_dir/stub_exact"
+make_capped_stub_gh "$stub_exact" "1000"
+output=$(GH="$stub_exact/gh" REPOSITORY="kubestellar/console-marketplace" \
+  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+code=$?
+assert_exit_code "list-runs capped-exact exit" 0 "$code"
+exact_total="$(printf '%s\n' "$output" | grep -c 'branch-cap' || true)"
+if [ "$exact_total" -eq 1000 ]; then
+  record_pass "list-runs capped-exact total count"
+else
+  record_fail "list-runs capped-exact total count" \
+    "expected the complete 1000-run window on stdout, got $exact_total (a fully covered capped window must report in full, not fail or truncate)"
+fi
+
+# --- list-runs: a capped window with no total_count to verify  ---
+# --- against is exit 1 (unverified, not assumed complete)      ---
+# The total_count cross-check needs the API response to carry the
+# field. A stub (or an API variant) that omits it cannot be verified
+# either way; the walk must say so and fail rather than treat the
+# silence as "the window was complete" - that assumption is exactly
+# the silent truncation this guard exists to close.
+stub_nototal="$work_dir/stub_nototal"
+make_capped_stub_gh "$stub_nototal" ""
+output=$(GH="$stub_nototal/gh" REPOSITORY="kubestellar/console-marketplace" \
+  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+code=$?
+assert_exit_code "list-runs capped-nototal exit" 1 "$code"
+assert_contains "list-runs capped-nototal diagnostic" \
+  "carried no total_count to verify the window against" "$output"
+
+# --- list-runs: a non-numeric window_total marker reads as absent ---
+# A corrupt marker (`NaN`, empty digits) must not crash the -gt
+# comparison mid-diagnostic: the guard treats it as absent and falls
+# into the unverified-capped branch, so the failure mode stays the
+# documented one instead of a bash arithmetic error whose exit status
+# (0) leaks a truncated window as success.
+stub_badtotal="$work_dir/stub_badtotal"
+make_capped_stub_gh "$stub_badtotal" "NaN"
+output=$(GH="$stub_badtotal/gh" REPOSITORY="kubestellar/console-marketplace" \
+  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+code=$?
+assert_exit_code "list-runs capped-badtotal exit" 1 "$code"
+assert_contains "list-runs capped-badtotal diagnostic" \
+  "carried no total_count to verify the window against" "$output"
+
+# --- list-runs: the window_total marker is stripped from stdout ---
+# (the TSV contract to patrol-body and the workflow's run_count must
+# not see either pagination marker; the existing suite pins
+# `# page_runs`, this pins its new sibling).
+stub_query_wt="$work_dir/stub_query_wt"
+mkdir -p "$stub_query_wt"
+printf '# window_total 2\n# page_runs 2\n111\tPR Verifier\t2026-12-05T02:01:12Z\tbranch-a\n112\tGreetings\t2026-12-05T02:01:11Z\tbranch-b\n' > "$stub_query_wt/page.tsv"
+make_page_stub_gh "$stub_query_wt" "$stub_query_wt/page.tsv"
+output=$(GH="$stub_query_wt/gh" REPOSITORY="kubestellar/console-marketplace" \
+  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+code=$?
+assert_exit_code "list-runs window-total-marker exit" 0 "$code"
+assert_not_contains "list-runs window-total marker stripped" "# window_total" "$output"
+assert_contains "list-runs window-total keeps runs" \
+  $'111\tPR Verifier\t2026-12-05T02:01:12Z\tbranch-a' "$output"
+
 # --- list-runs: failed query is exit 1, never a false all-clear ---
 stub_fail="$work_dir/stub_fail"
 make_stub_gh "$stub_fail" "" 1

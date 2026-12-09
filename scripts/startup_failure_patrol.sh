@@ -41,7 +41,12 @@
 #     cap), so a burst larger than one page is reported in full - the
 #     truncation defect homebrew-tap#846 documented on this same patrol
 #     shape when its burst put 107 in-window runs in one repository;
-#     the fix is issue #1153 here.
+#     the fix is issue #1153 here. A cap-exhausted walk (10 full
+#     pages) is fatal, not silent (issue #1248, the homebrew-tap #905
+#     / kubestellar-mcp #1515 contract): the API's own total_count
+#     for the window query is compared against the fetched total, and
+#     a window the cap cannot cover exits 1 with both numbers rather
+#     than reporting a truncated burst as the whole window.
 #   startup_failure_patrol.sh patrol-body
 #     Renders the markdown body for the burst issue from the TSV on
 #     stdin (the output of list-runs): the lookback window, the run
@@ -128,7 +133,12 @@
 #
 # list-runs exit status: 0 on a successful query whether or not any runs
 # were found (an empty window is a clean window, not a failure), 1 on a
-# failed query so a dead patrol never reports a false all-clear.
+# failed query so a dead patrol never reports a false all-clear, and 1
+# on a cap-exhausted walk: a window the MAX_PAGES cap cannot cover in
+# full (or one whose response carried no total_count to verify it
+# against) must fail loudly rather than report the newest 1000 runs as
+# the whole window (issue #1248, the homebrew-tap #905 /
+# kubestellar-mcp #1515 contract).
 # patrol-body exit status: 0 on success, 1 on missing env var.
 # check-liveness exit status: 0 on a successful pass whether or not any
 # workflow is late (late workflows are the mode's OUTPUT, not its
@@ -255,6 +265,17 @@ case "$mode" in
     #     in-window runs in one repository: a single per_page=100 page
     #     silently truncated the window by exactly the runs that
     #     mattered (the oldest ones, which establish burst duration).
+    #     A cap-exhausted walk is itself FATAL, not silent (issue
+    #     #1248, the homebrew-tap #905 / kubestellar-mcp #1515
+    #     contract): the API's own total_count for the same window
+    #     query is compared against the fetched total, and a window
+    #     the cap cannot cover fails the mode (exit 1) with both
+    #     numbers rather than reporting a truncated burst as the whole
+    #     window - the dropped runs are the oldest ones, which
+    #     establish burst duration. A response carrying no total_count
+    #     cannot be verified either way, so the walk is reported
+    #     unverified rather than assumed complete; no silent path
+    #     remains.
     # No quotes around the command substitution, and 2>&1 inside it so a
     # failed query's error text is captured in page_json. A failure is
     # fatal here: the patrol must not report a false all-clear.
@@ -263,31 +284,52 @@ case "$mode" in
     since_iso="$(date -u -d "${lookback_hours} hours ago" '+%Y-%m-%dT%H:%M:%SZ')"
     runs_json=""
     page=1
+    window_total=""
+    fetched_total=0
     while [ "$page" -le "$MAX_PAGES" ]; do
       page_json=""
-      # The page-raw run count is emitted on the first TSV line as
-      # `# page_runs <n>` so the stop condition compares like with like:
-      # the page's total startup_failure runs, not the subset that
-      # survives the pull_request_target filter. During the
-      # 2026-12-04/05/06 burst, mixed-event pages (startup_failure runs
-      # triggered by schedule/push alongside the pull_request_target
-      # ones) are the expected case: filtering first and comparing
-      # against per_page reads any such full page as partial and stops
-      # pagination early, silently re-truncating the window.
+      # The page emits its own bookkeeping before the run lines:
+      # `# page_runs <n>` (this page's RAW run count, all
+      # startup_failure runs the API returned BEFORE the
+      # pull_request_target filter, so the stop condition compares
+      # like with like - during the 2026-12-04/05/06 burst,
+      # mixed-event pages (startup_failure runs triggered by
+      # schedule/push alongside the pull_request_target ones) are the
+      # expected case, and filtering first and comparing against
+      # per_page reads any such full page as partial and stops
+      # pagination early, silently re-truncating the window) and,
+      # when the API response carries it, `# window_total <n>` (the
+      # server-computed total_count for the SAME window query, read
+      # by the cap check after the walk; the tap #905 marker shape).
+      # Both are stripped from the page before the runs are appended.
       if ! page_json="$("$gh_bin" api \
         "repos/${REPOSITORY}/actions/runs?status=startup_failure&created=${since_iso}..*&per_page=${PER_PAGE}&page=${page}" \
-        --jq '.workflow_runs
+        --jq '(if .total_count then "# window_total " + (.total_count | tostring) else empty end),
+              (.workflow_runs
               | (. | length | "# page_runs " + tostring),
                 (map(select(.event == "pull_request_target"))
                 | map([(.id | tostring), .name, .created_at, .head_branch // ""] | @tsv)
-                | .[])' 2>&1)"; then
+                | .[]))' 2>&1)"; then
         echo "startup_failure_patrol.sh: list-runs: gh api failed for repo=${REPOSITORY} page=${page}: ${page_json}" >&2
         exit 1
       fi
-      # Strip the marker line from the page before appending: it is
-      # pagination bookkeeping, not a run.
+      # Marker lines are pagination bookkeeping, not runs: read them,
+      # then strip them from the page before appending.
       page_runs="$(printf '%s\n' "$page_json" | sed -n 's/^# page_runs //p')"
-      runs_json="${runs_json}$(printf '%s\n' "$page_json" | grep -v '^# page_runs ')
+      page_window_total="$(printf '%s\n' "$page_json" | sed -n 's/^# window_total //p')"
+      if [ -n "$page_window_total" ]; then
+        # Once captured, never unset: a later page that omits the
+        # total (a stub, or an API variant) must not lose the first
+        # page's value - the comparison below reads one stable number
+        # (the tap #905 idempotence rule).
+        window_total="$page_window_total"
+      fi
+      # Raw runs collected so far, summed per page (page_runs is the
+      # current page's raw count): this is the number the cap check
+      # compares against the API's total_count, so it must count
+      # every fetched page exactly once.
+      fetched_total=$(( fetched_total + ${page_runs:-0} ))
+      runs_json="${runs_json}$(printf '%s\n' "$page_json" | grep -v '^# \(page_runs\|window_total\) ')
 "
       # A page that came back short is the last page: the API has no
       # more matching runs. The raw page count (all startup_failure
@@ -298,6 +340,37 @@ case "$mode" in
       fi
       page=$((page + 1))
     done
+    # The cap must not truncate silently (issue #1248, the
+    # homebrew-tap #905 / kubestellar-mcp #1515 contract): when the
+    # walk consumed MAX_PAGES full pages without a partial one, the
+    # window may hold more runs than were fetched. The API's
+    # total_count (the same server-computed field the walk carries as
+    # the `# window_total` marker) is the exact in-window total, so
+    # when it exceeds the fetched total the mode fails loudly with
+    # both numbers instead of reporting a truncated window as
+    # complete - the burst body's counts, the workflow's run_count
+    # and the issue's run table would all otherwise carry a ceiling
+    # as if it were the window. A stub or API variant that omits
+    # total_count cannot be checked this way; the walk is then
+    # reported unverified rather than assumed complete, so no silent
+    # path remains either way.
+    if [ "$page" -gt "$MAX_PAGES" ]; then
+      # A non-numeric total_count marker (corrupt response, stub
+      # drift) must not crash the comparison: treat it as absent so
+      # the unverified-capped branch below reports it rather than a
+      # bash arithmetic error mid-diagnostic.
+      case "$window_total" in
+        ''|*[!0-9]*) window_total="" ;;
+      esac
+      if [ -n "$window_total" ] && [ "$window_total" -gt "$fetched_total" ]; then
+        echo "startup_failure_patrol.sh: list-runs: page cap truncated the window for repo=${REPOSITORY}: the API reports ${window_total} startup_failure runs since ${since_iso} but the ${MAX_PAGES}-page walk fetched only ${fetched_total}; raise MAX_PAGES (currently ${MAX_PAGES} pages x ${PER_PAGE} runs) so the patrol reports the whole window - the burst class's oldest runs, which establish burst duration, are the ones a cap drops first (#1248, the homebrew-tap #905 / kubestellar-mcp #1515 contract ported)" >&2
+        exit 1
+      fi
+      if [ -z "$window_total" ]; then
+        echo "startup_failure_patrol.sh: list-runs: page cap reached for repo=${REPOSITORY} and the API response carried no total_count to verify the window against: fetched ${fetched_total} runs in ${MAX_PAGES} full pages; raise MAX_PAGES (currently ${MAX_PAGES} pages x ${PER_PAGE} runs) or verify the window total by hand - a capped walk must not report a truncated window as complete (#1248, the homebrew-tap #905 / kubestellar-mcp #1515 contract ported)" >&2
+        exit 1
+      fi
+    fi
     # Filter to the lookback window in a second pass rather than relying
     # on the server-side `created=` filter alone: LOOKBACK_HOURS must
     # stay overridable by tests without their fixtures caring about it,
