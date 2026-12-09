@@ -521,7 +521,17 @@ jobs:
         # The module-missing arm: a synthetic repo with a pytest
         # invocation but no tests/repo_paths.py (a repo whose suite
         # reads no shared constants) must fall back to the RUNNER_READS
-        # map alone rather than erroring.
+        # map alone rather than erroring. The RUNNER_READS files are
+        # created so the existence filter keeps them (a missing file
+        # would be dropped and the assertion would pass vacuously).
+        for rel in (
+            ".github/actions/checkout-console-pin/action.yml",
+            "e2e/console-render-smoke/smoke-sample.json",
+            "web/src/locales/en/cards.json",
+        ):
+            target = self.root / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("{}\n")
         (self.root / ".github/workflows/demo.yml").write_text(
             WORKFLOW.format(
                 push_paths=_paths("scripts/**", "tests/**", ".github/workflows/demo.yml"),
