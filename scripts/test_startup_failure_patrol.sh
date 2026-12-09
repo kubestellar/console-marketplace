@@ -1335,15 +1335,20 @@ AUDIT_ALL_CLEAR_HEADING_LINE="## Clean window: pull_request_target startup_failu
 audit_no_allclear_comments='[{"body":"## pull_request_target startup_failure burst\n\n(the patrol run table)","created_at":"2026-12-08T08:22:27Z"},{"body":"Reopened: the close at 09:04:17Z was a closing-keyword artifact; the close condition is unmet.","created_at":"2026-12-08T09:23:17Z"}]'
 audit_allclear_comments="[{\"body\":\"patrol burst table\",\"created_at\":\"2026-12-10T08:20:00Z\"},{\"body\":\"$AUDIT_ALL_CLEAR_HEADING_LINE\",\"created_at\":\"2026-12-11T08:24:00Z\"}]"
 
-# One listing page carrying three closed issues: a keyword-closed burst
-# tracker (violation), a compliant-closed burst tracker (OK), and a
-# closed issue with a different title (not selected). The page is short
-# (3 < 100), so the walk stops after page 1.
+# One listing page carrying four closed issues: a keyword-closed burst
+# tracker (bot close, violation), a compliant-closed burst tracker
+# (bot close, OK via all-clear), a human-closed burst tracker (OK via
+# the closer's own authority, #1262), and a closed issue with a
+# different title (not selected). The page is short (4 < 100), so the
+# walk stops after page 1. The closer field mirrors the extended
+# listing projection: closed_by.type is the evidence-class
+# discriminator the #1262 fix keys on.
 audit_dir="$work_dir/audit"
 make_stub_gh_audit "$audit_dir" \
-  "[{\"number\":1171,\"title\":\"Workflow failure: pull_request_target startup_failure burst\",\"closed_at\":\"2026-12-08T13:07:16Z\",\"state\":\"closed\"},{\"number\":1140,\"title\":\"docs: some count record\",\"closed_at\":\"2026-12-06T12:00:00Z\",\"state\":\"closed\"},{\"number\":1233,\"title\":\"Workflow failure: pull_request_target startup_failure burst\",\"closed_at\":\"2026-12-08T16:51:18Z\",\"state\":\"closed\"}]" \
+  "[{\"number\":1171,\"title\":\"Workflow failure: pull_request_target startup_failure burst\",\"closed_at\":\"2026-12-08T13:07:16Z\",\"state\":\"closed\",\"closer\":\"Bot\"},{\"number\":1140,\"title\":\"docs: some count record\",\"closed_at\":\"2026-12-06T12:00:00Z\",\"state\":\"closed\",\"closer\":\"User\"},{\"number\":1233,\"title\":\"Workflow failure: pull_request_target startup_failure burst\",\"closed_at\":\"2026-12-08T16:51:18Z\",\"state\":\"closed\",\"closer\":\"Bot\"},{\"number\":1238,\"title\":\"Workflow failure: pull_request_target startup_failure burst\",\"closed_at\":\"2026-12-09T15:40:07Z\",\"state\":\"closed\",\"closer\":\"User\"}]" \
   "$audit_no_allclear_comments" \
-  "$audit_allclear_comments"
+  "$audit_allclear_comments" \
+  "$audit_no_allclear_comments"
 output=$(GH="$audit_dir/gh" REPOSITORY="kubestellar/console-marketplace" \
   "$SCRIPT" audit-tracker-closes 2>&1)
 code=$?
@@ -1351,12 +1356,14 @@ assert_exit_code "audit-tracker-closes exit 0 with historical violations" 0 "$co
 assert_contains "audit-tracker-closes violation line" "burst-tracker close audit: #1171 closed 2026-12-08T13:07:16Z: VIOLATION" "$output"
 assert_contains "audit-tracker-closes violation reason" "no clean-window all-clear comment on its timeline" "$output"
 assert_contains "audit-tracker-closes ok line" "burst-tracker close audit: #1233 closed 2026-12-08T16:51:18Z: OK - clean-window all-clear present on the timeline" "$output"
+assert_contains "audit-tracker-closes human-close ok line" "burst-tracker close audit: #1238 closed 2026-12-09T15:40:07Z: OK - closed by a human" "$output"
+assert_not_contains "audit-tracker-closes human-close not a violation" "#1238 closed 2026-12-09T15:40:07Z: VIOLATION" "$output"
 assert_not_contains "audit-tracker-closes skips other titles" "#1140" "$output"
-assert_contains "audit-tracker-closes summary record" 'BURST_TRACKER_CLOSE_AUDIT_SUMMARY: {"level":"warn","status":"violations","trackers":2,"violations":1}' "$output"
+assert_contains "audit-tracker-closes summary record" 'BURST_TRACKER_CLOSE_AUDIT_SUMMARY: {"level":"warn","status":"violations","trackers":3,"violations":1}' "$output"
 # The argv shape: the listing query carries state, page size and page.
 audit_argv="$(cat "$audit_dir/gh.argv.1")"
 assert_contains "audit-tracker-closes listing argv" "repos/kubestellar/console-marketplace/issues?state=closed&per_page=100&page=1" "$audit_argv"
-assert_contains "audit-tracker-closes listing projection" "map({number, title, closed_at, state})" "$audit_argv"
+assert_contains "audit-tracker-closes listing projection" "map({number, title, closed_at, state, closer: (.closed_by.type // \"unknown\")})" "$audit_argv"
 audit_argv2="$(cat "$audit_dir/gh.argv.2")"
 assert_contains "audit-tracker-closes comments argv" "repos/kubestellar/console-marketplace/issues/1171/comments?per_page=100" "$audit_argv2"
 assert_contains "audit-tracker-closes comments projection" "map({body, created_at})" "$audit_argv2"
@@ -1378,7 +1385,7 @@ assert_contains "audit-tracker-closes clean record" 'BURST_TRACKER_CLOSE_AUDIT_S
 # heading the clean-window-body mode renders does.
 audit_prose_dir="$work_dir/audit_prose"
 make_stub_gh_audit "$audit_prose_dir" \
-  "[{\"number\":1171,\"title\":\"Workflow failure: pull_request_target startup_failure burst\",\"closed_at\":\"2026-12-08T13:07:16Z\",\"state\":\"closed\"}]" \
+  "[{\"number\":1171,\"title\":\"Workflow failure: pull_request_target startup_failure burst\",\"closed_at\":\"2026-12-08T13:07:16Z\",\"state\":\"closed\",\"closer\":\"Bot\"}]" \
   '[{"body":"Reopened: the close condition is unmet. What closes it: the burst clears AND a patrol window reports a clean pass.","created_at":"2026-12-08T09:23:17Z"}]'
 output=$(GH="$audit_prose_dir/gh" REPOSITORY="kubestellar/console-marketplace" \
   "$SCRIPT" audit-tracker-closes 2>&1)
@@ -1389,7 +1396,7 @@ assert_contains "audit-tracker-closes prose is a violation" "#1171 closed 2026-1
 # An all-clear heading after leading whitespace still counts.
 audit_ws_dir="$work_dir/audit_ws"
 make_stub_gh_audit "$audit_ws_dir" \
-  "[{\"number\":1171,\"title\":\"Workflow failure: pull_request_target startup_failure burst\",\"closed_at\":\"2026-12-09T09:00:00Z\",\"state\":\"closed\"}]" \
+  "[{\"number\":1171,\"title\":\"Workflow failure: pull_request_target startup_failure burst\",\"closed_at\":\"2026-12-09T09:00:00Z\",\"state\":\"closed\",\"closer\":\"Bot\"}]" \
   "[{\"body\":\"\\n  $AUDIT_ALL_CLEAR_HEADING_LINE\",\"created_at\":\"2026-12-09T08:24:00Z\"}]"
 output=$(GH="$audit_ws_dir/gh" REPOSITORY="kubestellar/console-marketplace" \
   "$SCRIPT" audit-tracker-closes 2>&1)
@@ -1400,7 +1407,7 @@ assert_contains "audit-tracker-closes leading-ws all-clear counts" "#1171 closed
 # A heading embedded mid-comment does not count.
 audit_mid_dir="$work_dir/audit_mid"
 make_stub_gh_audit "$audit_mid_dir" \
-  "[{\"number\":1171,\"title\":\"Workflow failure: pull_request_target startup_failure burst\",\"closed_at\":\"2026-12-09T09:00:00Z\",\"state\":\"closed\"}]" \
+  "[{\"number\":1171,\"title\":\"Workflow failure: pull_request_target startup_failure burst\",\"closed_at\":\"2026-12-09T09:00:00Z\",\"state\":\"closed\",\"closer\":\"Bot\"}]" \
   "[{\"body\":\"context before\\n$AUDIT_ALL_CLEAR_HEADING_LINE\",\"created_at\":\"2026-12-09T08:24:00Z\"}]"
 output=$(GH="$audit_mid_dir/gh" REPOSITORY="kubestellar/console-marketplace" \
   "$SCRIPT" audit-tracker-closes 2>&1)
@@ -1411,7 +1418,7 @@ assert_contains "audit-tracker-closes mid-comment is a violation" "#1171 closed 
 # The step-summary table lands in $GITHUB_STEP_SUMMARY when set.
 audit_sum_dir="$work_dir/audit_sum"
 make_stub_gh_audit "$audit_sum_dir" \
-  "[{\"number\":1171,\"title\":\"Workflow failure: pull_request_target startup_failure burst\",\"closed_at\":\"2026-12-08T13:07:16Z\",\"state\":\"closed\"}]" \
+  "[{\"number\":1171,\"title\":\"Workflow failure: pull_request_target startup_failure burst\",\"closed_at\":\"2026-12-08T13:07:16Z\",\"state\":\"closed\",\"closer\":\"Bot\"}]" \
   "$audit_no_allclear_comments"
 audit_summary_file="$audit_sum_dir/step-summary.md"
 output=$(GH="$audit_sum_dir/gh" REPOSITORY="kubestellar/console-marketplace" \
@@ -1449,7 +1456,7 @@ assert_contains "audit-tracker-closes failed-query diagnostic" "gh api failed fo
 audit_fullpage_dir="$work_dir/audit_fullpage"
 audit_fullpage_comments="$(jq -cn '[range(0;100) | {body: ("patrol table row " + tostring), created_at: "2026-12-08T08:22:27Z"}]')"
 make_stub_gh_audit "$audit_fullpage_dir" \
-  "[{\"number\":1171,\"title\":\"Workflow failure: pull_request_target startup_failure burst\",\"closed_at\":\"2026-12-08T13:07:16Z\",\"state\":\"closed\"}]" \
+  "[{\"number\":1171,\"title\":\"Workflow failure: pull_request_target startup_failure burst\",\"closed_at\":\"2026-12-08T13:07:16Z\",\"state\":\"closed\",\"closer\":\"Bot\"}]" \
   "$audit_fullpage_comments"
 output=$(GH="$audit_fullpage_dir/gh" REPOSITORY="kubestellar/console-marketplace" \
   "$SCRIPT" audit-tracker-closes 2>&1)
@@ -1465,13 +1472,71 @@ audit_99_dir="$work_dir/audit_99"
 audit_99_comments="$(jq -cn --arg h "$AUDIT_ALL_CLEAR_HEADING_LINE" \
   '[range(0;98) | {body: ("patrol table row " + tostring), created_at: "2026-12-08T08:22:27Z"}] + [{body: $h, created_at: "2026-12-11T08:24:00Z"}]')"
 make_stub_gh_audit "$audit_99_dir" \
-  "[{\"number\":1171,\"title\":\"Workflow failure: pull_request_target startup_failure burst\",\"closed_at\":\"2026-12-11T09:00:00Z\",\"state\":\"closed\"}]" \
+  "[{\"number\":1171,\"title\":\"Workflow failure: pull_request_target startup_failure burst\",\"closed_at\":\"2026-12-11T09:00:00Z\",\"state\":\"closed\",\"closer\":\"Bot\"}]" \
   "$audit_99_comments"
 output=$(GH="$audit_99_dir/gh" REPOSITORY="kubestellar/console-marketplace" \
   "$SCRIPT" audit-tracker-closes 2>&1)
 code=$?
 assert_exit_code "audit-tracker-closes 99-comment boundary exit" 0 "$code"
 assert_contains "audit-tracker-closes 99-comment boundary audits" "#1171 closed 2026-12-11T09:00:00Z: OK" "$output"
+
+# The #1262 finding: a burst that ends with the tracker ALREADY closed
+# by a human's root-cause fix (the 2026-12-09 owner close of #1238:
+# policy 28093 re-allowed pull_request_target at 15:38Z, the owner
+# closed the tracker at 15:40:07Z, and the first clean patrol window
+# could only arrive at the next 08:13 UTC cron, 16+ hours later). Such
+# a close has no all-clear comment to find - the workflow renders the
+# all-clear only after a clean window, and select-tracker searches
+# OPEN issues only, so the closed tracker can never receive it. The
+# audit therefore classifies by closer: a User close is its own
+# evidence (the patrol deliberately never closes the tracker itself,
+# "ending an incident stays a human act"), while Bot closes keep the
+# all-clear requirement unchanged - every collateral close in the
+# #1171/#1185/#1192 chain was a bot close, and that is the class the
+# audit exists to catch. Red-first for the #1238 shape: this fixture
+# is the live repository's own state (owner close, patrol tables and
+# reopen prose on the timeline, no all-clear heading).
+audit_human_dir="$work_dir/audit_human"
+make_stub_gh_audit "$audit_human_dir" \
+  "[{\"number\":1238,\"title\":\"Workflow failure: pull_request_target startup_failure burst\",\"closed_at\":\"2026-12-09T15:40:07Z\",\"state\":\"closed\",\"closer\":\"User\"}]" \
+  "$audit_no_allclear_comments"
+output=$(GH="$audit_human_dir/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" audit-tracker-closes 2>&1)
+code=$?
+assert_exit_code "audit-tracker-closes human-close exit" 0 "$code"
+assert_contains "audit-tracker-closes human close is OK" "#1238 closed 2026-12-09T15:40:07Z: OK - closed by a human" "$output"
+assert_not_contains "audit-tracker-closes human close not a violation" "#1238 closed 2026-12-09T15:40:07Z: VIOLATION" "$output"
+assert_contains "audit-tracker-closes human-close summary record" 'BURST_TRACKER_CLOSE_AUDIT_SUMMARY: {"level":"info","status":"pass","trackers":1,"violations":0}' "$output"
+
+# The human-close arm must NOT swallow a bot close that lacks the
+# all-clear: the same timeline with a Bot closer stays a violation
+# (the #1262 fix's guard against widening - if the closer field were
+# dropped or defaulted to User, every collateral close would read as
+# compliant).
+audit_human_bot_dir="$work_dir/audit_human_bot"
+make_stub_gh_audit "$audit_human_bot_dir" \
+  "[{\"number\":1238,\"title\":\"Workflow failure: pull_request_target startup_failure burst\",\"closed_at\":\"2026-12-09T15:40:07Z\",\"state\":\"closed\",\"closer\":\"Bot\"}]" \
+  "$audit_no_allclear_comments"
+output=$(GH="$audit_human_bot_dir/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" audit-tracker-closes 2>&1)
+code=$?
+assert_exit_code "audit-tracker-closes bot-close exit" 0 "$code"
+assert_contains "audit-tracker-closes bot close stays a violation" "#1238 closed 2026-12-09T15:40:07Z: VIOLATION - closed by Bot" "$output"
+assert_contains "audit-tracker-closes bot-close violation names the closer class" "a human close needs none" "$output"
+
+# A missing closer field (the projection's "unknown" default, e.g. a
+# closed_by GitHub could not resolve) is not a human close: it keeps
+# the all-clear requirement and stays a violation, so the evidence
+# class never widens by absence.
+audit_unknown_dir="$work_dir/audit_unknown"
+make_stub_gh_audit "$audit_unknown_dir" \
+  "[{\"number\":1199,\"title\":\"Workflow failure: pull_request_target startup_failure burst\",\"closed_at\":\"2026-12-09T18:00:00Z\",\"state\":\"closed\",\"closer\":\"unknown\"}]" \
+  "$audit_no_allclear_comments"
+output=$(GH="$audit_unknown_dir/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" audit-tracker-closes 2>&1)
+code=$?
+assert_exit_code "audit-tracker-closes unknown-closer exit" 0 "$code"
+assert_contains "audit-tracker-closes unknown closer is not a human close" "#1199 closed 2026-12-09T18:00:00Z: VIOLATION - closed by unknown" "$output"
 
 # Missing REPOSITORY exits 1 with the required-env-var message.
 output=$("$SCRIPT" audit-tracker-closes 2>&1)

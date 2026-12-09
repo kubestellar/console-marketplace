@@ -127,22 +127,29 @@
 #   startup_failure_patrol.sh audit-tracker-closes
 #     The post-hoc observer of the tracker's close contract (the port
 #     of console-kb's spec 9 close audit, landed there as PR #4107's
-#     script half and PR #4120's wiring): a closed burst-tracking
-#     issue is compliant ONLY when its comment timeline carries the
-#     patrol's clean-window all-clear (the CLEAN_WINDOW_HEADING string
-#     the clean-window-body mode renders); whatever closed it - a
-#     closing keyword, a relay-rewritten citation, a Development-side
-#     connection attached hive-side at PR-open, the sweeps' own direct
-#     closes - the audit reports the violation. This mode walks the
-#     repository's closed-issue listing to its end (paged, with a loud
-#     page cap so a truncated read can never read as a clean audit),
-#     reads each closed tracker's comment timeline, and prints one
-#     verdict line per closed tracker on stdout plus a
-#     BURST_TRACKER_CLOSE_AUDIT_SUMMARY: {json} record. Historical
-#     violations are reported and exit 0 (recorded facts, not gate
-#     regressions - the tap's #897 ruling, kept identical); only a
-#     failed query exits 1, so a dead query can never read as a clean
-#     audit.
+#     script half and PR #4120's wiring), with TWO evidence classes
+#     (the #1262 fix). A BOT-closed burst-tracking issue is compliant
+#     ONLY when its comment timeline carries the patrol's clean-window
+#     all-clear (the CLEAN_WINDOW_HEADING string the clean-window-body
+#     mode renders); whatever bot closed it - a closing keyword, a
+#     relay-rewritten citation, a Development-side connection attached
+#     hive-side at PR-open, the sweeps' own direct closes - the audit
+#     reports the violation. A USER-closed tracker needs no
+#     all-clear: the patrol deliberately never closes the tracker
+#     itself, so a human close IS the contract's evidence, and a burst
+#     that ends by root-cause fix (the 2026-12-09 owner close of
+#     #1238 after policy 28093) closes the tracker up to 16 hours
+#     before the first clean window could report - the all-clear it
+#     waited for can never arrive, because select-tracker searches
+#     OPEN issues only. This mode walks the repository's closed-issue
+#     listing to its end (paged, with a loud page cap so a truncated
+#     read can never read as a clean audit), reads each closed
+#     tracker's comment timeline, and prints one verdict line per
+#     closed tracker on stdout plus a BURST_TRACKER_CLOSE_AUDIT_SUMMARY:
+#     {json} record. Historical violations are reported and exit 0
+#     (recorded facts, not gate regressions - the tap's #897 ruling,
+#     kept identical); only a failed query exits 1, so a dead query
+#     can never read as a clean audit.
 #   startup_failure_patrol.sh select-tracker
 #     The dedup-selection leg (issue #1245): the four alerting sites
 #     (this workflow's burst job and liveness job, and
@@ -838,13 +845,19 @@ EOF4
     while [ "$page" -le "$LISTING_PAGE_CAP" ]; do
       # Server-side projection (#1248's shape applied to the audit's
       # own read): the raw closed-issue listing page is over 1 MiB for
-      # 100 items, so only the four fields the audit consumes cross
-      # the pipe. 2>&1 inside the substitution captures the error
-      # text; a failed query is fatal so a dead query can never read
-      # as a clean audit.
+      # 100 items, so only the fields the audit consumes cross the
+      # pipe. closed_by.type is the evidence-class discriminator below
+      # (the #1262 finding): the burst can end with the tracker ALREADY
+      # closed by a human's root-cause fix (owner policy 28093 closed
+      # #1238 at 15:40:07Z on 2026-12-09, 16 hours before the first
+      # clean patrol window could possibly report), and such a close
+      # has no all-clear comment to find - the all-clear the workflow
+      # renders only after the close. 2>&1 inside the substitution
+      # captures the error text; a failed query is fatal so a dead
+      # query can never read as a clean audit.
       if ! page_json="$("$gh_bin" api \
         "repos/${REPOSITORY}/issues?state=closed&per_page=${LISTING_PAGE_SIZE}&page=${page}" \
-        --jq 'map({number, title, closed_at, state})' 2>&1)"; then
+        --jq 'map({number, title, closed_at, state, closer: (.closed_by.type // "unknown")})' 2>&1)"; then
         echo "startup_failure_patrol.sh: audit-tracker-closes: gh api failed for repo=${REPOSITORY} page=${page}: ${page_json}" >&2
         exit 1
       fi
@@ -853,11 +866,11 @@ EOF4
       # parse of the projected JSON is fatal for the same reason as a
       # failed query.
       page_trackers="$(printf '%s\n' "$page_json" | jq -r --arg title "$BURST_TRACKER_TITLE" \
-        '.[] | select(.title == $title) | [.number, (.closed_at // ""), .state] | @tsv' 2>&1)" || {
+        '.[] | select(.title == $title) | [.number, (.closed_at // ""), .state, (.closer // "unknown")] | @tsv' 2>&1)" || {
         echo "startup_failure_patrol.sh: audit-tracker-closes: listing parse failed for page=${page}: ${page_trackers}" >&2
         exit 1
       }
-      while IFS="$(printf '\t')" read -r tracker_number closed_at tracker_state; do
+      while IFS="$(printf '\t')" read -r tracker_number closed_at tracker_state tracker_closer; do
         [ -n "$tracker_number" ] || continue
         trackers_found=$((trackers_found + 1))
         # The tracker's comment timeline, projected to body+created_at
@@ -882,9 +895,10 @@ EOF4
           echo "startup_failure_patrol.sh: audit-tracker-closes: comment timeline for #${tracker_number} possibly truncated: the page returned exactly ${COMMENTS_PAGE_SIZE} comments, so the timeline may hold more past page 1 and the all-clear can be among them; walk the timeline by hand (or raise COMMENTS_PAGE_SIZE) before judging this close (#4118's contract, the console-kb #4119 shape)" >&2
           exit 1
         fi
-        # Classification: only a comment whose body STARTS with the
-        # clean-window heading (after leading whitespace) counts as
-        # the all-clear - prose describing the close condition, the
+        # Classification, two evidence classes. The all-clear class
+        # (bot-closed trackers): only a comment whose body STARTS with
+        # the clean-window heading (after leading whitespace) counts
+        # as the all-clear - prose describing the close condition, the
         # shape every collateral close's reopen comment took, does
         # not. The all-clear is not time-ordered against the close:
         # the contract is "closed WITH that comment as the evidence",
@@ -893,17 +907,33 @@ EOF4
         # whitespace is trimmed with the same regex console-kb's
         # replace(/^\\s+/) trim uses, so a re-pasted all-clear body
         # still counts without letting other prefixes through.
-        if ! compliant="$(printf '%s\n' "$comments_json" | jq -r --arg heading "$CLEAN_WINDOW_HEADING" \
+        # The human-close class (#1262): a tracker closed by a User
+        # needs no all-clear - the patrol deliberately never closes
+        # the tracker itself ("ending an incident stays a human act"),
+        # so a human close IS the contract's evidence, the same trust
+        # the all-clear grants the bot close. Without this arm the
+        # audit flagged #1238's owner-close (the repo's first
+        # root-cause-fix close, verified by run 48338932490) as a
+        # VIOLATION forever: the all-clear it waited for can only
+        # arrive on the first clean patrol window AFTER the close,
+        # which the closed tracker's select-tracker search (open
+        # issues only) then can no longer find. Bot closes keep the
+        # all-clear requirement unchanged: every collateral close in
+        # the #1171/#1185/#1192 chain was a bot close, and that is
+        # the class the audit exists to catch.
+        if [ "$tracker_closer" = "User" ]; then
+          audit_records="${audit_records}burst-tracker close audit: #${tracker_number} closed ${closed_at}: OK - closed by a human (the patrol never closes the tracker itself, so a human close is its own evidence; the all-clear requirement applies to bot closes)
+"
+        elif ! compliant="$(printf '%s\n' "$comments_json" | jq -r --arg heading "$CLEAN_WINDOW_HEADING" \
           '[.[] | select(((.body // "") | sub("^\\s+"; "") | startswith($heading)))] | if any then "true" else "false" end' 2>&1)"; then
           echo "startup_failure_patrol.sh: audit-tracker-closes: comments parse failed for issue=${tracker_number}: ${compliant}" >&2
           exit 1
-        fi
-        if [ "$compliant" = "true" ]; then
+        elif [ "$compliant" = "true" ]; then
           audit_records="${audit_records}burst-tracker close audit: #${tracker_number} closed ${closed_at}: OK - clean-window all-clear present on the timeline
 "
         else
           violations=$((violations + 1))
-          audit_records="${audit_records}burst-tracker close audit: #${tracker_number} closed ${closed_at}: VIOLATION - closed with no clean-window all-clear comment on its timeline (the patrol's clean-window-body mode is the only evidence the close contract accepts)
+          audit_records="${audit_records}burst-tracker close audit: #${tracker_number} closed ${closed_at}: VIOLATION - closed by ${tracker_closer} with no clean-window all-clear comment on its timeline (the patrol's clean-window-body mode is the only evidence a bot close can offer; a human close needs none)
 "
         fi
       done <<EOF5
