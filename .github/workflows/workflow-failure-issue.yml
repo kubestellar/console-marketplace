@@ -109,13 +109,21 @@ jobs:
           RUN_ID: ${{ github.event.workflow_run.id }}
           FAILED_JOBS: ${{ steps.comment-details.outputs.failed_jobs }}
         run: |
+          # md_escape_field's sed chain inlined (issue #1260): the
+          # fields below interpolate workflow names and failing job
+          # names into a markdown issue body a maintainer reads, so
+          # they pass through the same entity table
+          # scripts/step_summary_io.py pins (& < > ` [ ] as entities,
+          # | as \|; sed, not bash ${var//}, because a literal & is
+          # special in a bash 5.2 patsub_replacement).
+          esc() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/`/\&#96;/g' -e 's/\[/\&#91;/g' -e 's/\]/\&#93;/g' -e 's/|/\\|/g'; }
           BODY_FILE="$GITHUB_WORKSPACE/workflow-failure-comment.md"
           {
-            printf '**Still failing** — `%s` failed again.\n\n' "$WORKFLOW_NAME"
+            printf '**Still failing** — `%s` failed again.\n\n' "$(esc "$WORKFLOW_NAME")"
             printf -- '- **Run:** [#%s](%s)\n' "$RUN_ID" "$RUN_URL"
             printf -- '- **Time:** %s\n' "$(date -u '+%Y-%m-%d %H:%M UTC')"
             if [ -n "$FAILED_JOBS" ]; then
-              printf -- '- **Failed jobs:** `%s`\n' "$FAILED_JOBS"
+              printf -- '- **Failed jobs:** `%s`\n' "$(esc "$FAILED_JOBS")"
             fi
           } > "$BODY_FILE"
 
@@ -164,6 +172,16 @@ jobs:
           HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           FAILED_JOBS: ${{ steps.details.outputs.failed_jobs }}
         run: |
+          # md_escape_field's sed chain inlined (issue #1260): HEAD_BRANCH
+          # is a PR source-branch name an outside PR author chooses
+          # freely (Git ref-name rules still allow backticks, pipes,
+          # brackets, <, > and &), and the workflow/job fields are
+          # run-controlled; all render into the auto-filed issue body,
+          # so every interpolation passes the entity table
+          # scripts/step_summary_io.py pins (& < > ` [ ] as entities,
+          # | as \|; sed, not bash ${var//}, because a literal & is
+          # special in a bash 5.2 patsub_replacement).
+          esc() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/`/\&#96;/g' -e 's/\[/\&#91;/g' -e 's/\]/\&#93;/g' -e 's/|/\\|/g'; }
           BODY_FILE="$GITHUB_WORKSPACE/workflow-failure-issue.md"
           TITLE="Workflow failure: ${WORKFLOW_NAME}"
           RUNBOOK="scheduled-scan-alert-gap.md"
@@ -173,17 +191,17 @@ jobs:
 
           {
             printf '## Workflow Failure\n\n'
-            printf 'The **%s** workflow failed.\n\n' "$WORKFLOW_NAME"
+            printf 'The **%s** workflow failed.\n\n' "$(esc "$WORKFLOW_NAME")"
             printf '| Detail | Value |\n'
             printf '|--------|-------|\n'
-            printf '| **Workflow** | `%s` |\n' "$WORKFLOW_NAME"
+            printf '| **Workflow** | `%s` |\n' "$(esc "$WORKFLOW_NAME")"
             printf '| **Run** | [#%s](%s) |\n' "$RUN_ID" "$RUN_URL"
-            printf '| **File** | `%s` |\n' "$WORKFLOW_FILE"
-            printf '| **Trigger** | `%s` |\n' "$WORKFLOW_EVENT"
-            printf '| **Branch** | `%s` |\n' "$HEAD_BRANCH"
+            printf '| **File** | `%s` |\n' "$(esc "$WORKFLOW_FILE")"
+            printf '| **Trigger** | `%s` |\n' "$(esc "$WORKFLOW_EVENT")"
+            printf '| **Branch** | `%s` |\n' "$(esc "$HEAD_BRANCH")"
             printf '| **Time** | %s |\n' "$(date -u '+%Y-%m-%d %H:%M UTC')"
             if [ -n "$FAILED_JOBS" ]; then
-              printf '| **Failed jobs** | `%s` |\n' "$FAILED_JOBS"
+              printf '| **Failed jobs** | `%s` |\n' "$(esc "$FAILED_JOBS")"
             fi
             printf '\n### Runbook\n'
             printf 'See [runbooks/%s](https://github.com/%s/blob/main/runbooks/%s) for triage and recovery steps.\n' "$RUNBOOK" "$REPOSITORY" "$RUNBOOK"
@@ -253,5 +271,10 @@ jobs:
             echo "No open issue titled: ${SEARCH_TITLE} - nothing to close."
             exit 0
           fi
+          # md_escape_field's sed chain inlined (issue #1260): the
+          # closing comment interpolates the workflow name into
+          # markdown a maintainer reads; the entity table matches
+          # scripts/step_summary_io.py's md_escape.
+          SAFE_WORKFLOW_NAME="$(printf '%s' "$WORKFLOW_NAME" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/`/\&#96;/g' -e 's/\[/\&#91;/g' -e 's/\]/\&#93;/g' -e 's/|/\\|/g')"
           gh issue close "$ISSUE_NUMBER" --repo "$REPOSITORY" \
-            --comment "The ${WORKFLOW_NAME} workflow completed green again (${RUN_URL}); closing per this issue's own close condition. Filed by the failure monitor's recovery-close job."
+            --comment "The ${SAFE_WORKFLOW_NAME} workflow completed green again (${RUN_URL}); closing per this issue's own close condition. Filed by the failure monitor's recovery-close job."

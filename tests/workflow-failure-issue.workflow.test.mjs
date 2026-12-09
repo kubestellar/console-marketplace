@@ -208,8 +208,8 @@ test('the close-on-recovery search matches the open-issue dedup search exactly (
     'the close-on-recovery job no longer closes the found issue; the lifecycle gap is back (issue #1222)',
   );
   assert.ok(
-    /--comment "The \$\{WORKFLOW_NAME\} workflow completed green again/.test(closeJob),
-    'the close-on-recovery job must leave a comment naming the green run so the close is auditable (issue #1222)',
+    /--comment "The \$\{SAFE_WORKFLOW_NAME\} workflow completed green again/.test(closeJob),
+    'the close-on-recovery job must leave a comment naming the green run so the close is auditable (issue #1222); the name renders through the escaped copy (issue #1260)',
   );
   // Both jobs' dedup selection must route through the SAME shared mode and
   // derive SEARCH_TITLE from the same WORKFLOW_NAME env var. Before #1245

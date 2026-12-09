@@ -44,6 +44,17 @@ jobs:
           script: |
             const run = context.payload.workflow_run;
             const title = 'Workflow monitor down: Open Issue on Workflow Failure';
+            // mdEscape mirrors scripts/step_summary_io.py's md_escape
+            // (issue #1260): run.head_branch is a PR source-branch
+            // name an outside PR author chooses freely, and the
+            // conclusion/event fields are run-controlled; all render
+            // into the auto-filed issue body's table cells, so every
+            // interpolation passes the same entity table the script
+            // half pins (& < > ` [ ] as entities, | as \|).
+            const mdEscape = (s) => String(s)
+              .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+              .replaceAll('`', '&#96;').replaceAll('[', '&#91;').replaceAll(']', '&#93;')
+              .replaceAll('|', '\\|');
             const body = [
               '## Monitor Failure',
               '',
@@ -51,10 +62,10 @@ jobs:
               '',
               '| Detail | Value |',
               '|--------|-------|',
-              `| **Conclusion** | \`${run.conclusion}\` |`,
+              `| **Conclusion** | \`${mdEscape(run.conclusion)}\` |`,
               `| **Run** | [#${run.id}](${run.html_url}) |`,
-              `| **Trigger** | \`${run.event}\` |`,
-              `| **Branch** | \`${run.head_branch}\` |`,
+              `| **Trigger** | \`${mdEscape(run.event)}\` |`,
+              `| **Branch** | \`${mdEscape(run.head_branch)}\` |`,
               `| **Time** | ${new Date().toISOString()} |`,
               '',
               'While it is down, workflow failures it watches raise no issue.',
@@ -74,7 +85,7 @@ jobs:
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 issue_number: search.nodes[0].number,
-                body: '**Still down** - conclusion `' + run.conclusion + '`, run [#' + run.id + '](' + run.html_url + ').',
+                body: '**Still down** - conclusion `' + mdEscape(run.conclusion) + '`, run [#' + run.id + '](' + run.html_url + ').',
               });
               return;
             }
