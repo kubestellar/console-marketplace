@@ -119,11 +119,20 @@
         "kubeflow",
         "ml",
         "pipelines",
-        "monitoring"
+        "monitoring",
+        "help-wanted"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "sha256": "8d8735089989c2ec26c952a401c229ba29d9ad447fb13b4b69ee2d0088205ab0"
+      "sha256": "8bbde4ff5c6e687ac1d3c18cf889e2244d46a446264a0c77c460608bc0842d09",
+      "status": "help-wanted",
+      "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/1195",
+      "difficulty": "advanced",
+      "skills": [
+        "TypeScript",
+        "React",
+        "Kubernetes API"
+      ]
     },
     {
       "id": "midnight-blue",
