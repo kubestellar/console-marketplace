@@ -89,6 +89,33 @@ SH_PY_PATH_RE = re.compile(r"(?<![\w-])(?:\./)?(scripts/[\w./-]+\.py)\b")
 MJS_SPECIFIER_RE = re.compile(
     r"""(?:\bfrom\s+|\brequire\s*\(\s*)['"]([^'"]+\.mjs)['"]"""
 )
+# A test runner a workflow's `run:` body invokes whose suite reads repo
+# data files the earlier edges cannot see: `pytest tests/` is a command,
+# not a file, so no REPO_PATH_RE/ROOT_FILE_RE token names the data roots
+# the suite reads at test time (issue #1255: PR #1253 edited only
+# `card-presets/` + `registry.json`, both outside python-unit-tests.yml's
+# paths filter, and its two broken invariant arms merged un-run). Scoped
+# to pytest deliberately: this repo's `node --test` suite reads
+# workflow/runbook/script *sources* as drift pins, not the data roots
+# the pytest invariants pin, so folding it in would model a dependency
+# that does not exist.
+TEST_RUNNER_RE = re.compile(r"\b(?:pytest|python\s+-m\s+pytest)\b")
+# Module whose constants name the data roots the pytest suite reads
+# (tests/repo_paths.py: DASHBOARDS / CARD_PRESETS / PRESETS / THEMES
+# globs and REGISTRY_PATH). Resolved by runner_data_roots() below.
+PYTEST_ROOTS_MODULE = "tests/repo_paths.py"
+# Data roots the pytest suite reads directly (not through
+# tests/repo_paths.py): the smoke-sample membership ratchet (#1117),
+# the cards-locale title mirror, and the console-pin consistency
+# golden. Keyed by runner so the map stays per-invocation explicit;
+# values are repo-relative globs in GitHub paths-filter syntax.
+RUNNER_READS: dict[str, list[str]] = {
+    "pytest": [
+        "e2e/console-render-smoke/smoke-sample.json",
+        "web/src/locales/en/cards.json",
+        ".github/actions/checkout-console-pin/action.yml",
+    ],
+}
 
 
 def glob_to_regex(pattern: str) -> re.Pattern[str]:
@@ -225,6 +252,62 @@ def transitive_deps(root: Path, rel: str) -> set[str]:
     return {d for d in deps if (root / d).is_file() and d != rel}
 
 
+def _pytest_roots_constants(root: Path) -> list[str]:
+    """Repo-relative paths ``tests/repo_paths.py`` names as data roots.
+
+    The pytest suite's test-root constants are the repo's single
+    definition of the data trees the suite reads (issue #582): the
+    ``DASHBOARDS`` / ``CARD_PRESETS`` / ``PRESETS`` / ``THEMES`` globs
+    and ``REGISTRY_PATH``. Rather than re-deriving that list here by
+    hand (a second copy that drifts), this reads the same module the
+    suite imports and expands its constants: a line shaped like
+    ``DASHBOARDS = sorted((REPO_ROOT / "dashboards").glob("*/dashboard.json"))``
+    yields the directory root ``dashboards``; ``REGISTRY_PATH =
+    REPO_ROOT / "registry.json"`` yields the file ``registry.json``.
+    Parsing is deliberately line-based and conservative, mirroring the
+    gate's existing no-YAML-parser stance: only a constant assignment
+    whose right side names exactly one repo directory or file counts,
+    and the existence filter in the caller rejects the rest.
+    """
+    module = root / PYTEST_ROOTS_MODULE
+    if not module.is_file():
+        return []
+    roots: list[str] = []
+    body = module.read_text(encoding="utf-8", errors="replace")
+    # `REPO_ROOT / "dashboards"` (a directory constant) and
+    # `REPO_ROOT / "registry.json"` (a file constant).
+    for m in re.finditer(r'REPO_ROOT / "([\w./-]+)"', body):
+        rel = m.group(1)
+        if "/" in rel:
+            # A nested path (e.g. an e2e fixture): keep it only when it
+            # exists as a file, so a moved constant cannot create a
+            # permanent red herring.
+            if (root / rel).is_file():
+                roots.append(rel)
+        else:
+            roots.append(rel)
+    return roots
+
+
+def runner_data_roots(root: Path, text: str) -> set[str]:
+    """Data files a test runner invoked by ``text`` reads at test time.
+
+    Two halves (issue #1255): the repo paths named by the pytest
+    suite's own root constants (tests/repo_paths.py), and the explicit
+    ``RUNNER_READS`` map for the direct reads that go through no
+    shared constant. Both are returned as repo-relative paths; the
+    caller's coverage probe treats a directory root as covering its
+    subtree only via a ``dir/**``-style filter, so directory roots are
+    normalized to the ``dir`` form the probe already handles for local
+    actions.
+    """
+    roots: set[str] = set()
+    if TEST_RUNNER_RE.search(text):
+        roots.update(_pytest_roots_constants(root))
+        roots.update(RUNNER_READS.get("pytest", []))
+    return roots
+
+
 def referenced_files(root: Path, workflow_rel: str, text: str) -> set[str]:
     """Files ``workflow_rel`` depends on, including itself."""
     text = COMMENT_RE.sub(r"\1", text)
@@ -233,6 +316,14 @@ def referenced_files(root: Path, workflow_rel: str, text: str) -> set[str]:
     for rel in list(refs):
         if rel.startswith(SCRIPTS_DIR + "/"):
             refs |= transitive_deps(root, rel)
+    # A test runner the workflow invokes reads repo data files at test
+    # time (issue #1255): those files must re-trigger the workflow too.
+    for rel in runner_data_roots(root, text):
+        target = root / rel
+        if target.is_dir():
+            refs.add(rel + "/")
+        elif target.is_file():
+            refs.add(rel)
     refs.add(workflow_rel)
     return refs
 

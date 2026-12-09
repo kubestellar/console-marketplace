@@ -398,6 +398,191 @@ jobs:
         missing = {v.split("does not cover ")[1] for v in gate.check_all(self.root)}
         self.assertIn("scripts/lib_emit_summary.mjs", missing)
 
+    def test_pytest_invocation_reads_data_roots(self):
+        # Regression test for the issue #1255 instance shape: a workflow
+        # whose run: body invokes pytest over the test tree depends on
+        # every data root the suite reads at test time - the glob
+        # constants in tests/repo_paths.py and the direct reads the
+        # gate's RUNNER_READS map names. A filter that lists only
+        # scripts/ and tests/ (the shape python-unit-tests.yml carried
+        # when PR #1253's data-only diff skipped the suite) must be
+        # reported; the same workflow passes once the roots are named.
+        (self.root / "tests").mkdir()
+        (self.root / "tests/repo_paths.py").write_text(
+            'REPO_ROOT = Path(__file__).resolve().parent.parent\n'
+            'REGISTRY_PATH = REPO_ROOT / "registry.json"\n'
+            'CARD_PRESETS = sorted((REPO_ROOT / "card-presets").glob("*.json"))\n'
+            'PRESETS = sorted((REPO_ROOT / "presets").glob("*.json"))\n'
+            'DASHBOARDS = sorted((REPO_ROOT / "dashboards").glob("*/dashboard.json"))\n'
+            'THEMES = sorted((REPO_ROOT / "themes").glob("*.json"))\n'
+        )
+        for d in ("card-presets", "presets", "dashboards", "themes"):
+            (self.root / d).mkdir()
+        (self.root / "registry.json").write_text("{}\n")
+        (self.root / "e2e/console-render-smoke").mkdir(parents=True)
+        (self.root / "e2e/console-render-smoke/smoke-sample.json").write_text("{}\n")
+        (self.root / "web/src/locales/en").mkdir(parents=True)
+        (self.root / "web/src/locales/en/cards.json").write_text("{}\n")
+        (self.root / ".github/actions/checkout-console-pin").mkdir(parents=True)
+        (self.root / ".github/actions/checkout-console-pin/action.yml").write_text("name: pin\n")
+        (self.root / ".github/workflows/demo.yml").write_text(
+            WORKFLOW.format(
+                push_paths=_paths("scripts/**", "tests/**", ".github/workflows/demo.yml"),
+                pr_paths=_paths("scripts/**", "tests/**", ".github/workflows/demo.yml"),
+            ).replace(
+                "      - run: bash scripts/run_it.sh\n",
+                "      - run: python -m coverage run -m pytest tests/ -v\n",
+            )
+        )
+        missing = {v.split("does not cover ")[1] for v in gate.check_all(self.root)}
+        self.assertIn("registry.json", missing)
+        self.assertIn("card-presets/", missing)
+        self.assertIn("presets/", missing)
+        self.assertIn("dashboards/", missing)
+        self.assertIn("themes/", missing)
+        self.assertIn("e2e/console-render-smoke/smoke-sample.json", missing)
+        self.assertIn("web/src/locales/en/cards.json", missing)
+        self.assertIn(".github/actions/checkout-console-pin/action.yml", missing)
+        # The same workflow passes once the eight roots are named.
+        full = (
+            "scripts/**",
+            "tests/**",
+            "card-presets/**",
+            "presets/**",
+            "dashboards/**",
+            "themes/**",
+            "registry.json",
+            "e2e/console-render-smoke/smoke-sample.json",
+            "web/src/locales/en/cards.json",
+            ".github/**",
+            ".toolrc",
+            "requirements-dev.txt",
+        )
+        (self.root / ".github/workflows/demo.yml").write_text(
+            WORKFLOW.format(push_paths=_paths(*full), pr_paths=_paths(*full)).replace(
+                "      - run: bash scripts/run_it.sh\n",
+                "      - run: python -m coverage run -m pytest tests/ -v\n",
+            )
+        )
+        self.assertEqual(gate.check_all(self.root), [])
+
+    def test_pytest_data_roots_missing_from_checkout_are_ignored(self):
+        # The existence half of the runner edge: a root named by the
+        # suite's constants that does not exist in the checkout must not
+        # count (a moved constant cannot create a permanent violation).
+        # Covers both spellings the constants module can carry: a bare
+        # directory name (slash-free, kept as a candidate and dropped by
+        # the existence filter in referenced_files) and a nested path
+        # with a slash (rejected inside _pytest_roots_constants when the
+        # file does not exist).
+        (self.root / "tests").mkdir()
+        (self.root / "tests/repo_paths.py").write_text(
+            'REPO_ROOT = Path(__file__).resolve().parent.parent\n'
+            'MOVED = sorted((REPO_ROOT / "no-such-dir").glob("*.json"))\n'
+            'FIXTURE = REPO_ROOT / "e2e/gone/missing.json"\n'
+        )
+        (self.root / ".github/workflows/demo.yml").write_text(
+            WORKFLOW.format(
+                push_paths=_paths("scripts/**", "tests/**", ".github/workflows/demo.yml"),
+                pr_paths=_paths("scripts/**", "tests/**", ".github/workflows/demo.yml"),
+            ).replace(
+                "      - run: bash scripts/run_it.sh\n",
+                "      - run: python -m pytest tests/ -v\n",
+            )
+        )
+        missing = {v.split("does not cover ")[1] for v in gate.check_all(self.root)}
+        self.assertNotIn("no-such-dir/", missing)
+        self.assertNotIn("e2e/gone/missing.json", missing)
+
+    def test_pytest_nested_file_constant_is_reported(self):
+        # The nested-path arm of _pytest_roots_constants: a constant
+        # naming a nested file that DOES exist (the smoke-sample shape)
+        # is kept and must be covered by the filter.
+        (self.root / "tests").mkdir()
+        (self.root / "tests/repo_paths.py").write_text(
+            'REPO_ROOT = Path(__file__).resolve().parent.parent\n'
+            'SAMPLE = REPO_ROOT / "e2e/real/sample.json"\n'
+        )
+        (self.root / "e2e/real").mkdir(parents=True)
+        (self.root / "e2e/real/sample.json").write_text("{}\n")
+        (self.root / ".github/workflows/demo.yml").write_text(
+            WORKFLOW.format(
+                push_paths=_paths("scripts/**", "tests/**", ".github/workflows/demo.yml"),
+                pr_paths=_paths("scripts/**", "tests/**", ".github/workflows/demo.yml"),
+            ).replace(
+                "      - run: bash scripts/run_it.sh\n",
+                "      - run: python -m pytest tests/ -v\n",
+            )
+        )
+        missing = {v.split("does not cover ")[1] for v in gate.check_all(self.root)}
+        self.assertIn("e2e/real/sample.json", missing)
+
+    def test_pytest_roots_module_absent_is_tolerated(self):
+        # The module-missing arm: a synthetic repo with a pytest
+        # invocation but no tests/repo_paths.py (a repo whose suite
+        # reads no shared constants) must fall back to the RUNNER_READS
+        # map alone rather than erroring. The RUNNER_READS files are
+        # created so the existence filter keeps them (a missing file
+        # would be dropped and the assertion would pass vacuously).
+        for rel in (
+            ".github/actions/checkout-console-pin/action.yml",
+            "e2e/console-render-smoke/smoke-sample.json",
+            "web/src/locales/en/cards.json",
+        ):
+            target = self.root / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("{}\n")
+        (self.root / ".github/workflows/demo.yml").write_text(
+            WORKFLOW.format(
+                push_paths=_paths("scripts/**", "tests/**", ".github/workflows/demo.yml"),
+                pr_paths=_paths("scripts/**", "tests/**", ".github/workflows/demo.yml"),
+            ).replace(
+                "      - run: bash scripts/run_it.sh\n",
+                "      - run: python -m pytest tests/ -v\n",
+            )
+        )
+        missing = {v.split("does not cover ")[1] for v in gate.check_all(self.root)}
+        # RUNNER_READS' direct reads still apply, the constants do not.
+        self.assertIn(".github/actions/checkout-console-pin/action.yml", missing)
+        self.assertIn("e2e/console-render-smoke/smoke-sample.json", missing)
+        self.assertIn("web/src/locales/en/cards.json", missing)
+        self.assertNotIn("registry.json", missing)
+
+    def test_node_test_runner_does_not_gain_pytest_data_roots(self):
+        # The scoping half of the runner regex: a `node --test`
+        # invocation (this repo's .mjs drift suite) is NOT the pytest
+        # suite - it reads workflow/runbook/script sources as drift
+        # pins, not the data roots the pytest invariants pin - so it
+        # gains no data-root dependencies from the pytest edge.
+        (self.root / ".github/workflows/demo.yml").write_text(
+            WORKFLOW.format(
+                push_paths=_paths("scripts/**", "tests/**", ".github/workflows/demo.yml"),
+                pr_paths=_paths("scripts/**", "tests/**", ".github/workflows/demo.yml"),
+            ).replace(
+                "      - run: bash scripts/run_it.sh\n",
+                "      - run: node --test 'tests/**/*.test.mjs'\n",
+            )
+        )
+        missing = {v.split("does not cover ")[1] for v in gate.check_all(self.root)}
+        self.assertNotIn("e2e/console-render-smoke/smoke-sample.json", missing)
+        self.assertNotIn("web/src/locales/en/cards.json", missing)
+
+    def test_no_test_runner_no_data_roots(self):
+        # The scoping half of the runner edge: a workflow that invokes no
+        # test runner gains no data-root dependencies even when the
+        # tests/repo_paths.py module exists in the tree (the edge keys on
+        # the invocation, not the tree).
+        (self.root / "tests").mkdir()
+        (self.root / "tests/repo_paths.py").write_text(
+            'REPO_ROOT = Path(__file__).resolve().parent.parent\n'
+            'REGISTRY_PATH = REPO_ROOT / "registry.json"\n'
+        )
+        (self.root / "registry.json").write_text("{}\n")
+        full = ("scripts/**", ".github/**", ".toolrc", "requirements-dev.txt")
+        self._write(full, full)
+        missing = {v.split("does not cover ")[1] for v in gate.check_all(self.root)}
+        self.assertNotIn("registry.json", missing)
+
     def test_main_exit_codes(self):
         self._write(("nothing/**",), ("nothing/**",))
         with redirect_stderr(io.StringIO()) as err:
