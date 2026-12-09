@@ -915,7 +915,15 @@ done
    `scripts/startup_failure_patrol.sh` from issue #1110 step 1 (its `list-runs`
    mode is exactly the manual command); the shape follows
    kubestellar/homebrew-tap PR #835, hardened by
-   homebrew-tap#836/#838. `workflow-failure-issue.yml` watches
+   homebrew-tap#836/#838. The `list-runs` walk's page cap is fatal, not
+   silent ([#1248](https://github.com/kubestellar/console-marketplace/issues/1248),
+   the [homebrew-tap #905](https://github.com/kubestellar/homebrew-tap/pull/905)
+   / [kubestellar-mcp #1515](https://github.com/kubestellar/kubestellar-mcp/issues/1515)
+   contract): the API's own `total_count` for the window query is compared
+   against the fetched total, so a window the 10-page cap cannot cover exits 1
+   naming both numbers instead of reporting the newest 1000 runs as the whole
+   burst (the oldest runs, which establish burst duration, are the ones a cap
+   drops). `workflow-failure-issue.yml` watches
    `Startup Failure Patrol` so the patrol's own ordinary failures alert, and SLO 12
    records the patrol as its detection mechanism. The patrol that *runs and fails*
    is therefore covered; the patrol that *stops running entirely* is the
