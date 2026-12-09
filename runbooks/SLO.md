@@ -148,7 +148,14 @@ aspirational, already-healthy state:
   its first re-filing, #1185, was itself collateral-closed three times within
   17 minutes on 2026-12-08 - the same relay-rewrite vector on PR #1190, then
   the closed-by-merged-pr sweep twice over `lifecycle/frozen` - so the record
-  rotated on).
+  rotated on). The patrol's resolution and observability legs landed
+  2026-12-09 (the port of console-kb's specs 8/9, from the #1238 folded
+  finding): the clean-window comment step delivers the tracker close
+  condition's second half (a patrol window reporting a clean pass, which no
+  step delivered while every post-list step was gated on a non-zero window),
+  every run leaves a `STARTUP_FAILURE_PATROL_SUMMARY` record, and the
+  audit-tracker-closes step re-derives the tracker's close contract post-hoc
+  (see [Closing the loop](./scheduled-scan-alert-gap.md#closing-the-loop-the-trackers-close-condition)).
   The
   three dates in row 12 were originally written as
   2026-12-05, the sibling tap repository's landing date for the same patrol

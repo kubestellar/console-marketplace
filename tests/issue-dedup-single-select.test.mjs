@@ -76,9 +76,14 @@ test('the select-tracker mode carries the reduce-to-one selection', () => {
   );
 });
 
-test('the patrol workflow dedups through select-tracker at exactly two sites', () => {
+test('the patrol workflow dedups through select-tracker at exactly three sites', () => {
+  // The third site is the clean-window resolution step (the #1238
+  // folded finding, the console-kb spec 8 port): a clean window needs
+  // the same single-select dedup to find the open tracker before
+  // posting the all-clear, so it rides the shared mode like the burst
+  // and liveness legs.
   const count = invocationSegments(patrol).length;
-  assert.equal(count, 2, `startup-failure-patrol.yml invokes select-tracker at ${count} sites; expected 2 (burst + liveness)`);
+  assert.equal(count, 3, `startup-failure-patrol.yml invokes select-tracker at ${count} sites; expected 3 (burst + liveness + clean-window)`);
 });
 
 test('the monitor workflow dedups through select-tracker at exactly two sites', () => {
