@@ -97,10 +97,15 @@ jobs:
         # expands it; a bare directory argument (`node --test tests/`) is
         # resolved as a module path and fails.
         #
-        # Informational-only (no --fail-under gate): jscpd-ratchet.mjs's main()
-        # CLI wiring is deliberately untested per #1057, so a 100% threshold
-        # would permanently fail. The report still surfaces new untested code.
-        run: node --experimental-test-coverage --test 'tests/**/*.test.mjs'
+        # Hard 100% gate over scripts/**, matching the Python suite's
+        # coverage --fail-under=100 and vitest's thresholds: 100. The
+        # #1057-era exemption (main() CLI wiring untested) ended with 5a2f7c7,
+        # which covered main() via subprocess tests. The --test-coverage-include
+        # glob is load-bearing: without it Node 22 counts tests/*.test.mjs
+        # themselves and the suite sits at ~96.5% line coverage, permanently
+        # red. Note --test-coverage-include-all does not exist on Node 22, so
+        # a never-imported new script stays outside the report.
+        run: node --experimental-test-coverage --test-coverage-include='scripts/**' --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test 'tests/**/*.test.mjs'
 
       - name: Install dependencies
         # --require-hashes: pip verifies every artifact (direct and
