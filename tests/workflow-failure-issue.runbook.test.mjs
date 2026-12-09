@@ -165,10 +165,14 @@ test('the incident-class section rotates the count record to the re-filed tracke
     'the runbook no longer cites issue #1238, the re-filed count-record tracker (issues #1185/#1192/#1238)',
   );
   assert.ok(
-    /that issue is the count record for the covered portion beyond the first window/.test(
+    /that issue carried the count record for the covered portion beyond the first window/.test(
       runbook.replace(/\s+/g, ' '),
     ),
-    'the count-record contract sentence no longer names #1238 as the running record; the tracker-contract registry in tests/closing-keyword-tracker-collision.test.mjs protects this citation (issues #1185/#1192/#1238)',
+    'the count-record sentence no longer records #1238 as the final record holder (closed 2026-12-09T15:40:07Z after the Actions-policy fix, verified by run 48338932490); the tracker-contract registry in tests/closing-keyword-tracker-collision.test.mjs protects the open-tracker form of this citation (issues #1185/#1192/#1238)',
+  );
+  assert.ok(
+    /policy 28093, applied 15:38Z/.test(runbook.replace(/\s+/g, ' ')),
+    'the burst-end evidence (repository Actions policy 28093 re-allowing pull_request_target, verified by run 48338932490) is no longer recorded at the finalized citation; keep it so the close reads as a recorded fact, not a silent trim (issue #1258)',
   );
   assert.ok(
     /collateral-closed \*\*thirteen times\*\*/.test(runbook.replace(/\s+/g, ' ')),
