@@ -106,11 +106,13 @@ test('evaluateRatchet passes quietly when clones match the baseline', () => {
 // --- main() CLI glue, covered by running the real script as a subprocess ---
 //
 // The tests above import the module, so the `import.meta.url === ...` guard
-// keeps main() from running and its console/exit wiring stays uncovered
-// (the remaining gap #1057 recorded: 85.06% line / 66.67% function after the
+// keeps main() from running and its console/exit wiring stayed uncovered for a
+// time (#1057's recorded gap: 85.06% line / 66.67% function after the
 // runRatchet extraction, which is why .github/workflows/python-unit-tests.yml
-// runs the node suites "Informational-only (no --fail-under gate)"). main()
-// decides three observable things those tests cannot reach: ::error:: lines
+// ran the node suites "Informational-only (no --fail-under gate)"). The three
+// subprocess tests below close that gap, so the exemption's premise no longer
+// holds (see #1264 for re-gating the workflow step). main()
+// decides three observable things those import-based tests cannot reach: ::error:: lines
 // go to stderr while every other line goes to stdout, and a non-zero
 // exitCode becomes the process exit status. A regression in that routing
 // (an ::error:: line swallowed into stdout, or a failed ratchet exiting 0)
