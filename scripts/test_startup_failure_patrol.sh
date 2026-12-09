@@ -1333,7 +1333,7 @@ STUBAUDIT
 # carries the heading plus one prose line in the same shape.
 AUDIT_ALL_CLEAR_HEADING_LINE="## Clean window: pull_request_target startup_failure burst"
 audit_no_allclear_comments='[{"body":"## pull_request_target startup_failure burst\n\n(the patrol run table)","created_at":"2026-12-08T08:22:27Z"},{"body":"Reopened: the close at 09:04:17Z was a closing-keyword artifact; the close condition is unmet.","created_at":"2026-12-08T09:23:17Z"}]'
-audit_allclear_comments="[{"body":"patrol burst table","created_at":"2026-12-10T08:20:00Z"},{"body":"$AUDIT_ALL_CLEAR_HEADING_LINE","created_at":"2026-12-11T08:24:00Z"}]"
+audit_allclear_comments="[\"body\":\"patrol burst table\",\"created_at\":\"2026-12-10T08:20:00Z\"},{\"body\":\"$AUDIT_ALL_CLEAR_HEADING_LINE\",\"created_at\":\"2026-12-11T08:24:00Z\"}]"
 
 # One listing page carrying three closed issues: a keyword-closed burst
 # tracker (violation), a compliant-closed burst tracker (OK), and a
