@@ -227,7 +227,23 @@ def _identity_key(normalized: str) -> str:
 # was built from were extracted into
 # scripts/startup_failure_patrol.sh select-tracker in the same change
 # (issue #1245 Option A), so no known divergence ships.
-KNOWN_DIVERGENCES: set[tuple[str, str]] = set()
+#
+# The workflows-lane rewiring (the second half of Option A, this PR)
+# replaced the four dedup sites with select-tracker invocations and
+# emptied the dedup-selection pair. One accepted divergence remains,
+# pinned here: the gh-issue-create label sets, where the patrol's two
+# create steps add ``lifecycle/frozen`` to the shared
+# ``workflow-failure,bug`` base (a frozen tracker's flap history is the
+# patrol's own 2026-12-07/08 class, #1171 -> #1185 -> #1192 -> #1238)
+# while the monitor's create step deliberately does not (its issues
+# close themselves on recovery). The pair is the accepted state, not a
+# regression: the same-key shapes differ only in that label literal.
+KNOWN_DIVERGENCES: set[tuple[str, str]] = {
+    (
+        "workflow-failure-issue.yml: Check for existing open issue",
+        "startup-failure-patrol.yml: List startup_failure runs in the lookback window",
+    ),
+}
 
 
 def check_all(root: Path) -> list[str]:

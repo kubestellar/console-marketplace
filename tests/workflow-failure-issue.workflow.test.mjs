@@ -211,18 +211,28 @@ test('the close-on-recovery search matches the open-issue dedup search exactly (
     /--comment "The \$\{WORKFLOW_NAME\} workflow completed green again/.test(closeJob),
     'the close-on-recovery job must leave a comment naming the green run so the close is auditable (issue #1222)',
   );
-  // The search block must stay byte-identical to the open-issue job's dedup
-  // search: same label, same in:title search, same exact-title jq filter.
-  const searchBlock = (jobText) => {
-    const start = jobText.indexOf('gh issue list');
-    assert.ok(start !== -1, 'a job lost its gh issue list search; the close cannot drift from the creation side');
-    return jobText.slice(start, jobText.indexOf('--jq', start))
-      + jobText.slice(jobText.indexOf("--jq", start), jobText.indexOf('\n          )', start));
-  };
+  // Both jobs' dedup selection must route through the SAME shared mode and
+  // derive SEARCH_TITLE from the same WORKFLOW_NAME env var. Before #1245
+  // this test pinned two inline `gh issue list` search blocks to be
+  // byte-identical; the extraction replaced both copies with one call to
+  // scripts/startup_failure_patrol.sh select-tracker, so the drift-proof
+  // contract is now copy identity plus the same title derivation: if one
+  // job's SEARCH_TITLE stops matching the other's (or one job regains an
+  // inline search), the close can miss or hit issues the creation side
+  // would not.
   const openIssueJob = workflow.split('  open-issue:', 2)[1].split('\n  close-on-recovery:', 1)[0];
-  assert.equal(
-    searchBlock(closeJob).replace(/\s+/g, ' '),
-    searchBlock(openIssueJob).replace(/\s+/g, ' '),
-    'the close-on-recovery search drifted from the open-issue dedup search; the close can miss or hit issues the creation side would not (issue #1222)',
-  );
+  for (const [label, jobText] of [['open-issue', openIssueJob], ['close-on-recovery', closeJob]]) {
+    assert.ok(
+      /scripts\/startup_failure_patrol\.sh select-tracker/.test(jobText),
+      `the ${label} job no longer dedups through the shared select-tracker mode; its search can drift from the other job's (issue #1245)`,
+    );
+    assert.ok(
+      !/gh issue list/.test(jobText),
+      `the ${label} job regained an inline 'gh issue list' dedup search; the copy-identity contract is broken (issue #1245)`,
+    );
+    assert.ok(
+      /export SEARCH_TITLE="Workflow failure: \$\{WORKFLOW_NAME\}"/.test(jobText),
+      `the ${label} job no longer derives SEARCH_TITLE from WORKFLOW_NAME; the close can miss or hit issues the creation side would not (issue #1222)`,
+    );
+  }
 });

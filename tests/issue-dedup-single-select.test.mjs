@@ -13,143 +13,146 @@
 //
 // which emits ONE LINE PER MATCH, so issue_number carried two numbers and
 // the comment step's gh issue comment "$ISSUE_NUMBER" argument was
-// malformed. Every test below fails against that shape.
+// malformed.
+//
+// PR #1244 fixed that by pasting the reduce-to-one selection inline at
+// four sites, and the four copies drifted between the same PR's two
+// commits (the patrol's two cited the runbook, the monitor's two did
+// not) because nothing bound them together. Issue #1245 Option A - the
+// accepted ruling - extracted the selection into ONE tested mode,
+// scripts/startup_failure_patrol.sh select-tracker (regression-tested in
+// scripts/test_startup_failure_patrol.sh), and this suite is the
+// copy-identity gate: the four sites must CALL the mode, must not carry
+// inline dedup jq again, and must set SEARCH_TITLE before calling.
 //
 // The contract these tests pin:
-//   1. the selection is reduced to a single number (sort | .[0], the
-//      oldest open tracker) before it reaches an output;
-//   2. a multi-match emits a ::warning:: line (the flap is an observable
-//      state in the run log, never silently absorbed);
-//   3. the same base jq filter shape is used at all four sites, so a
-//      future edit cannot fix one site and leave the class;
-//   4. the empty-match case emits an empty array (exists=false), never a
-//      null or a multi-number passthrough.
+//   1. every dedup site invokes select-tracker (the selection lives in
+//      one place; editing the tiebreak or warning format fixes all four
+//      callers at once);
+//   2. every site exports SEARCH_TITLE (the mode's required env var)
+//      before the invocation;
+//   3. no site regresses to an inline `gh issue list ... --jq` dedup
+//      (the four-copy #1244 class must not come back);
+//   4. the single-select behavior itself is pinned from fixtures in
+//      scripts/test_startup_failure_patrol.sh (multi-match -> oldest
+//      number on stdout + ::warning:: on stderr; single -> number; none
+//      -> empty, exit 0), not here.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 const patrol = readFileSync(new URL('../.github/workflows/startup-failure-patrol.yml', import.meta.url), 'utf8');
 const monitor = readFileSync(new URL('../.github/workflows/workflow-failure-issue.yml', import.meta.url), 'utf8');
+const patrolScript = readFileSync(new URL('../scripts/startup_failure_patrol.sh', import.meta.url), 'utf8');
 
-// The base filter every site must carry: collect to an array, reduce a
-// multi-match to [oldest, warning], a single match to [number], an empty
-// match to []. The warning text is site-contextual after the shared
-// prefix; the STRUCTURE is the contract.
-const REDUCE_PREFIX = "--jq '[.[] | select(.title == env.SEARCH_TITLE) | .number] | if length > 1 then [ (sort | .[0]), (\"::warning::title dedup matched \"";
-const REDUCE_SUFFIX = "elif length == 1 then [ .[0] ] else [] end' \\";
+// Count the INVOCATIONS of the mode, not every textual mention: a call
+// site is a run-block line assigning the mode's stdout to a shell
+// variable (`EXISTING="$(...)"` / `ISSUE_NUMBER="$(...)"`). Comments
+// above the steps cite the same path as prose, and the first PR to
+// carry this gate counted those mentions too and failed on its own
+// comment (3 "sites" where 2 run) - the count must be anchored to the
+// shape only a real invocation has.
+const SELECT_TRACKER_INVOCATION =
+  /\w+="\$\((scripts\/startup_failure_patrol\.sh select-tracker)\)"/g;
 
-function jqFilters(text) {
-  return [...text.matchAll(/--jq '(\[\.dp\[0] \| select\(\.title == env\.SEARCH_TITLE\) \| \.number\].*)' \\/g)].map((m) => m[1]);
+function invocationSegments(text) {
+  return [...text.matchAll(SELECT_TRACKER_INVOCATION)].map((m) => ({
+    call: m[1],
+    before: text.slice(0, m.index),
+  }));
 }
 
-function hasReducedFilter(text) {
-  return (
-    text.includes(REDUCE_PREFIX) && text.includes(REDUCE_SUFFIX) &&
-    // the single-select post-processing must split the warning from the
-    // number before the output is written, at every site that carries it
-    (text.match(/if type == "array" then \(if length == 2 then \.\[1\], \(\.\[0\] \| tostring\) elif length == 1 then \(\.\[0\] \| tostring\) else empty end\) else \. end/g) || []).length > 0
-  );
-}
-
-test('the patrol workflow reduces its burst dedup to one number with a logged warning', () => {
-  const job = patrol.split('  patrol:', 2)[1].split('  liveness:', 1)[0];
+// The one place the reduce-to-one selection may live: the mode's jq must
+// still reduce a multi-match to [oldest, warning] - if this shape is
+// dropped in the script, every caller silently loses the fix.
+test('the select-tracker mode carries the reduce-to-one selection', () => {
   assert.ok(
-    job.includes(REDUCE_PREFIX),
-    'the patrol job burst dedup no longer reduces its selection to a single number; a same-titled pair (the 2026-12-08 #1192/#1238 state) breaks issue_number again',
+    patrolScript.includes("if length > 1 then [ (sort | .[0]), (\"::warning::title dedup matched \""),
+    'the select-tracker mode no longer reduces a multi-match to one number with a warning; every dedup caller silently regresses (the 2026-12-08 #1192/#1238 flap state)',
   );
   assert.ok(
-    job.includes('::warning::title dedup matched'),
-    'the patrol job burst dedup no longer warns on a multi-match; the flap state becomes invisible',
+    patrolScript.includes('select(.title == env.SEARCH_TITLE)'),
+    'the select-tracker mode no longer matches the exact tracker title',
   );
 });
 
-test('the patrol workflow reduces its liveness dedup to one number with a logged warning', () => {
-  const job = patrol.split('  liveness:', 2)[1];
-  assert.ok(
-    job.includes(REDUCE_PREFIX),
-    'the liveness job dedup no longer reduces its selection to a single number',
-  );
-  assert.ok(
-    job.includes('::warning::title dedup matched'),
-    'the liveness job dedup no longer warns on a multi-match',
-  );
+test('the patrol workflow dedups through select-tracker at exactly two sites', () => {
+  const count = invocationSegments(patrol).length;
+  assert.equal(count, 2, `startup-failure-patrol.yml invokes select-tracker at ${count} sites; expected 2 (burst + liveness)`);
 });
 
-test('the monitor workflow reduces its open-issue dedup to one number with a logged warning', () => {
-  const job = monitor.split('open-issue:', 2)[1].split('close-on-recovery:', 1)[0];
-  assert.ok(
-    job.includes(REDUCE_PREFIX),
-    'the open-issue job dedup no longer reduces its selection to a single number',
-  );
-  assert.ok(hasReducedFilter(job), 'the open-issue job lost the warning/number split before its output is written');
+test('the monitor workflow dedups through select-tracker at exactly two sites', () => {
+  const count = invocationSegments(monitor).length;
+  assert.equal(count, 2, `workflow-failure-issue.yml invokes select-tracker at ${count} sites; expected 2 (open-issue + close-on-recovery)`);
 });
 
-test('the monitor workflow reduces its close-on-recovery dedup to one number with a logged warning', () => {
-  const job = monitor.split('close-on-recovery:', 2)[1];
-  assert.ok(
-    job.includes(REDUCE_PREFIX),
-    'the close-on-recovery job dedup no longer reduces its selection to a single number; a same-titled pair makes gh issue close receive a multi-number argument',
-  );
-  assert.ok(hasReducedFilter(job), 'the close-on-recovery job lost the warning/number split before its output is written');
-});
-
-test('all four dedup sites carry the same reduce-to-one post-processing', () => {
-  // The post-processing that splits a [number, warning] pair must appear
-  // in both workflows (the patrol has two sites, the monitor two).
-  const patrolCount = (patrol.match(/if type == "array" then \(if length == 2 then \.\[1\], \(\.\[0\] \| tostring\) elif length == 1 then \(\.\[0\] \| tostring\) else empty end\) else \. end/g) || []).length;
-  const monitorCount = (monitor.match(/if type == "array" then \(if length == 2 then \.\[1\], \(\.\[0\] \| tostring\) elif length == 1 then \(\.\[0\] \| tostring\) else empty end\) else \. end/g) || []).length;
-  assert.equal(patrolCount, 2, `the patrol workflow carries ${patrolCount} reduce sites; expected 2 (burst + liveness)`);
-  assert.equal(monitorCount, 2, `the monitor workflow carries ${monitorCount} reduce sites; expected 2 (open-issue + close-on-recovery)`);
-});
-
-test('no dedup site keeps the bare one-line-per-match projection', () => {
-  // The 2026-12-08 shape: a bare projection emits one number per match.
-  // If any of the four sites regresses to it, the single-tracker
-  // assumption is broken again.
+test('every select-tracker call site exports SEARCH_TITLE first', () => {
   for (const [name, text] of [['startup-failure-patrol.yml', patrol], ['workflow-failure-issue.yml', monitor]]) {
-    const bare = text.match(/--jq '\.dp\[0\] \| select\(\.title == env\.SEARCH_TITLE\) \| \.number'/g) || text.match(/--jq '\.\[\] \| select\(\.title == env\.SEARCH_TITLE\) \| \.number'/g) || [];
-    assert.equal(bare.length, 0, `${name} still carries the bare multi-match projection at ${bare.length} site(s)`);
+    const sites = invocationSegments(text);
+    assert.ok(sites.length > 0, `${name} carries no select-tracker invocation at all`);
+    for (const site of sites) {
+      // The export must sit in the same run block as the invocation:
+      // after the block's `run: |` marker and before the call. The
+      // 400-char window spans the block start even with a long export
+      // line plus the comment lines the steps carry.
+      const blockStart = site.before.lastIndexOf('run: |');
+      const block = site.before.slice(blockStart === -1 ? site.before.length - 400 : blockStart);
+      assert.ok(
+        /export SEARCH_TITLE=/.test(block),
+        `${name} calls select-tracker without exporting SEARCH_TITLE in the same run block (the mode would exit 1 on the missing env var)`,
+      );
+    }
   }
 });
 
-// The extraction state (issue #1245 Option A): the select-tracker mode
-// now exists as the tested half, and the four workflow sites are
-// specced to collapse onto it (the rewiring needs the workflows
-// permission, so it rides the workflows-capable lane; until it lands
-// the four copies stay and check_workflow_inline_drift.py pins them
-// as the gate's known-open set). These pins hold the boundary between
-// the two halves: the mode exists with the same reduce-to-one
-// contract, and the workflow copies have not yet been replaced by
-// invocations (when they are, the copies' presence pins below flip to
-// absence pins in the same change).
-import { readFileSync as readScriptFile } from 'node:fs';
-
-const script = readFileSync(new URL('../scripts/startup_failure_patrol.sh', import.meta.url), 'utf8');
-
-test('the select-tracker mode exists with the same reduce-to-one contract', () => {
-  const mode = script.split('  select-tracker)')[1]?.split('  *)')[0] ?? '';
-  assert.ok(mode.length > 0, 'the select-tracker mode is missing from the patrol script');
-  assert.ok(
-    mode.includes(REDUCE_PREFIX.slice(0, REDUCE_PREFIX.indexOf('elif')) || mode.includes("select(.title == env.SEARCH_TITLE) | .number]")),
-    'the mode must carry the same collect-then-reduce base filter the four sites use',
-  );
-  assert.ok(
-    mode.includes('sort | .[0]'),
-    'the mode must reduce a multi-match to the oldest open tracker',
-  );
-  assert.ok(
-    mode.includes('see runbooks/scheduled-scan-alert-gap.md on tracker flaps'),
-    'the mode warning must cite the runbook (the citation two of the four inline copies drifted away from)',
-  );
+test('every job that invokes select-tracker checks the repository out first', () => {
+  // The extraction replaced inline `gh issue list` calls (which need no
+  // checkout - gh talks to the API, not the disk) with an invocation of a
+  // script that lives in the repository tree. The first version of the
+  // extraction landed without checkout steps in workflow-failure-issue.yml:
+  // nothing failed at review time, and at runtime every monitor run would
+  // have died on "No such file or directory" - the alerting layer going
+  // dark on the exact failures it exists to report. A job that calls the
+  // mode MUST carry a checkout step before the call.
+  for (const [name, text] of [['startup-failure-patrol.yml', patrol], ['workflow-failure-issue.yml', monitor]]) {
+    for (const site of invocationSegments(text)) {
+      const before = site.before;
+      const blockStart = before.lastIndexOf('run: |');
+      assert.ok(blockStart !== -1, `${name} invokes select-tracker outside a run block`);
+      // Walk back to the owning job's `steps:` marker; the checkout must
+      // sit between it and the invoking run block.
+      const stepsStart = before.lastIndexOf('steps:', blockStart);
+      assert.ok(stepsStart !== -1, `${name} invokes select-tracker in a job with no steps: marker`);
+      const jobSteps = before.slice(stepsStart, blockStart);
+      assert.ok(
+        /actions\/checkout@/.test(jobSteps),
+        `${name} invokes select-tracker in a job with no checkout step; the mode lives in the repository tree and the job fails at runtime with "No such file or directory"`,
+      );
+    }
+  }
 });
 
-test('the four workflow dedup copies are still inline, pending the workflows-lane rewiring', () => {
-  // Until the rewiring lands (workflows permission required), the four
-  // copies remain the live sites and the drift gate's known-open set
-  // names exactly them. This pin makes the rewiring's PR update the
-  // tests deliberately: it flips these to absence pins.
-  const patrolMatches = patrol.match(/gh issue list \\/g) || [];
-  const monitorMatches = monitor.match(/gh issue list \\/g) || [];
-  assert.equal(patrolMatches.length, 2, `expected the patrol's two inline copies, found ${patrolMatches.length}`);
-  assert.equal(monitorMatches.length, 2, `expected the monitor's two inline copies, found ${monitorMatches.length}`);
+test('no dedup site keeps an inline gh issue list selection (the four-copy #1244 class)', () => {
+  // The inline shape #1244 pasted at four sites: a `gh issue list` whose
+  // --jq filters on env.SEARCH_TITLE. Any reappearance is a new drifting
+  // copy that the single-tested-place mode was extracted to prevent
+  // (issue #1245).
+  for (const [name, text] of [['startup-failure-patrol.yml', patrol], ['workflow-failure-issue.yml', monitor]]) {
+    const inline = (text.match(/gh issue list/g) || []).length;
+    assert.equal(inline, 0, `${name} carries ${inline} inline 'gh issue list' dedup site(s); the selection must go through scripts/startup_failure_patrol.sh select-tracker`);
+  }
+});
+
+test('the monitor and the patrol share the same selection (copy identity)', () => {
+  // The identity gate: both workflows call the SAME script path in the
+  // invocation shape the count and export tests anchor to. A site that
+  // swaps in a different selector (a copied script, a new inline block)
+  // breaks this assertion even if its behavior looks equivalent.
+  for (const [name, text] of [['startup-failure-patrol.yml', patrol], ['workflow-failure-issue.yml', monitor]]) {
+    const sites = invocationSegments(text);
+    assert.ok(
+      sites.length > 0 && sites.every((s) => s.call === 'scripts/startup_failure_patrol.sh select-tracker'),
+      `${name} no longer dedups through the shared select-tracker mode`,
+    );
+  }
 });
