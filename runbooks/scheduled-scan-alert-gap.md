@@ -993,19 +993,42 @@ stale PR claim metadata, and the keywordless connection a Development-side
 link attached hive-side at PR-open - none of which carried a clean-window
 all-clear, because the burst was verifiably live at every close. The
 "Comment clean window on open tracker" all-clear heading is therefore the
-only evidence the close contract accepts, and the "Audit closed burst
-trackers" step (the port of console-kb's spec 9, landed there as #4107
-script + #4120 wiring) re-derives the contract post-hoc on every patrol
-run: a closed burst-tracking issue whose comment timeline carries no
-clean-window all-clear is reported as a violation. Historical violations
-are recorded facts, not gate regressions (they exit 0; only a failed query
-or a possibly-truncated read exits 1), so the audit observes the war
-without blocking the patrol. A tracker whose comment page comes back
+only evidence the close contract accepts **from a bot close**, and the
+"Audit closed burst trackers" step (the port of console-kb's spec 9, landed
+there as #4107 script + #4120 wiring) re-derives the contract post-hoc on
+every patrol run: a closed burst-tracking issue whose comment timeline
+carries no clean-window all-clear is reported as a violation. Historical
+violations are recorded facts, not gate regressions (they exit 0; only a
+failed query or a possibly-truncated read exits 1), so the audit observes
+the war without blocking the patrol. A tracker whose comment page comes back
 exactly full (100 comments) is refused rather than judged - the all-clear
 can sit past page 1, so the timeline must be walked by hand before that
 close is judged (console-kb #4118's finding, landed there as #4119 and
-carried by this port). The
-by-hand form is always available between patrol runs:
+carried by this port).
+
+**A human close is its own evidence class (the #1262 fix).** The burst can
+end with the tracker ALREADY closed by a human: on 2026-12-09 the owner
+fixed the burst's root cause at 15:38Z (repository Actions policy 28093
+re-allowing `pull_request_target`), verified the fix with run 48338932490,
+and closed tracker #1238 at 15:40:07Z - roughly 16 hours before the next
+08:13 UTC patrol slot, which is the earliest moment a clean window could
+have reported. Such a close has no all-clear comment to find, and never
+can: the all-clear the workflow renders after a clean window goes to the
+tracker `select-tracker` finds, and that mode searches OPEN issues only, so
+a closed tracker can never receive the comment the old audit demanded as
+its only acceptable evidence. The result was a permanently false
+VIOLATION on the repo's first legitimate root-cause-fix close, plus a
+second on #1192's owner close (the duplicate-rotation close that pointed
+the record at #1238). The audit therefore classifies by closer
+(`closed_by.type` in the listing projection): a `User` close is its own
+evidence - the patrol deliberately never closes the tracker itself
+("ending an incident stays a human act"), so a human close carries exactly
+the authority the all-clear exists to certify - while `Bot` closes keep
+the all-clear requirement unchanged (every collateral close in the
+#1171/#1185/#1192 chain was a bot close, and that is the class the audit
+exists to catch), and an `unknown` closer keeps it too (an evidence class
+never widens by absence). The by-hand
+form is always available between patrol runs:
 
 ```bash
 REPOSITORY=kubestellar/console-marketplace GH=gh \

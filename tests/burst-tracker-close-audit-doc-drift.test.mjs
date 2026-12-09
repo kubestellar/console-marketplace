@@ -169,3 +169,75 @@ test('the audit refuses a possibly-truncated comment page', () => {
     'the runbook must record the full-page refusal so a responder reading a red audit knows the timeline needs a by-hand walk',
   );
 });
+
+test('the audit classifies by closer: a human close is its own evidence (issue #1262)', () => {
+  // The #1262 finding: the burst can end with the tracker already
+  // closed by a human's root-cause fix (the 2026-12-09 owner close of
+  // #1238 after policy 28093), which can never carry the all-clear -
+  // select-tracker searches open issues only, so the closed tracker
+  // cannot receive the comment the old audit demanded. These pins
+  // hold the classification: the listing projection carries the
+  // closer, a User close audits OK without the all-clear, and the
+  // all-clear requirement stays on bot/unknown closes (the class
+  // every collateral close belongs to).
+  assert.match(
+    script,
+    /closer: \(\.closed_by\.type \/\/ "unknown"\)/,
+    'the listing projection must carry closed_by.type, the evidence-class discriminator the #1262 classification keys on',
+  );
+  assert.match(
+    script,
+    /tracker_closer/,
+    'the tsv parse must read the closer field into tracker_closer',
+  );
+  assert.match(
+    script,
+    /if \[ "\$tracker_closer" = "User" \]/,
+    'the human-close arm must key on the exact User closer type',
+  );
+  assert.match(
+    script,
+    /OK - closed by a human/,
+    'a human close must audit OK with a reason naming its evidence class',
+  );
+  // The guard against widening: the violation line names the closer,
+  // so a bot close without the all-clear stays a violation and an
+  // unknown closer never inherits the human class by absence.
+  assert.match(
+    script,
+    /VIOLATION - closed by \$\{tracker_closer\} with no clean-window all-clear/,
+    'the violation line must name the closer class it judged',
+  );
+});
+
+test('the runbook records the human-close evidence class (issue #1262)', () => {
+  // The doc half of #1262: the runbook's audit paragraph must state
+  // the two evidence classes, so a responder reading an audit line
+  // ("OK - closed by a human") knows why no all-clear was demanded,
+  // and a responder reading a VIOLATION knows it applies to bot
+  // closes only. Without the record the next reader assumes the
+  // original single-evidence contract still holds.
+  const section = runbook.split(
+    '### Closing the loop: the tracker\'s close condition',
+    2,
+  )[1]?.split('\n### ', 1)[0];
+  assert.ok(
+    section,
+    'the Closing the loop section must exist (checked by the sibling test; kept here for the section slice)',
+  );
+  assert.match(
+    section,
+    /A human close is its own evidence class/,
+    'the runbook must carry the #1262 human-close evidence-class paragraph',
+  );
+  assert.match(
+    section,
+    /only evidence the close contract accepts \*\*from a bot close\*\*/,
+    'the all-clear sentence must scope its requirement to bot closes, not all closes',
+  );
+  assert.match(
+    section,
+    /searches OPEN issues only/,
+    'the runbook must record WHY a closed tracker can never receive the all-clear (the mechanism behind #1262)',
+  );
+});
