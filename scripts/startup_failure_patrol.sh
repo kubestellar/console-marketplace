@@ -92,6 +92,57 @@
 #     when every help-wanted tracker is open: like list-runs, an
 #     empty window is a clean window, not a failure. A failed query
 #     exits 1 so a dead check never reports a false all-clear.
+#   startup_failure_patrol.sh clean-window-body
+#     The resolution half of the burst tracker's close condition (the
+#     port of console-kb's spec 8 clean-window-body mode, landed there
+#     as PR #4096's script half): the tracker's close condition is
+#     "the burst clears AND a patrol window reports a clean pass", but
+#     every post-list step of the patrol workflow is gated on
+#     run_count != '0', so on a clean window the patrol goes green and
+#     silent exactly when the tracker needs its all-clear and waits
+#     forever for it. This mode renders that all-clear body: the
+#     clean-window heading (the exact string the close-audit mode
+#     below accepts as the only compliant close evidence), the
+#     repository and lookback window, the patrol run link when set,
+#     and the runbook's close-discipline link. It does NOT close the
+#     issue - ending an incident stays a human act, so a maintainer
+#     closes the tracker with this comment as the evidence.
+#   startup_failure_patrol.sh patrol-summary
+#     The structured outcome record for every patrol run (the port of
+#     console-kb's spec 8 patrol-summary mode): a single-line
+#     STARTUP_FAILURE_PATROL_SUMMARY: {json} record with fixed keys
+#     (level, status, run_count, lookback_hours, action) on stdout
+#     plus the bounded $GITHUB_STEP_SUMMARY table when that variable
+#     is set - the same record/table split the repo's other CI summary
+#     scripts (fuzz_summary.py, validate_json_summary.py,
+#     registry_drift_summary.py) follow, via scripts/step_summary_io.py.
+#     Meant for the workflow's final if: always() step so the record
+#     appears on every exit path: the patrol is the only detector for
+#     its class, so its own outcome record is the one place a silently
+#     skipped or failing patrol would otherwise leave nothing
+#     grep-able behind. Reads PATROL_STATUS (pass|burst|query_error)
+#     and RUN_COUNT (the list step's count, or the literal "unknown"
+#     after a failed query so the record can never be read as a clean
+#     zero) and the optional PATROL_ACTION.
+#   startup_failure_patrol.sh audit-tracker-closes
+#     The post-hoc observer of the tracker's close contract (the port
+#     of console-kb's spec 9 close audit, landed there as PR #4107's
+#     script half and PR #4120's wiring): a closed burst-tracking
+#     issue is compliant ONLY when its comment timeline carries the
+#     patrol's clean-window all-clear (the CLEAN_WINDOW_HEADING string
+#     the clean-window-body mode renders); whatever closed it - a
+#     closing keyword, a relay-rewritten citation, a Development-side
+#     connection attached hive-side at PR-open, the sweeps' own direct
+#     closes - the audit reports the violation. This mode walks the
+#     repository's closed-issue listing to its end (paged, with a loud
+#     page cap so a truncated read can never read as a clean audit),
+#     reads each closed tracker's comment timeline, and prints one
+#     verdict line per closed tracker on stdout plus a
+#     BURST_TRACKER_CLOSE_AUDIT_SUMMARY: {json} record. Historical
+#     violations are reported and exit 0 (recorded facts, not gate
+#     regressions - the tap's #897 ruling, kept identical); only a
+#     failed query exits 1, so a dead query can never read as a clean
+#     audit.
 #   startup_failure_patrol.sh select-tracker
 #     The dedup-selection leg (issue #1245): the four alerting sites
 #     (this workflow's burst job and liveness job, and
@@ -130,6 +181,21 @@
 #   LABEL             - select-tracker only: the label filter of the
 #                       dedup query (default "workflow-failure", the
 #                       label every alerting site filters on)
+#   PATROL_STATUS     - patrol-summary only: "pass" (query succeeded,
+#                       zero runs - a clean window), "burst" (query
+#                       succeeded, one or more runs - the detected
+#                       state, not a patrol failure) or "query_error"
+#                       (the list step's query failed)
+#   RUN_COUNT         - patrol-summary only: the list step's run_count
+#                       output, or the literal "unknown" after a failed
+#                       query so the record can never be read as a
+#                       clean zero
+#   PATROL_ACTION     - patrol-summary only: what the workflow did
+#                       about the window ("none", "issue", "comment",
+#                       "clean_window"); defaults to "unknown"
+#   GITHUB_STEP_SUMMARY - set by the Actions runner; patrol-summary and
+#                       audit-tracker-closes append their tables to
+#                       this file when it is set
 #
 # list-runs exit status: 0 on a successful query whether or not any runs
 # were found (an empty window is a clean window, not a failure), 1 on a
@@ -156,6 +222,14 @@
 # goes to stdout; a multi-match ::warning:: goes to stderr for the run
 # log, never into stdout, so the caller's single-number assumption
 # cannot be broken by output mixing.
+# clean-window-body exit status: 0 on success, 1 on a missing env var.
+# patrol-summary exit status: 0 when PATROL_STATUS is "pass" or "burst",
+# 1 on "query_error" or any other value (the record is emitted first so
+# the failure stays grep-able, then the exit status carries it to the
+# job conclusion for an if: always() step).
+# audit-tracker-closes exit status: 0 on a successful audit (clean or
+# with historical violations), 1 on a failed query (a dead query must
+# never read as a clean audit).
 #
 # Stdout-only structured output: no exporter, metrics backend, or
 # off-box data flow is added.
@@ -171,12 +245,45 @@ mode="${1:-}"
 now="${NOW:-$(date -u '+%Y-%m-%d %H:%M UTC')}"
 lookback_hours="${LOOKBACK_HOURS:-26}"
 
+# The stable title the patrol files under (the dedup key select-tracker
+# searches for and the close audit selects closed trackers by).
+BURST_TRACKER_TITLE="Workflow failure: pull_request_target startup_failure burst"
+
+# The heading the clean-window-body mode renders as the first line of
+# the all-clear comment. Only a comment whose body starts with this
+# heading counts as the all-clear the close audit accepts, so prose
+# describing the close condition cannot satisfy the contract (the
+# console-kb/tap #897 lesson, kept identical in the port).
+CLEAN_WINDOW_HEADING="## Clean window: pull_request_target startup_failure burst"
+
 require() {
   local var_name="$1"
   if [ -z "${!var_name:-}" ]; then
     echo "startup_failure_patrol.sh: missing required env var $var_name" >&2
     exit 1
   fi
+}
+
+# write_step_summary <markdown> - the shared $GITHUB_STEP_SUMMARY append
+# rule this repository's CI summary scripts follow
+# (scripts/step_summary_io.py's write_step_summary): append when the
+# variable is set (the Actions runner sets it for every job step), else
+# print, so local and test runs still see the table.
+write_step_summary() {
+  if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+    printf '%s\n' "$1" >> "$GITHUB_STEP_SUMMARY"
+  else
+    printf '%s\n' "$1"
+  fi
+}
+
+# json_escape <string> - render <string> as a JSON string literal body.
+# The summary records interpolate REPOSITORY and PATROL_ACTION (runner
+# and workflow plumbing, not PR-controlled), but the escape keeps the
+# one-line JSON record well-formed whatever lands in them - a broken
+# record line is unreadable to every grep that reads it.
+json_escape() {
+  printf '%s' "$1" | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read())[1:-1])'
 }
 
 # md_escape_field <string> - render <string> as inert markdown table-cell
@@ -635,8 +742,187 @@ EOF4
       printf '%s\n' "$existing"
     fi
     ;;
+  clean-window-body)
+    # The resolution half of the burst tracker's close condition (the
+    # console-kb spec 8 port): every burst step above is gated on
+    # run_count != '0', so on a clean window the open tracker would
+    # otherwise wait forever for the all-clear its own close condition
+    # names. The heading must stay byte-identical to
+    # CLEAN_WINDOW_HEADING: it is the only evidence the close audit
+    # below accepts. The mode deliberately does not close the issue -
+    # ending an incident stays a human act, so a maintainer closes the
+    # tracker with this comment as the evidence.
+    require REPOSITORY
+    printf '%s\n' "$CLEAN_WINDOW_HEADING"
+    printf '\n'
+    printf 'The scheduled Actions-API patrol found **zero** `pull_request_target` workflow runs that concluded `startup_failure` in the last %s hours.\n\n' "$lookback_hours"
+    printf '| Detail | Value |\n'
+    printf '|--------|-------|\n'
+    printf '| **Repository** | `%s` |\n' "$REPOSITORY"
+    printf '| **Clean window reported** | %s |\n' "$now"
+    if [ -n "${PATROL_RUN_URL:-}" ]; then
+      printf '| **Patrol run** | %s |\n' "$PATROL_RUN_URL"
+    fi
+    printf '\n'
+    printf 'This is the close condition this issue was waiting on: the tracker stays open until the burst clears **and** a patrol window reports a clean pass, and this run'"'"'s %s-hour lookback found no in-class run. Both halves now hold.\n\n' "$lookback_hours"
+    printf 'A maintainer can close this issue with this comment as the evidence (the patrol deliberately does not close it itself, so ending an incident stays a human act). If the burst recurs, the patrol files or comments on this issue again within its next %s-hour window.\n\n' "$lookback_hours"
+    printf 'Follow the [incident-class section of the Scheduled Scan Alert Gap runbook](https://github.com/%s/blob/main/runbooks/scheduled-scan-alert-gap.md#incident-class-correlated-startup_failure-bursts-across-all-pull_request_target-workflows) for the full close discipline.\n\n' "$REPOSITORY"
+    printf -- '---\n'
+    printf '*This comment was automatically created by the startup-failure patrol workflow.*\n'
+    ;;
+  patrol-summary)
+    # The structured outcome record (the console-kb spec 8 port), keyed
+    # on PATROL_STATUS not the count alone: the count cannot
+    # distinguish a clean window from a dead query, and keying on the
+    # count is exactly how a failed query reads as clean. The record is
+    # emitted first (so a failure is still grep-able), then the exit
+    # status carries it to the job conclusion for an if: always() step.
+    require REPOSITORY
+    require PATROL_STATUS
+    require RUN_COUNT
+    status="${PATROL_STATUS}"
+    case "$status" in
+      pass|burst) level='info' ;;
+      query_error) level='error' ;;
+      *) level='error'; status='query_error' ;;
+    esac
+    action="${PATROL_ACTION:-unknown}"
+    printf 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"%s","status":"%s","run_count":"%s","lookback_hours":"%s","action":"%s","repository":"%s"}\n' \
+      "$level" "$status" "$(json_escape "$RUN_COUNT")" \
+      "$(json_escape "$lookback_hours")" "$(json_escape "$action")" \
+      "$(json_escape "$REPOSITORY")"
+    summary_table="## Startup Failure Patrol
+
+| Metric | Value |
+|--------|-------|
+| Status | ${status} |
+| Runs in window | ${RUN_COUNT} |
+| Lookback (h) | ${lookback_hours} |
+| Action | ${action} |"
+    write_step_summary "$summary_table"
+    if [ "$status" != "pass" ] && [ "$status" != "burst" ]; then
+      exit 1
+    fi
+    ;;
+  audit-tracker-closes)
+    # The post-hoc observer of the tracker's close contract (the
+    # console-kb spec 9 port): a closed burst-tracking issue is
+    # compliant only when its comment timeline carries the
+    # clean-window all-clear. The listing is walked to its end with a
+    # loud page cap (the #1248 polarity rule: a truncated read must
+    # never read as a complete, clean audit). Historical violations
+    # are reported and exit 0 - recorded facts, not gate regressions;
+    # only a failed query exits 1.
+    require REPOSITORY
+    gh_bin="${GH:-gh}"
+    LISTING_PAGE_SIZE=100
+    LISTING_PAGE_CAP=50
+    trackers_found=0
+    violations=0
+    page=1
+    audit_records=""
+    while [ "$page" -le "$LISTING_PAGE_CAP" ]; do
+      # Server-side projection (#1248's shape applied to the audit's
+      # own read): the raw closed-issue listing page is over 1 MiB for
+      # 100 items, so only the four fields the audit consumes cross
+      # the pipe. 2>&1 inside the substitution captures the error
+      # text; a failed query is fatal so a dead query can never read
+      # as a clean audit.
+      if ! page_json="$("$gh_bin" api \
+        "repos/${REPOSITORY}/issues?state=closed&per_page=${LISTING_PAGE_SIZE}&page=${page}" \
+        --jq 'map({number, title, closed_at, state})' 2>&1)"; then
+        echo "startup_failure_patrol.sh: audit-tracker-closes: gh api failed for repo=${REPOSITORY} page=${page}: ${page_json}" >&2
+        exit 1
+      fi
+      # Select this page's closed burst trackers by the exact title
+      # (the same dedup key select-tracker searches for). A failed
+      # parse of the projected JSON is fatal for the same reason as a
+      # failed query.
+      page_trackers="$(printf '%s\n' "$page_json" | jq -r --arg title "$BURST_TRACKER_TITLE" \
+        '.[] | select(.title == $title) | [.number, (.closed_at // ""), .state] | @tsv' 2>&1)" || {
+        echo "startup_failure_patrol.sh: audit-tracker-closes: listing parse failed for page=${page}: ${page_trackers}" >&2
+        exit 1
+      }
+      while IFS="$(printf '\t')" read -r tracker_number closed_at tracker_state; do
+        [ -n "$tracker_number" ] || continue
+        trackers_found=$((trackers_found + 1))
+        # The tracker's comment timeline, projected to body+created_at
+        # (the two fields the classification reads).
+        if ! comments_json="$("$gh_bin" api \
+          "repos/${REPOSITORY}/issues/${tracker_number}/comments?per_page=100" \
+          --jq 'map({body, created_at})' 2>&1)"; then
+          echo "startup_failure_patrol.sh: audit-tracker-closes: gh api failed for issue=${tracker_number}: ${comments_json}" >&2
+          exit 1
+        fi
+        # Classification: only a comment whose body STARTS with the
+        # clean-window heading (after leading whitespace) counts as
+        # the all-clear - prose describing the close condition, the
+        # shape every collateral close's reopen comment took, does
+        # not. The all-clear is not time-ordered against the close:
+        # the contract is "closed WITH that comment as the evidence",
+        # so an all-clear present on the timeline is the evidence
+        # regardless of which second each event landed in. Leading
+        # whitespace is trimmed with the same regex console-kb's
+        # replace(/^\\s+/) trim uses, so a re-pasted all-clear body
+        # still counts without letting other prefixes through.
+        if ! compliant="$(printf '%s\n' "$comments_json" | jq -r --arg heading "$CLEAN_WINDOW_HEADING" \
+          '[.[] | select(((.body // "") | sub("^\\s+"; "") | startswith($heading)))] | if any then "true" else "false" end' 2>&1)"; then
+          echo "startup_failure_patrol.sh: audit-tracker-closes: comments parse failed for issue=${tracker_number}: ${compliant}" >&2
+          exit 1
+        fi
+        if [ "$compliant" = "true" ]; then
+          audit_records="${audit_records}burst-tracker close audit: #${tracker_number} closed ${closed_at}: OK - clean-window all-clear present on the timeline
+"
+        else
+          violations=$((violations + 1))
+          audit_records="${audit_records}burst-tracker close audit: #${tracker_number} closed ${closed_at}: VIOLATION - closed with no clean-window all-clear comment on its timeline (the patrol's clean-window-body mode is the only evidence the close contract accepts)
+"
+        fi
+      done <<EOF5
+$page_trackers
+EOF5
+      # A short page is the listing's end; a full page at the cap is a
+      # truncated read and must fail loudly, never audit as clean.
+      # An unparsable page count is fatal for the same reason as a
+      # failed query: reading it as a short page would audit a
+      # truncated listing as complete.
+      if ! page_count="$(printf '%s\n' "$page_json" | jq 'length' 2>&1)"; then
+        echo "startup_failure_patrol.sh: audit-tracker-closes: page count parse failed for page=${page}: ${page_count}" >&2
+        exit 1
+      fi
+      if [ "$page_count" -lt "$LISTING_PAGE_SIZE" ]; then
+        break
+      fi
+      if [ "$page" -ge "$LISTING_PAGE_CAP" ]; then
+        echo "startup_failure_patrol.sh: audit-tracker-closes: closed-issue listing for ${REPOSITORY} still full at page ${page} (> $(( (LISTING_PAGE_CAP - 1) * LISTING_PAGE_SIZE )) items); refusing to audit a truncated read" >&2
+        exit 1
+      fi
+      page=$((page + 1))
+    done
+    if [ "$trackers_found" -eq 0 ]; then
+      printf 'burst-tracker close audit: no closed %s issues found\n' "$BURST_TRACKER_TITLE"
+    fi
+    printf '%s' "$audit_records"
+    if [ "$violations" -gt 0 ]; then
+      audit_status='violations'
+      audit_level='warn'
+    else
+      audit_status='pass'
+      audit_level='info'
+    fi
+    printf 'BURST_TRACKER_CLOSE_AUDIT_SUMMARY: {"level":"%s","status":"%s","trackers":%s,"violations":%s}\n' \
+      "$audit_level" "$audit_status" "$trackers_found" "$violations"
+    audit_table="## Burst Tracker Close Audit
+
+| Metric | Value |
+|--------|-------|
+| Status | ${audit_status} |
+| Closed trackers audited | ${trackers_found} |
+| Contract violations | ${violations} |"
+    write_step_summary "$audit_table"
+    ;;
   *)
-    echo "startup_failure_patrol.sh: unknown mode '$mode' (expected list-runs|patrol-body|check-liveness|check-issue-urls|select-tracker)" >&2
+    echo "startup_failure_patrol.sh: unknown mode '$mode' (expected list-runs|patrol-body|check-liveness|check-issue-urls|select-tracker|clean-window-body|patrol-summary|audit-tracker-closes)" >&2
     exit 1
     ;;
 esac
