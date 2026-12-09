@@ -507,10 +507,16 @@ scheduled run ([47780244436](https://github.com/kubestellar/console-marketplace/
 at 08:25:50Z, labeled `workflow-failure`/`bug`/`lifecycle/frozen`, with all **75
 in-window runs** in its table (48 from Dec 6 + 27 from Dec 7, the window edge
 being the 26-hour lookback from 08:25:40Z, i.e. 2026-12-06 ~06:25Z). The
-re-filed burst-window tracker is
+re-filed burst-window tracker was
 [issue #1238](https://github.com/kubestellar/console-marketplace/issues/1238);
-that issue is the count record for the covered portion beyond the first window
-and for every later run until the window closes. It is the successor to the
+that issue carried the count record for the covered portion beyond the first
+window and for every later run until the burst ended. The tracker was closed
+2026-12-09T15:40:07Z by the owner after the root cause was fixed with a
+repository Actions policy that again allows the `pull_request_target` event
+(policy 28093, applied 15:38Z; verification run 48338932490 started and
+progressed past the event gate rather than failing `startup_failure`), so the
+record is finalized, not rotated: no successor tracker is open, and a future
+burst files a fresh tracker under the patrol's dedup title. It is the successor to the
 first window's record and to its first re-filing: #1171 was collateral-closed
 **thirteen times** on 2026-12-07 (a relay-rewritten `Fixes #1171` keyword in
 PR #1174's body at 13:07:16Z, then a sweep/prow re-close loop through
