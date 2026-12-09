@@ -1333,7 +1333,7 @@ STUBAUDIT
 # carries the heading plus one prose line in the same shape.
 AUDIT_ALL_CLEAR_HEADING_LINE="## Clean window: pull_request_target startup_failure burst"
 audit_no_allclear_comments='[{"body":"## pull_request_target startup_failure burst\n\n(the patrol run table)","created_at":"2026-12-08T08:22:27Z"},{"body":"Reopened: the close at 09:04:17Z was a closing-keyword artifact; the close condition is unmet.","created_at":"2026-12-08T09:23:17Z"}]'
-audit_allclear_comments="[\"body\":\"patrol burst table\",\"created_at\":\"2026-12-10T08:20:00Z\"},{\"body\":\"$AUDIT_ALL_CLEAR_HEADING_LINE\",\"created_at\":\"2026-12-11T08:24:00Z\"}]"
+audit_allclear_comments="[{\"body\":\"patrol burst table\",\"created_at\":\"2026-12-10T08:20:00Z\"},{\"body\":\"$AUDIT_ALL_CLEAR_HEADING_LINE\",\"created_at\":\"2026-12-11T08:24:00Z\"}]"
 
 # One listing page carrying three closed issues: a keyword-closed burst
 # tracker (violation), a compliant-closed burst tracker (OK), and a
@@ -1449,11 +1449,35 @@ assert_contains "audit-tracker-closes missing env message" "missing required env
 # heading audit-tracker-closes accepts. Both constants live in the
 # script; a drift between them makes every compliant close read as a
 # violation (pinned here because the two modes are separate arms of the
-# same contract, the console-kb CLEAN_WINDOW_HEADING lesson).
-script_text="$(cat "$SCRIPT")"
-assert_contains "cross-mode pin: one heading constant" 'CLEAN_WINDOW_HEADING="## Clean window: pull_request_target startup_failure burst"' "$script_text"
-assert_contains "cross-mode pin: body renders the constant" 'printf '"'"'%s\n'"'"' "$CLEAN_WINDOW_HEADING"' "$script_text"
-assert_contains "cross-mode pin: audit matches the constant" '--arg heading "$CLEAN_WINDOW_HEADING"' "$script_text"
+# same contract, the console-kb CLEAN_WINDOW_HEADING lesson). The pins
+# grep the FILE rather than passing the whole script through
+# assert_contains: the helper's printf | grep -q pipeline breaks on a
+# haystack this large (grep -q exits on first match and printf takes
+# the SIGPIPE under pipefail), which would read as a missing needle.
+pin_one_heading_constant() {
+  grep -qF 'CLEAN_WINDOW_HEADING="## Clean window: pull_request_target startup_failure burst"' "$SCRIPT"
+}
+if pin_one_heading_constant; then
+  record_pass "cross-mode pin: one heading constant"
+else
+  record_fail "cross-mode pin: one heading constant" "the heading must live in the CLEAN_WINDOW_HEADING constant (grep of $SCRIPT)"
+fi
+pin_body_renders_constant() {
+  grep -qF 'printf '"'"'%s\n'"'"' "$CLEAN_WINDOW_HEADING"' "$SCRIPT"
+}
+if pin_body_renders_constant; then
+  record_pass "cross-mode pin: body renders the constant"
+else
+  record_fail "cross-mode pin: body renders the constant" "clean-window-body must render the constant (grep of $SCRIPT)"
+fi
+pin_audit_matches_constant() {
+  grep -qF -- '--arg heading "$CLEAN_WINDOW_HEADING"' "$SCRIPT"
+}
+if pin_audit_matches_constant; then
+  record_pass "cross-mode pin: audit matches the constant"
+else
+  record_fail "cross-mode pin: audit matches the constant" "the audit must classify against the same constant (grep of $SCRIPT)"
+fi
 
 echo
 echo "==================================="
