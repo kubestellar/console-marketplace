@@ -143,7 +143,7 @@ on the alert's watch list at all, rather than being added to it by a later PR.
 | `fuzz.yml` | Mon 03:00 | A real Atheris crash now fails the step and the run (the `\|\| true` swallow is fixed); `workflow-failure-issue.yml` files/updates a `workflow-failure`-labeled issue on a `schedule`/`workflow_dispatch` failure | Issues search: `label:workflow-failure "JSON Fuzzing" in:title`, or Actions → `JSON Fuzzing` → latest run |
 | `codeql.yml` | Mon 04:00 | `workflow-failure-issue.yml` files/updates a `workflow-failure`-labeled issue on a `schedule`/`workflow_dispatch` failure | Issues search: `label:workflow-failure "CodeQL Analysis" in:title`, or Actions → `CodeQL Analysis` → latest run |
 | `scorecard.yml` | Mon 06:00 | `workflow-failure-issue.yml` files/updates a `workflow-failure`-labeled issue on a `schedule`/`workflow_dispatch` failure | Issues search: `label:workflow-failure "OpenSSF Scorecard" in:title`, or Actions → `OpenSSF Scorecard` → latest run |
-| `startup-failure-patrol.yml` | Daily 08:13 UTC | The patrol queries the Actions API for `pull_request_target` runs concluded `startup_failure` over a 26-hour lookback and files/comments a deduplicated `workflow-failure`-labeled issue (the only viable detector: a `workflow_run` arm can never observe a `startup_failure` source run). Its own ordinary failures alert via `workflow-failure-issue.yml`, which watches `Startup Failure Patrol`; a patrol that stops running entirely is the never-started class, covered by the workflow's `liveness` job, which runs the patrol script's `check-liveness` mode on the same cron and files a `workflow-failure`-labeled liveness issue (see [the liveness section](#scheduled-workflow-liveness-never-started-class)). The title dedup in both this workflow and `workflow-failure-issue.yml` reduces a multi-match to the oldest open issue and logs a `::warning::` on the pair (the 2026-12-08 #1192/#1238 coexistence window: a re-filing during a tracker flap must never break the comment step's single-issue assumption); the dedup selection lives once, in the patrol script's regression-tested `select-tracker` mode (issue #1245: the four inline copies of the block drifted between the two commits of #1244; the rewiring replaced every copy with a mode invocation, and the `check_workflow_inline_drift.py` gate plus the `tests/issue-dedup-single-select.test.mjs` copy-identity suite now block their return) | Issues search: `label:workflow-failure "pull_request_target startup_failure burst" in:title`, or Actions → `Startup Failure Patrol` → latest run |
+| `startup-failure-patrol.yml` | Daily 08:13 UTC | The patrol queries the Actions API for `pull_request_target` runs concluded `startup_failure` over a 26-hour lookback and files/comments a deduplicated `workflow-failure`-labeled issue (the only viable detector: a `workflow_run` arm can never observe a `startup_failure` source run). Its own ordinary failures alert via `workflow-failure-issue.yml`, which watches `Startup Failure Patrol`; a patrol that stops running entirely is the never-started class, covered by the workflow's `liveness` job, which runs the patrol script's `check-liveness` mode on the same cron and files a `workflow-failure`-labeled liveness issue (see [the liveness section](#scheduled-workflow-liveness-never-started-class)). The title dedup in both this workflow and `workflow-failure-issue.yml` reduces a multi-match to the oldest open issue and logs a `::warning::` on the pair (the 2026-12-08 #1192/#1238 coexistence window: a re-filing during a tracker flap must never break the comment step's single-issue assumption); the dedup selection lives once, in the patrol script's regression-tested `select-tracker` mode (issue #1245: the four inline copies of the block drifted between the two commits of #1244; the rewiring replaced every copy with a mode invocation, and the `check_workflow_inline_drift.py` gate plus the `tests/issue-dedup-single-select.test.mjs` copy-identity suite now block their return). The patrol also carries its own resolution and observability legs (the port of console-kb's specs 8/9, from the #1238 folded finding): a clean window posts the `clean-window-body` all-clear on the open tracker (see [Closing the loop](#closing-the-loop-the-trackers-close-condition)), every run leaves a `STARTUP_FAILURE_PATROL_SUMMARY` record, and the `audit-tracker-closes` mode re-derives the tracker's close contract post-hoc (a closed burst tracker with no clean-window all-clear on its timeline is a reported violation) | Issues search: `label:workflow-failure "pull_request_target startup_failure burst" in:title`, or Actions → `Startup Failure Patrol` → latest run |
 
 `workflow-failure-issue.yml` only fires on `schedule`/`workflow_dispatch` runs (not on
 `push`/`pull_request` runs of `codeql.yml`/`scorecard.yml`), and only files/comments once
@@ -959,6 +959,55 @@ done
    Dec-8 continuation section); the classification did not change with the
    fifth day any more than it did with the second through fourth, and the
    response ladder above still governs.
+
+### Closing the loop: the tracker's close condition
+
+**The burst-tracking issue stays open until TWO conditions hold: the burst
+clears (no in-class `pull_request_target` run in the patrol's lookback), AND
+a patrol window reports a clean pass over its full lookback.** Until
+2026-12-09 the second half had no detector: every post-list step of the
+patrol workflow was gated on `run_count != '0'`, so on a clean window the
+patrol went green and silent exactly when the tracker needed its all-clear
+and would have waited forever for it. The "Comment clean window on open
+tracker" step in
+[`startup-failure-patrol.yml`](../.github/workflows/startup-failure-patrol.yml)
+closes that gap (the port of console-kb's spec 8, from the #1238 folded
+finding): on a clean window it selects the open tracker through the tested
+`select-tracker` mode and posts the `clean-window-body` mode's all-clear
+comment on it. The patrol does NOT close the tracker itself - ending an
+incident stays a human act, so a maintainer closes the issue with that
+comment as the evidence. If the burst recurs before a maintainer closes it,
+the patrol comments the burst again within its next window and the close
+condition resets.
+
+**The close event is audited, not just trusted.** The tracker chain
+(#1171 -> #1185 -> #1192 -> #1238) survived twenty-eight collateral closes
+on 2026-12-08 alone - a relay-rewritten `Fixes` keyword, sweep closes over
+stale PR claim metadata, and the keywordless connection a Development-side
+link attached hive-side at PR-open - none of which carried a clean-window
+all-clear, because the burst was verifiably live at every close. The
+"Comment clean window on open tracker" all-clear heading is therefore the
+only evidence the close contract accepts, and the "Audit closed burst
+trackers" step (the port of console-kb's spec 9, landed there as #4107
+script + #4120 wiring) re-derives the contract post-hoc on every patrol
+run: a closed burst-tracking issue whose comment timeline carries no
+clean-window all-clear is reported as a violation. Historical violations
+are recorded facts, not gate regressions (they exit 0; only a failed query
+exits 1), so the audit observes the war without blocking the patrol. The
+by-hand form is always available between patrol runs:
+
+```bash
+REPOSITORY=kubestellar/console-marketplace GH=gh \
+  scripts/startup_failure_patrol.sh audit-tracker-closes
+```
+
+**The patrol run leaves a record.** The "Write patrol outcome record" step
+(`if: always()`) emits the `STARTUP_FAILURE_PATROL_SUMMARY: {...}` line and
+the Summary-tab table on every exit path - clean window, burst, or dead
+query - because the patrol is the only detector for its class and a
+silently skipped or failing run would otherwise leave nothing grep-able
+behind. `PATROL_STATUS` keys on the list step's outcome rather than its
+count, so a failed query can never read as a clean window.
 
 ## Marketplace Contribute funnel: stale tracker links (help-wanted class)
 
