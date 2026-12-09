@@ -28,13 +28,16 @@ What is already locked elsewhere (test_asset_shape_invariants.py):
 
 What this file adds for card-presets/*.json only:
 
-1. Top-level keys are EXACTLY ``{format, card_type, title, config}`` —
+1. Top-level keys are EXACTLY ``{format, card_type, title, config}``
+   plus the optional placeholder block ``{_placeholder, _help_wanted}``
+   (#1108 option A, applied to the fifth #1107-class entry by #1253) —
    no extras, no missing. An accidentally-committed ``debug`` flag or
    a prototyped ``version`` field would slip through every existing
    test.
-2. The four keys appear in the deterministic emission order
-   (``format``, ``card_type``, ``title``, ``config``). A hand-edit that
-   reshuffles keys hints at an unreviewed change.
+2. The keys appear in the deterministic emission order
+   (``format``, ``card_type``, ``title``, ``config``, then
+   ``_placeholder``, ``_help_wanted`` when the block is present). A
+   hand-edit that reshuffles keys hints at an unreviewed change.
 3. ``config`` is currently ``{}`` on every shipped first-party preset.
    The first non-empty config lands with an explicit review — the
    moment ``config`` grows keys, the marketplace importer and the
@@ -61,7 +64,18 @@ EXPECTED_TOP_LEVEL_KEYS = frozenset({
     "format", "card_type", "title", "config",
 })
 
+# The #1108 option-A placeholder block a preset that self-classifies as
+# not-yet-implemented carries (landed in card-presets/ by #1253). Both
+# keys travel together: a preset with ``_placeholder: true`` must point
+# at its implementation issue, and a help-wanted marker without the
+# placeholder flag would mispresent an available tile.
+PLACEHOLDER_BLOCK_KEYS = frozenset({
+    "_placeholder", "_help_wanted",
+})
+
 EXPECTED_KEY_ORDER = ("format", "card_type", "title", "config")
+PLACEHOLDER_KEY_ORDER = ("format", "card_type", "title", "config",
+                         "_placeholder", "_help_wanted")
 
 
 def _load(f: Path) -> dict:
@@ -86,8 +100,20 @@ def test_first_party_preset_top_level_keys_are_exactly_the_allowlist(path: Path)
         f"{path.relative_to(REPO_ROOT)}: top-level is not an object"
     )
     keys = frozenset(d.keys())
+    has_placeholder = "_placeholder" in keys or "_help_wanted" in keys
+    # A preset either carries the full placeholder block or none of it;
+    # half of it is a hand-edit the #1108 ruling does not describe.
+    if has_placeholder:
+        assert PLACEHOLDER_BLOCK_KEYS <= keys, (
+            f"{path.relative_to(REPO_ROOT)}: partial placeholder block "
+            f"{sorted(PLACEHOLDER_BLOCK_KEYS - keys)} missing. The "
+            f"#1108 option-A block is both keys together or neither."
+        )
+    allowed = EXPECTED_TOP_LEVEL_KEYS | (
+        PLACEHOLDER_BLOCK_KEYS if has_placeholder else frozenset()
+    )
     missing = EXPECTED_TOP_LEVEL_KEYS - keys
-    extras = keys - EXPECTED_TOP_LEVEL_KEYS
+    extras = keys - allowed
     assert not missing, (
         f"{path.relative_to(REPO_ROOT)}: missing top-level keys "
         f"{sorted(missing)}. Every kc-card-preset-v1 asset in "
@@ -106,9 +132,10 @@ def test_first_party_preset_top_level_keys_are_exactly_the_allowlist(path: Path)
 def test_first_party_preset_top_level_keys_appear_in_canonical_order(path: Path):
     d = _load(path)
     actual = tuple(d.keys())
-    assert actual == EXPECTED_KEY_ORDER, (
+    expected = PLACEHOLDER_KEY_ORDER if "_placeholder" in actual else EXPECTED_KEY_ORDER
+    assert actual == expected, (
         f"{path.relative_to(REPO_ROOT)}: top-level keys appear in order "
-        f"{actual!r}, expected {EXPECTED_KEY_ORDER!r}. If codegen "
+        f"{actual!r}, expected {expected!r}. If codegen "
         f"drift, regenerate; otherwise the hand-edit needs review."
     )
 
