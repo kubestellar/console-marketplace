@@ -1191,7 +1191,7 @@ assert_contains "clean-window-body attribution" "*This comment was automatically
 
 # The default lookback is overridable.
 output=$(REPOSITORY="kubestellar/console-marketplace" LOOKBACK_HOURS=48 \
-  "$SCRIPT" clean-window-body 2>output=$(REPOSITORY="kubestellar/console-marketplace" LOOKBACK_HOURS=48   "$SCRIPT" clean-window-body 2>&1)1)
+  "$SCRIPT" clean-window-body 2>&1)
 code=$?
 assert_exit_code "clean-window-body lookback override exit" 0 "$code"
 assert_contains "clean-window-body lookback override" "in the last 48 hours" "$output"
@@ -1242,8 +1242,10 @@ assert_contains "patrol-summary burst run count" '"run_count":"7"' "$output"
 assert_contains "patrol-summary burst action" '"action":"comment"' "$output"
 
 # Without GITHUB_STEP_SUMMARY the table falls back to stdout (the
-# step_summary_io.py write_step_summary rule).
-output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="burst" RUN_COUNT="7" PATROL_ACTION="issue" "$SCRIPT" patrol-summary 2>&1)
+# step_summary_io.py write_step_summary rule). The Actions runner sets
+# the variable for every step, so the test unsets it explicitly - the
+# local-run behavior the fallback exists for.
+output=$(env -u GITHUB_STEP_SUMMARY REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="burst" RUN_COUNT="7" PATROL_ACTION="issue" "$SCRIPT" patrol-summary 2>&1)
 code=$?
 assert_exit_code "patrol-summary no-step-summary exit" 0 "$code"
 assert_contains "patrol-summary table on stdout without env" "## Startup Failure Patrol" "$output"
