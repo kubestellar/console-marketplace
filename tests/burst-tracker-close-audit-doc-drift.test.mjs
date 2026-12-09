@@ -140,3 +140,32 @@ test('the all-clear heading is one constant shared by both modes', () => {
     'the tracker title must stay the single dedup/audit key',
   );
 });
+
+test('the audit refuses a possibly-truncated comment page', () => {
+  // console-kb #4118's contract, landed there as #4119 and carried by
+  // this port: a per-tracker comment read that comes back exactly
+  // full can hold the all-clear past page 1, so the audit must fail
+  // loudly on it instead of judging the close on a partial read. The
+  // doc block on COMMENTS_PAGE_SIZE states the rule; these pins hold
+  // the code to it.
+  assert.match(
+    script,
+    /COMMENTS_PAGE_SIZE=100/,
+    'the audit must carry the COMMENTS_PAGE_SIZE constant the refusal compares against',
+  );
+  assert.match(
+    script,
+    /comment timeline for #\$\{tracker_number\} possibly truncated/,
+    'the audit must fail loudly (exit 1) on a full comment page, naming the tracker it refused to judge',
+  );
+  assert.match(
+    script,
+    /comments\?per_page=\$\{COMMENTS_PAGE_SIZE\}/,
+    'the comment read must use the COMMENTS_PAGE_SIZE constant, not a loose 100 that can drift from the refusal',
+  );
+  assert.match(
+    runbook,
+    /refused rather than judged/,
+    'the runbook must record the full-page refusal so a responder reading a red audit knows the timeline needs a by-hand walk',
+  );
+});

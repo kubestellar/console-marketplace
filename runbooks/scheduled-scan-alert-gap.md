@@ -993,7 +993,12 @@ script + #4120 wiring) re-derives the contract post-hoc on every patrol
 run: a closed burst-tracking issue whose comment timeline carries no
 clean-window all-clear is reported as a violation. Historical violations
 are recorded facts, not gate regressions (they exit 0; only a failed query
-exits 1), so the audit observes the war without blocking the patrol. The
+or a possibly-truncated read exits 1), so the audit observes the war
+without blocking the patrol. A tracker whose comment page comes back
+exactly full (100 comments) is refused rather than judged - the all-clear
+can sit past page 1, so the timeline must be walked by hand before that
+close is judged (console-kb #4118's finding, landed there as #4119 and
+carried by this port). The
 by-hand form is always available between patrol runs:
 
 ```bash

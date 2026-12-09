@@ -1439,6 +1439,40 @@ code=$?
 assert_exit_code "audit-tracker-closes failed-query exit" 1 "$code"
 assert_contains "audit-tracker-closes failed-query diagnostic" "gh api failed for repo=kubestellar/console-marketplace" "$output"
 
+# A comment page that comes back exactly full (100 items) is refused:
+# the all-clear the classification keys on can sit past page 1, so a
+# possibly-truncated timeline is never judged (the console-kb #4118
+# finding, fixed there as #4119; this port carries the same refusal).
+# Without the guard this fixture would audit as a VIOLATION on a read
+# that cannot see the all-clear a page 2 might carry - red-first for
+# the refusal's diagnostic, not the verdict.
+audit_fullpage_dir="$work_dir/audit_fullpage"
+audit_fullpage_comments="$(jq -cn '[range(0;100) | {body: ("patrol table row " + tostring), created_at: "2026-12-08T08:22:27Z"}]')"
+make_stub_gh_audit "$audit_fullpage_dir" \
+  "[{\"number\":1171,\"title\":\"Workflow failure: pull_request_target startup_failure burst\",\"closed_at\":\"2026-12-08T13:07:16Z\",\"state\":\"closed\"}]" \
+  "$audit_fullpage_comments"
+output=$(GH="$audit_fullpage_dir/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" audit-tracker-closes 2>&1)
+code=$?
+assert_exit_code "audit-tracker-closes full comment page refused" 1 "$code"
+assert_contains "audit-tracker-closes full-page diagnostic names the tracker" "comment timeline for #1171 possibly truncated" "$output"
+assert_contains "audit-tracker-closes full-page diagnostic names the page size" "the page returned exactly 100 comments" "$output"
+assert_not_contains "audit-tracker-closes full page not judged" "#1171 closed 2026-12-08T13:07:16Z: VIOLATION" "$output"
+
+# The boundary just below the page size (99 comments, the all-clear
+# among them) audits normally: a short page is a complete read.
+audit_99_dir="$work_dir/audit_99"
+audit_99_comments="$(jq -cn --arg h "$AUDIT_ALL_CLEAR_HEADING_LINE" \
+  '[range(0;98) | {body: ("patrol table row " + tostring), created_at: "2026-12-08T08:22:27Z"}] + [{body: $h, created_at: "2026-12-11T08:24:00Z"}]')"
+make_stub_gh_audit "$audit_99_dir" \
+  "[{\"number\":1171,\"title\":\"Workflow failure: pull_request_target startup_failure burst\",\"closed_at\":\"2026-12-11T09:00:00Z\",\"state\":\"closed\"}]" \
+  "$audit_99_comments"
+output=$(GH="$audit_99_dir/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" audit-tracker-closes 2>&1)
+code=$?
+assert_exit_code "audit-tracker-closes 99-comment boundary exit" 0 "$code"
+assert_contains "audit-tracker-closes 99-comment boundary audits" "#1171 closed 2026-12-11T09:00:00Z: OK" "$output"
+
 # Missing REPOSITORY exits 1 with the required-env-var message.
 output=$("$SCRIPT" audit-tracker-closes 2>&1)
 code=$?

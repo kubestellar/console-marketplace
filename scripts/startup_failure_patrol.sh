@@ -229,7 +229,9 @@
 # job conclusion for an if: always() step).
 # audit-tracker-closes exit status: 0 on a successful audit (clean or
 # with historical violations), 1 on a failed query (a dead query must
-# never read as a clean audit).
+# never read as a clean audit) or a possibly-truncated comment page
+# (a full COMMENTS_PAGE_SIZE page is refused, never judged: the
+# console-kb #4118/#4119 contract).
 #
 # Stdout-only structured output: no exporter, metrics backend, or
 # off-box data flow is added.
@@ -810,13 +812,25 @@ EOF4
     # compliant only when its comment timeline carries the
     # clean-window all-clear. The listing is walked to its end with a
     # loud page cap (the #1248 polarity rule: a truncated read must
-    # never read as a complete, clean audit). Historical violations
-    # are reported and exit 0 - recorded facts, not gate regressions;
-    # only a failed query exits 1.
+    # never read as a complete, clean audit), and a per-tracker
+    # comment page that comes back full is refused the same way
+    # (console-kb #4118/#4119: a possibly-truncated timeline is never
+    # judged). Historical violations are reported and exit 0 -
+    # recorded facts, not gate regressions; only a failed query (or a
+    # possibly-truncated read) exits 1.
     require REPOSITORY
     gh_bin="${GH:-gh}"
     LISTING_PAGE_SIZE=100
     LISTING_PAGE_CAP=50
+    # Per-tracker comment read page size (console-kb #4118's contract,
+    # applied to this port): a page that comes back exactly full can
+    # hold more comments past page 1, and the all-clear the
+    # classification keys on can be among them, so a possibly
+    # truncated timeline is never judged - it fails loudly below
+    # instead, the same truncation-polarity rule the listing walk's
+    # cap carries. Measured 2026-12-08 on this repository's closed
+    # tracker chain: 13/6/17 comments, far below the page size.
+    COMMENTS_PAGE_SIZE=100
     trackers_found=0
     violations=0
     page=1
@@ -849,9 +863,23 @@ EOF4
         # The tracker's comment timeline, projected to body+created_at
         # (the two fields the classification reads).
         if ! comments_json="$("$gh_bin" api \
-          "repos/${REPOSITORY}/issues/${tracker_number}/comments?per_page=100" \
+          "repos/${REPOSITORY}/issues/${tracker_number}/comments?per_page=${COMMENTS_PAGE_SIZE}" \
           --jq 'map({body, created_at})' 2>&1)"; then
           echo "startup_failure_patrol.sh: audit-tracker-closes: gh api failed for issue=${tracker_number}: ${comments_json}" >&2
+          exit 1
+        fi
+        # The full-page refusal the console-kb source landed as #4119
+        # over its #4118 finding: a comment page that returns exactly
+        # COMMENTS_PAGE_SIZE items may hold the all-clear past page 1,
+        # so the audit refuses to judge it rather than reporting a
+        # compliant close as a VIOLATION (or vice versa) on a read it
+        # cannot see the end of. A short page audits as below.
+        comments_count="$(printf '%s\n' "$comments_json" | jq 'length' 2>&1)" || {
+          echo "startup_failure_patrol.sh: audit-tracker-closes: comments count parse failed for issue=${tracker_number}: ${comments_count}" >&2
+          exit 1
+        }
+        if [ "$comments_count" -ge "$COMMENTS_PAGE_SIZE" ]; then
+          echo "startup_failure_patrol.sh: audit-tracker-closes: comment timeline for #${tracker_number} possibly truncated: the page returned exactly ${COMMENTS_PAGE_SIZE} comments, so the timeline may hold more past page 1 and the all-clear can be among them; walk the timeline by hand (or raise COMMENTS_PAGE_SIZE) before judging this close (#4118's contract, the console-kb #4119 shape)" >&2
           exit 1
         fi
         # Classification: only a comment whose body STARTS with the
