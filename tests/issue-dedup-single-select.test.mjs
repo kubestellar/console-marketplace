@@ -111,3 +111,45 @@ test('no dedup site keeps the bare one-line-per-match projection', () => {
     assert.equal(bare.length, 0, `${name} still carries the bare multi-match projection at ${bare.length} site(s)`);
   }
 });
+
+// The extraction state (issue #1245 Option A): the select-tracker mode
+// now exists as the tested half, and the four workflow sites are
+// specced to collapse onto it (the rewiring needs the workflows
+// permission, so it rides the workflows-capable lane; until it lands
+// the four copies stay and check_workflow_inline_drift.py pins them
+// as the gate's known-open set). These pins hold the boundary between
+// the two halves: the mode exists with the same reduce-to-one
+// contract, and the workflow copies have not yet been replaced by
+// invocations (when they are, the copies' presence pins below flip to
+// absence pins in the same change).
+import { readFileSync as readScriptFile } from 'node:fs';
+
+const script = readFileSync(new URL('../scripts/startup_failure_patrol.sh', import.meta.url), 'utf8');
+
+test('the select-tracker mode exists with the same reduce-to-one contract', () => {
+  const mode = script.split('  select-tracker)')[1]?.split('  *)')[0] ?? '';
+  assert.ok(mode.length > 0, 'the select-tracker mode is missing from the patrol script');
+  assert.ok(
+    mode.includes(REDUCE_PREFIX.slice(0, REDUCE_PREFIX.indexOf('elif')) || mode.includes("select(.title == env.SEARCH_TITLE) | .number]")),
+    'the mode must carry the same collect-then-reduce base filter the four sites use',
+  );
+  assert.ok(
+    mode.includes('sort | .[0]'),
+    'the mode must reduce a multi-match to the oldest open tracker',
+  );
+  assert.ok(
+    mode.includes('see runbooks/scheduled-scan-alert-gap.md on tracker flaps'),
+    'the mode warning must cite the runbook (the citation two of the four inline copies drifted away from)',
+  );
+});
+
+test('the four workflow dedup copies are still inline, pending the workflows-lane rewiring', () => {
+  // Until the rewiring lands (workflows permission required), the four
+  // copies remain the live sites and the drift gate's known-open set
+  // names exactly them. This pin makes the rewiring's PR update the
+  // tests deliberately: it flips these to absence pins.
+  const patrolMatches = patrol.match(/gh issue list \\/g) || [];
+  const monitorMatches = monitor.match(/gh issue list \\/g) || [];
+  assert.equal(patrolMatches.length, 2, `expected the patrol's two inline copies, found ${patrolMatches.length}`);
+  assert.equal(monitorMatches.length, 2, `expected the monitor's two inline copies, found ${monitorMatches.length}`);
+});

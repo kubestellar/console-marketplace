@@ -87,9 +87,34 @@
 #     when every help-wanted tracker is open: like list-runs, an
 #     empty window is a clean window, not a failure. A failed query
 #     exits 1 so a dead check never reports a false all-clear.
+#   startup_failure_patrol.sh select-tracker
+#     The dedup-selection leg (issue #1245): the four alerting sites
+#     (this workflow's burst job and liveness job, and
+#     workflow-failure-issue.yml's open-issue job and close-on-recovery
+#     job) each select their existing open issue with the same
+#     search-then-reduce block, pasted inline four times and already
+#     drifted between two commits of the same PR (#1244: the patrol
+#     variants' warning cites the runbook on tracker flaps, the
+#     monitor variants' does not). This mode is that block, extracted:
+#     it reads SEARCH_TITLE (required) and LABEL (default
+#     "workflow-failure"), runs the gh issue list query with the
+#     reduce-to-one jq (a multi-match reduces to the OLDEST open
+#     tracker and emits a ::warning:: line naming every match, the
+#     2026-12-08 #1192/#1238 flap lesson), splits the warning onto
+#     stderr and prints ONLY the selected issue number on stdout -
+#     empty output with exit 0 when no open issue carries the title -
+#     so every caller collapses to one invocation plus its own
+#     exists/issue_number handling. A failed query is fatal (exit 1)
+#     like every other mode: a dead dedup must never read as
+#     no-open-issue.
 #
 # Required env vars:
 #   REPOSITORY        - e.g. "kubestellar/console-marketplace" (all modes)
+#   SEARCH_TITLE      - select-tracker only: the exact issue title to
+#                       dedup against (exported so the --jq filter can
+#                       read it via env.SEARCH_TITLE, the same
+#                       search-then-select shape the four workflow
+#                       sites used inline)
 # Optional:
 #   LOOKBACK_HOURS    - lookback window for list-runs / window line in
 #                       the body (default 26)
@@ -97,6 +122,9 @@
 #   NOW               - override the timestamp line (used by tests)
 #   PATROL_RUN_URL    - link to the patrol run itself, appended to the
 #                       body when set (used by the workflow)
+#   LABEL             - select-tracker only: the label filter of the
+#                       dedup query (default "workflow-failure", the
+#                       label every alerting site filters on)
 #
 # list-runs exit status: 0 on a successful query whether or not any runs
 # were found (an empty window is a clean window, not a failure), 1 on a
@@ -111,6 +139,13 @@
 # failure; the workflow half decides what to do with the output), 1 on a
 # failed query, an unparsable registry, or a missing env var so a dead
 # check never reports a false all-clear.
+# select-tracker exit status: 0 on a successful query whether or not an
+# open issue was found (no match is no-open-issue, an output, not a
+# failure), 1 on a failed query or a missing SEARCH_TITLE so a dead
+# dedup never reads as no-open-issue. The selected number (or nothing)
+# goes to stdout; a multi-match ::warning:: goes to stderr for the run
+# log, never into stdout, so the caller's single-number assumption
+# cannot be broken by output mixing.
 #
 # Stdout-only structured output: no exporter, metrics backend, or
 # off-box data flow is added.
@@ -479,8 +514,56 @@ PYREG
 $hw_entries
 EOF4
     ;;
+  select-tracker)
+    # The dedup-selection leg (issue #1245): the search-then-reduce
+    # block the four alerting workflow sites each pasted inline (this
+    # workflow's burst + liveness jobs, workflow-failure-issue.yml's
+    # open-issue + close-on-recovery jobs), extracted once so the
+    # copies cannot drift again - they already did, between the two
+    # commits of the same PR (#1244): the patrol variants' warning
+    # cited the runbook on tracker flaps, the monitor variants' did
+    # not. The tap's #577/#912 lineage proved this exact shape
+    # (centralize the dedup into one tested script mode; a later
+    # one-mode hardening becomes a one-line change instead of a
+    # four-site hunt).
+    require REPOSITORY
+    require SEARCH_TITLE
+    gh_bin="${GH:-gh}"
+    label="${LABEL:-workflow-failure}"
+    # The reduce-to-one contract (#1243, the 2026-12-08 #1192/#1238
+    # flap lesson): the selection is ONE number (the lowest, i.e. the
+    # oldest open tracker), because a same-titled pair reaching a
+    # comment/close step breaks its single-issue assumption. A
+    # multi-match is an observable state, not a dedup error, so the
+    # jq emits a [number, warning] pair and the warning lands in the
+    # run log (stderr) naming every match and pointing at the runbook
+    # section on tracker flaps. 2>&1 inside the command substitution
+    # captures a failed query's error text; a failure is fatal (exit
+    # 1) - a dead dedup must never read as no-open-issue.
+    if ! matches="$("$gh_bin" issue list \
+      --repo "$REPOSITORY" \
+      --state open \
+      --label "$label" \
+      --search "in:title \"${SEARCH_TITLE}\"" \
+      --json number,title \
+      --jq '[.[] | select(.title == env.SEARCH_TITLE) | .number] | if length > 1 then [ (sort | .[0]), ("::warning::title dedup matched " + (length | tostring) + " open issues (" + (sort | map(tostring) | join(", ")) + "); acting on the oldest only - see runbooks/scheduled-scan-alert-gap.md on tracker flaps") ] elif length == 1 then [ .[0] ] else [] end' 2>&1)"; then
+      echo "startup_failure_patrol.sh: select-tracker: gh issue list failed for repo=${REPOSITORY} title=\"${SEARCH_TITLE}\": ${matches}" >&2
+      exit 1
+    fi
+    # Split the [number, warning] pair: the warning goes to stderr
+    # (the run log), only the number to stdout, so the caller's
+    # single-number assumption cannot be broken by output mixing.
+    existing="$(printf '%s\n' "$matches" | jq -r 'if type == "array" then (if length == 2 then .[1], (.[0] | tostring) elif length == 1 then (.[0] | tostring) else empty end) else . end' || true)"
+    if grep -q '^::warning::' <<< "$existing"; then
+      printf '%s\n' "$existing" | sed -n 's/^::warning:://p' >&2
+      existing="$(printf '%s\n' "$existing" | grep -v '^::warning::')"
+    fi
+    if [ -n "$existing" ]; then
+      printf '%s\n' "$existing"
+    fi
+    ;;
   *)
-    echo "startup_failure_patrol.sh: unknown mode '$mode' (expected list-runs|patrol-body|check-liveness|check-issue-urls)" >&2
+    echo "startup_failure_patrol.sh: unknown mode '$mode' (expected list-runs|patrol-body|check-liveness|check-issue-urls|select-tracker)" >&2
     exit 1
     ;;
 esac
