@@ -3,22 +3,54 @@ name: Python Unit Tests
 on:
   pull_request:
     branches: [main]
+    # Data roots the pytest suite reads at test time (issue #1255):
+    # tests/repo_paths.py's CARD_PRESETS / PRESETS / DASHBOARDS / THEMES
+    # glob constants and REGISTRY_PATH, plus the direct reads the gate's
+    # RUNNER_READS map names (the #1117 smoke-sample membership ratchet,
+    # the cards-locale title mirror, the console-pin consistency golden).
+    # PR #1253 slipped through when these were absent: it edited only
+    # card-presets/ and registry.json and its broken invariant arms
+    # merged un-run.
     paths:
       - 'scripts/**'
       - 'tests/**'
       - 'conftest.py'
       - 'pytest.ini'
       - '.coveragerc'
+      - 'card-presets/**'
+      - 'presets/**'
+      - 'dashboards/**'
+      - 'themes/**'
+      - 'registry.json'
+      - 'e2e/console-render-smoke/smoke-sample.json'
+      - 'web/src/locales/en/cards.json'
+      - '.github/actions/checkout-console-pin/**'
       - '.github/workflows/python-unit-tests.yml'
       - '.github/requirements-ci-unit.txt'
   push:
     branches: [main]
+    # Data roots the pytest suite reads at test time (issue #1255):
+    # tests/repo_paths.py's CARD_PRESETS / PRESETS / DASHBOARDS / THEMES
+    # glob constants and REGISTRY_PATH, plus the direct reads the gate's
+    # RUNNER_READS map names (the #1117 smoke-sample membership ratchet,
+    # the cards-locale title mirror, the console-pin consistency golden).
+    # PR #1253 slipped through when these were absent: it edited only
+    # card-presets/ and registry.json and its broken invariant arms
+    # merged un-run.
     paths:
       - 'scripts/**'
       - 'tests/**'
       - 'conftest.py'
       - 'pytest.ini'
       - '.coveragerc'
+      - 'card-presets/**'
+      - 'presets/**'
+      - 'dashboards/**'
+      - 'themes/**'
+      - 'registry.json'
+      - 'e2e/console-render-smoke/smoke-sample.json'
+      - 'web/src/locales/en/cards.json'
+      - '.github/actions/checkout-console-pin/**'
       - '.github/workflows/python-unit-tests.yml'
       - '.github/requirements-ci-unit.txt'
   workflow_dispatch:
