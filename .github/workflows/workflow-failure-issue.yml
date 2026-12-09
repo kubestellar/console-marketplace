@@ -47,40 +47,34 @@ jobs:
        (github.event.workflow_run.event == 'push' &&
         github.event.workflow_run.head_branch == 'main'))
     steps:
+      # The dedup selection routes through
+      # scripts/startup_failure_patrol.sh select-tracker (issue #1245),
+      # so this job needs the repository on disk; before the extraction
+      # the inline dedup query needed no checkout, and the first
+      # version of the extraction landed without one - the mode call
+      # would have failed with "No such file or directory" and taken the
+      # whole alerting layer down on the very failure it exists to
+      # report. Shallow and credential-less: the script only reads.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Check for existing open issue
         id: check
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPOSITORY: ${{ github.repository }}
           WORKFLOW_NAME: ${{ github.event.workflow_run.name }}
+        # Dedup selection delegated to scripts/startup_failure_patrol.sh
+        # select-tracker (issue #1245) so the search-then-select lives
+        # in ONE tested place instead of four drifting inline copies
+        # (the #1244 class). The mode prints the oldest matching open
+        # issue number on stdout and the multi-match ::warning:: line
+        # on stderr, so a same-titled pair can never reach the comment
+        # step's issue_number.
         run: |
-          LABEL="workflow-failure"
-          SEARCH_TITLE="Workflow failure: ${WORKFLOW_NAME}"
-          export SEARCH_TITLE
-
-          # Search for an existing open issue with matching title and
-          # label. The selection is reduced to ONE number (the lowest,
-          # i.e. the oldest open tracker) with a logged warning on
-          # multi-match: the 2026-12-07/08 tracker flaps produced two
-          # open issues under one title, which left issue_number
-          # carrying several numbers and broke the comment step's
-          # single-issue assumption.
-          MATCHES=$(gh issue list \
-            --repo "$REPOSITORY" \
-            --state open \
-            --label "$LABEL" \
-            --search "in:title \"${SEARCH_TITLE}\"" \
-            --json number,title \
-            --jq '[.[] | select(.title == env.SEARCH_TITLE) | .number] | if length > 1 then [ (sort | .[0]), ("::warning::title dedup matched " + (length | tostring) + " open issues (" + (sort | map(tostring) | join(", ")) + "); acting on the oldest only") ] elif length == 1 then [ .[0] ] else [] end' \
-          )
-
-          # A multi-match emits [number, warning]; echo the warning to
-          # the run log and keep only the number.
-          EXISTING="$(printf '%s\n' "$MATCHES" | jq -r 'if type == "array" then (if length == 2 then .[1], (.[0] | tostring) elif length == 1 then (.[0] | tostring) else empty end) else . end' || true)"
-          if grep -q '^::warning::' <<< "$EXISTING"; then
-            printf '%s\n' "$EXISTING" | sed -n 's/^::warning:://p'
-            EXISTING="$(printf '%s\n' "$EXISTING" | grep -v '^::warning::')"
-          fi
+          export SEARCH_TITLE="Workflow failure: ${WORKFLOW_NAME}"
+          EXISTING="$(scripts/startup_failure_patrol.sh select-tracker)"
 
           if [ -n "$EXISTING" ]; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
@@ -233,6 +227,14 @@ jobs:
        (github.event.workflow_run.event == 'push' &&
         github.event.workflow_run.head_branch == 'main'))
     steps:
+      # Same requirement as the open-issue job's checkout (issue #1245):
+      # the shared select-tracker mode lives in the repository tree, and
+      # without a checkout this job would fail to close anything on the
+      # first green run after the extraction landed.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Close recovered workflow-failure issue
         env:
           GH_TOKEN: ${{ github.token }}
@@ -240,28 +242,13 @@ jobs:
           WORKFLOW_NAME: ${{ github.event.workflow_run.name }}
           RUN_URL: ${{ github.event.workflow_run.html_url }}
         run: |
-          LABEL="workflow-failure"
           export SEARCH_TITLE="Workflow failure: ${WORKFLOW_NAME}"
-          # Reduced to ONE number (the lowest, i.e. the oldest open
-          # tracker) with a logged warning on multi-match, for the same
-          # single-issue reason as the open-issue job's check step
-          # above: a same-titled pair must never reach gh issue close
-          # as a multi-number argument.
-          MATCHES=$(gh issue list \
-            --repo "$REPOSITORY" \
-            --state open \
-            --label "$LABEL" \
-            --search "in:title \"${SEARCH_TITLE}\"" \
-            --json number,title \
-            --jq '[.[] | select(.title == env.SEARCH_TITLE) | .number] | if length > 1 then [ (sort | .[0]), ("::warning::title dedup matched " + (length | tostring) + " open issues (" + (sort | map(tostring) | join(", ")) + "); acting on the oldest only") ] elif length == 1 then [ .[0] ] else [] end' \
-          )
-          # A multi-match emits [number, warning]; echo the warning to
-          # the run log and keep only the number.
-          ISSUE_NUMBER="$(printf '%s\n' "$MATCHES" | jq -r 'if type == "array" then (if length == 2 then .[1], (.[0] | tostring) elif length == 1 then (.[0] | tostring) else empty end) else . end' || true)"
-          if grep -q '^::warning::' <<< "$ISSUE_NUMBER"; then
-            printf '%s\n' "$ISSUE_NUMBER" | sed -n 's/^::warning:://p'
-            ISSUE_NUMBER="$(printf '%s\n' "$ISSUE_NUMBER" | grep -v '^::warning::')"
-          fi
+          # Dedup selection delegated to scripts/startup_failure_patrol.sh
+          # select-tracker (issue #1245): the same single-tested-place
+          # mode as the open-issue job's check step, so a same-titled
+          # pair can never reach gh issue close as a multi-number
+          # argument.
+          ISSUE_NUMBER="$(scripts/startup_failure_patrol.sh select-tracker)"
           if [ -z "$ISSUE_NUMBER" ]; then
             echo "No open issue titled: ${SEARCH_TITLE} - nothing to close."
             exit 0

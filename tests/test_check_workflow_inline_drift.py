@@ -325,43 +325,54 @@ jobs:
 class RealRepoGateTests(unittest.TestCase):
     """Run the gate against this repository's own committed workflows.
 
-    On landing (issue #1245 Option A) the four #1244 dedup copies are
-    still inline - the workflow rewiring is specced for the
-    workflows-capable lane - so the gate reports exactly the two known
-    drifted pairs the issue names and nothing else:
-
-    1. the dedup-selection jq (patrol variants cite the runbook in
-       their multi-match warning; monitor variants do not);
-    2. the gh-issue-create label sets (patrol adds lifecycle/frozen;
-       the monitor does not).
-
-    A THIRD pair appearing is the gate firing on a new instance:
-    fail. The workflows lane's landing (replace the four dedup sites
-    with select-tracker invocations) must empty this set in the same
-    PR by flipping the assertion to the clean-tree form the
-    path-filter gate's RealRepoGateTests uses.
+    The workflows-lane rewiring (issue #1245 Option A, second half)
+    replaced the four inline dedup-selection sites with invocations of
+    scripts/startup_failure_patrol.sh select-tracker, so the dedup-jq
+    pair is gone and the gate's only finding is the one accepted
+    divergence pinned in KNOWN_DIVERGENCES: the gh-issue-create label
+    sets (the patrol's create steps add lifecycle/frozen to the shared
+    workflow-failure,bug base; the monitor's create step does not,
+    because its issues close themselves on recovery). A NEW pair
+    appearing is the gate firing on a fresh drifted copy: fail. The
+    pinned pair DROPPING (the copies converging, or the create block
+    being extracted into a mode) means the known set is stale: remove
+    the row in the same PR.
     """
 
-    EXPECTED_PAIR_COUNT = 2
-
-    def test_real_repo_reports_exactly_the_known_drifted_pairs(self):
+    def test_real_repo_reports_no_unpinned_drifted_pairs(self):
         from tests.repo_paths import REPO_ROOT
 
         violations = gate.check_all(REPO_ROOT)
         self.assertEqual(
-            len(violations),
-            self.EXPECTED_PAIR_COUNT,
-            "the inline-drift gate's known-open set changed: expected exactly "
-            f"{self.EXPECTED_PAIR_COUNT} drifted pairs (the #1244 dedup jq "
-            "pair and the issue-create label pair). A NEW pair means a fresh "
-            f"drifted copy landed: {violations}. The pair count DROPPING "
-            "means the workflows-lane rewiring landed: flip this assertion "
-            "to the clean-tree form (assertEqual(violations, [])) in the "
-            "same PR, per the class docstring.",
+            violations,
+            [],
+            "the inline-drift gate fired on this repository's own "
+            f"workflows: {violations}. Either a fresh drifted copy landed "
+            "(extract it into one tested scripts/ mode and invoke it from "
+            "every site) or an accepted divergence is unpinned (add it to "
+            "KNOWN_DIVERGENCES in scripts/check_workflow_inline_drift.py).",
         )
-        joined = "\n".join(violations)
-        self.assertIn("gh issue list", joined, "the dedup-selection pair is missing from the gate's findings")
-        self.assertIn("gh issue create", joined, "the issue-create label pair is missing from the gate's findings")
+
+    def test_real_repo_dedup_sites_route_through_select_tracker(self):
+        # The rewiring's own regression pin (the mjs copy-identity gate
+        # in tests/issue-dedup-single-select.test.mjs holds the four
+        # workflow sites; this one holds the gate-side view): the two
+        # alerting workflows carry no inline gh issue list dedup jq any
+        # more, so the pair the gate was founded on cannot silently
+        # return as a KNOWN_DIVERGENCES row instead of a fix.
+        from tests.repo_paths import REPO_ROOT
+
+        for name in ("startup-failure-patrol.yml", "workflow-failure-issue.yml"):
+            text = (REPO_ROOT / ".github" / "workflows" / name).read_text(
+                encoding="utf-8"
+            )
+            self.assertNotIn(
+                "gh issue list",
+                text,
+                f"{name} regained an inline 'gh issue list' dedup: the "
+                "selection must go through scripts/startup_failure_patrol.sh "
+                "select-tracker (issue #1245)",
+            )
 
 
 if __name__ == "__main__":
