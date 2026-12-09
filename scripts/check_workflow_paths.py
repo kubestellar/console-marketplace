@@ -94,8 +94,12 @@ MJS_SPECIFIER_RE = re.compile(
 # not a file, so no REPO_PATH_RE/ROOT_FILE_RE token names the data roots
 # the suite reads at test time (issue #1255: PR #1253 edited only
 # `card-presets/` + `registry.json`, both outside python-unit-tests.yml's
-# paths filter, and its two broken invariant arms merged un-run).
-TEST_RUNNER_RE = re.compile(r"\b(?:pytest|python\s+-m\s+pytest|node\s+--test)\b")
+# paths filter, and its two broken invariant arms merged un-run). Scoped
+# to pytest deliberately: this repo's `node --test` suite reads
+# workflow/runbook/script *sources* as drift pins, not the data roots
+# the pytest invariants pin, so folding it in would model a dependency
+# that does not exist.
+TEST_RUNNER_RE = re.compile(r"\b(?:pytest|python\s+-m\s+pytest)\b")
 # Module whose constants name the data roots the pytest suite reads
 # (tests/repo_paths.py: DASHBOARDS / CARD_PRESETS / PRESETS / THEMES
 # globs and REGISTRY_PATH). Resolved by runner_data_roots() below.
