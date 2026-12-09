@@ -1062,6 +1062,27 @@ in #1202 and needs a workflows-capable lane (this lane's token cannot push
 workflow files). Until the wiring lands, the manual check below is the
 detector.
 
+**Current state: all five help-wanted entries report stale by owner ruling
+(2026-12-08), not by regression.** The #1194 fix's replacement trackers
+#1195-#1198 were closed by the owner on 2026-12-08 (19:16-19:19Z) with the
+ruling "Intentional CNCF community card stub, not a defect. Closing to keep
+the queue honest; the stub remains in registry.json." PR #1253 (merged
+2026-12-09 07:21Z) then applied the #1108 option-A placeholder pattern to a
+fifth entry, `kubeflow-monitoring`, whose `issueUrl` also points at the
+closed #1195. The manual check below therefore prints one stale-tracker line
+per help-wanted entry on every run - `kubeflow-monitoring` and `cncf-kubeflow`
+at #1195, `cncf-metal3` at #1196, `cncf-notary` at #1197,
+`cncf-operator-framework` at #1198 - and that output is the accepted state
+under the ruling, not a re-opening of the #1121/#1194 gap. The recorded open
+remainder is a data/code decision the ruling did not address: whether an
+entry ruled an intentional stub should keep rendering a Contribute button to
+a closed tracker. The entries cannot simply drop `status: "help-wanted"`
+while the placeholder-pairing invariant
+(`tests/test_placeholder_registry_status_pairing_invariants.py`, the #1108
+ruling's shape) requires that status for any preset carrying
+`_placeholder: true` - resolving the remainder means either new open
+trackers, a funnel shape for ruled stubs, or a deliberate invariant change.
+
 **Scope note:** the 33 `status: "available"` entries that still carry closed
 `issueUrls` are deliberately out of scope - that is #1121's documented
 history decision (the links record where each card's implementation was
@@ -1077,10 +1098,13 @@ REPOSITORY=kubestellar/console-marketplace   GH=gh scripts/startup_failure_patro
 Stale entries print one line each (`- registry entry `id` points at <url>,
 which is **closed** - the Contribute button for this entry dead-ends at a
 closed tracker`), under a header naming the repository and detection
-timestamp; a clean window prints nothing. The mode exits 0 in both cases -
-closed trackers are the output, not a failure - and exits 1 only when the
-registry cannot be parsed, an `issueUrl` is off the pinned shape, or the API
-query itself fails, so a dead check never reports a false all-clear.
+timestamp; a clean window prints nothing. As of 2026-12-09 the expected
+output on `main` is the five owner-ruled lines named in the Current state
+note above (see that note before treating them as a regression). The mode
+exits 0 in both cases - closed trackers are the output, not a failure - and
+exits 1 only when the registry cannot be parsed, an `issueUrl` is off the
+pinned shape, or the API query itself fails, so a dead check never reports a
+false all-clear.
 
 ## Scheduled workflow liveness (never-started class)
 
