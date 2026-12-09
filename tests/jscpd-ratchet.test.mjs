@@ -111,7 +111,8 @@ test('evaluateRatchet passes quietly when clones match the baseline', () => {
 // runRatchet extraction, which is why .github/workflows/python-unit-tests.yml
 // ran the node suites "Informational-only (no --fail-under gate)"). The three
 // subprocess tests below close that gap, so the exemption's premise no longer
-// holds (see #1264 for re-gating the workflow step). main()
+// holds: the workflow now gates this suite at 100% over scripts/** (#1264's
+// workflow half). main()
 // decides three observable things those import-based tests cannot reach: ::error:: lines
 // go to stderr while every other line goes to stdout, and a non-zero
 // exitCode becomes the process exit status. A regression in that routing
