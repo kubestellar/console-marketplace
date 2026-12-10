@@ -158,8 +158,8 @@ policy-side. `registry-incident-response.md`'s content steps did not apply
 | 2026-12-09T15:38Z | Owner applies Actions policy 28093; verification run [48338932490](https://github.com/kubestellar/console-marketplace/actions/runs/48338932490) starts (15:38:46Z, `skipped`, not `startup_failure`) |
 | 2026-12-09T15:40:07Z | Tracker [#1238](https://github.com/kubestellar/console-marketplace/issues/1238) closed by the owner — the chain's first legitimate close |
 | 2026-12-09T16:27:57Z | First full post-fix success ([run 48349358914](https://github.com/kubestellar/console-marketplace/actions/runs/48349358914), Greetings) |
-| 2026-12-10T08:13 | Next patrol slot: expected to file a fresh tracker for the recovered burst (26h lookback still holds Dec-9 pre-fix runs) |
-| 2026-12-11T08:13 | First clean patrol window: expected all-clear comment (the close contract's second half) |
+| 2026-12-10T08:28 | Patrol slot ran green ([run 48504908823](https://github.com/kubestellar/console-marketplace/actions/runs/48504908823)) and filed the predicted fresh tracker, [#1276](https://github.com/kubestellar/console-marketplace/issues/1276) (20 in-window runs, the day's last 20 in-class: Dec-9 06:41-11:29Z) |
+| 2026-12-10T14:34:52Z | Owner closed the fresh tracker as detector replay (`not_planned`) before any clean window could report — the all-clear-plus-close endgame below was superseded ([runbook record](../scheduled-scan-alert-gap.md#the-2026-12-10-fresh-filing-and-the-owners-replay-close-the-predicted-endgame-superseded)) |
 | 2026-12-10 | This postmortem filed |
 
 ---
@@ -218,5 +218,5 @@ policy-side. `registry-incident-response.md`'s content steps did not apply
 | Action | Type | Owner | Due | Issue |
 |--------|------|-------|-----|-------|
 | File this postmortem so the outage has a closing analysis, not just a runbook section (the runbook's recorded open remainder) | process | operations | 2026-12-10 | [#1272](https://github.com/kubestellar/console-marketplace/issues/1272) |
-| Verify the 2026-12-10 08:13 UTC patrol slot files the expected fresh tracker for the recovered burst, and the 2026-12-11 slot posts the clean-window all-clear (the close contract's second half, exercised end to end for the first time) | detect | operations | 2026-12-11 | [scheduled-scan-alert-gap.md](../scheduled-scan-alert-gap.md#the-2026-12-09-end-the-owners-policy-fix-the-bursts-recovery-and-the-trackers-first-legitimate-close) |
+| Verify the 2026-12-10 08:13 UTC patrol slot files the expected fresh tracker for the recovered burst, and the 2026-12-11 slot posts the clean-window all-clear (the close contract's second half, exercised end to end for the first time) — **delivered 2026-12-10, with the second half superseded**: the filing arrived as predicted; the owner closed it as detector replay at 14:34:52Z before a clean window could report, and the record lives in the runbook's fresh-filing section | detect | operations | 2026-12-10 | [scheduled-scan-alert-gap.md](../scheduled-scan-alert-gap.md#the-2026-12-10-fresh-filing-and-the-owners-replay-close-the-predicted-endgame-superseded) |
 | Keep the Actions-API patrol's liveness leg green (a patrol that stops running re-opens the exact blindness this incident ran under) | detect | operations | — | [SLO 12](../SLO.md#slis-and-slos) |

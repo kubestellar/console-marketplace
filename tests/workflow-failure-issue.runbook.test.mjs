@@ -739,3 +739,84 @@ test('SLO 12 and the README record the bounded outage window', () => {
     'the README incident row no longer carries the closed six-day total (362 in-class runs); re-verify against the Actions API before rewording (issue #1238 count record)',
   );
 });
+
+// The 2026-12-10 fresh filing and the owner's replay close (issue #1277): the
+// end section's expected-fresh-filing paragraph predicted the 2026-12-10
+// patrol slot would file a fresh burst tracker (it did, run 48504908823,
+// tracker #1276, the day's last 20 in-class runs) and that the 2026-12-11
+// slot would post the clean-window all-clear before a maintainer close. The
+// owner closed the fresh tracker as detector replay at 14:34:52Z the same
+// day, before any clean window could report, so the all-clear endgame cannot
+// happen: with no open tracker left, the clean-window step's else branch
+// (PATROL_ACTION=none) is the recorded expected shape for every later slot.
+// These pins keep the filing, the close, and the superseded-endgame record
+// on the books so the first clean window's green-and-silent pass does not
+// read as a defect, and a future filing is triaged as a genuine recurrence.
+
+test('the incident-class section records the 2026-12-10 fresh filing and the owner\'s replay close', () => {
+  assert.ok(
+    runbook.includes(
+      '### The 2026-12-10 fresh filing and the owner\'s replay close (the predicted endgame, superseded)',
+    ),
+    'the 2026-12-10 fresh-filing section heading was renamed or removed; update the README row and postmortem links that reference it (issue #1277)',
+  );
+  assert.ok(
+    /run 48504908823/.test(runbook) && /"run_count":"20","action":"issue"/.test(runbook),
+    'the 2026-12-10 patrol run (48504908823, burst/20/issue) is no longer recorded; re-verify against the Actions API and the patrol run log before rewording (issue #1277)',
+  );
+  assert.ok(
+    /Dec-9 06:41:11Z through 11:29:16Z on six\s*branches/.test(runbook.replace(/\s+/g, ' ')),
+    'the fresh filing\'s window bounds (Dec-9 06:41:11Z through 11:29:16Z, six branches, the day\'s last 20 in-class runs) are no longer recorded; re-verify against the Actions API before rewording (issue #1277)',
+  );
+  assert.ok(
+    /14:34:52Z/.test(runbook) && /detector replay/.test(runbook),
+    'the owner\'s 14:34:52Z replay close of the fresh tracker is no longer recorded; re-verify against the tracker timeline before rewording (issue #1277)',
+  );
+  assert.ok(
+    /five repos' fresh trackers closed 14:34:50-57Z/.test(runbook.replace(/\s+/g, ' ')),
+    'the org-wide replay-close scope (five repos, 14:34:50-57Z) is no longer recorded; re-verify against each repo\'s tracker timeline before rewording (issue #1277)',
+  );
+  assert.ok(
+    /How it actually resolved/.test(runbook),
+    'the end section\'s expected-fresh-filing paragraph no longer carries its resolution pointer; without it the paragraph reads as an open prediction the replay close already superseded (issue #1277)',
+  );
+});
+
+test('the runbook records the post-close expected shape for every later patrol slot', () => {
+  assert.ok(
+    /first clean window in the patrol's history passing\s*green and silent by design/.test(runbook.replace(/\s+/g, ' ')),
+    'the recorded expectation that a clean window with no open tracker passes green and silent (PATROL_ACTION=none, the clean-window step\'s else branch) is no longer on the books; without it the first clean window reads as a defect (issue #1277)',
+  );
+  assert.ok(
+    /would mean a NEW in-class run \(a genuine recurrence\), not replay/.test(runbook.replace(/\s+/g, ' ')),
+    'the post-close filing discriminator (a fresh filing after the replay close means a new in-class run, a genuine recurrence) is no longer recorded; keep it so a future filing is not mis-ruled as replay (issue #1277)',
+  );
+  assert.ok(
+    /28092, console-marketplace 28093, console-kb 28094, docs 28095, kubestellar-mcp 28096, homebrew-tap 28097/.test(runbook.replace(/\s+/g, ' ')),
+    'the org-wide policy id reference table (28092-28097) is no longer recorded; re-verify against the owner\'s replay-close comment before rewording (issue #1277)',
+  );
+});
+
+test('the README row and the postmortem record the superseded endgame', () => {
+  const readmeText = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  const postmortemText = readFileSync(
+    new URL('../runbooks/postmortems/2026-12-04-pull-request-target-startup-failure-burst.md', import.meta.url),
+    'utf8',
+  );
+  assert.ok(
+    /superseding the all-clear endgame/.test(readmeText),
+    'the README incident row no longer records the replay close superseding the predicted all-clear endgame; keep the pointer so the row does not read as an open prediction (issue #1277)',
+  );
+  assert.ok(
+    /2026-12-10T08:28 \| Patrol slot ran green \(\[run 48504908823\]/.test(postmortemText.replace(/\s+/g, ' ')),
+    'the postmortem timeline no longer rows the 2026-12-10 patrol filing the predicted fresh tracker; re-verify against the Actions API before rewording (issue #1277)',
+  );
+  assert.ok(
+    /2026-12-10T14:34:52Z \| Owner closed the fresh tracker as detector replay/.test(postmortemText.replace(/\s+/g, ' ')),
+    'the postmortem timeline no longer rows the owner\'s replay close of the fresh tracker; re-verify against the tracker timeline before rewording (issue #1277)',
+  );
+  assert.ok(
+    /delivered 2026-12-10, with the second half superseded/.test(postmortemText.replace(/\s+/g, ' ')),
+    'the postmortem action item no longer marks the Dec-10/Dec-11 verification delivered-with-supersession; keep the ruling so the action table does not read as still open (issue #1277)',
+  );
+});
