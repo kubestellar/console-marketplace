@@ -75,13 +75,30 @@ on the alert's watch list at all, rather than being added to it by a later PR.
 >   75 in-window `startup_failure` runs — see the incident-class section below,
 >   whose running count record continues on the re-filed tracker
 >   [#1192](https://github.com/kubestellar/console-marketplace/issues/1192)
->   (the burst has now run six consecutive 100% days, Dec-4 through the
->   Dec-8 71-of-71 in-class runs at the ~17:40Z verification, all
->   `startup_failure`; the tracker spent the Dec-8 afternoon and evening in
+>   (the burst ran six consecutive 100% days, Dec-4 through Dec-9, **362
+>   in-class `startup_failure` runs in total, and ended 2026-12-09T15:38Z by
+>   owner action** - repository Actions policy 28093 re-allowing
+>   `pull_request_target` - with the tracker closed legitimately by the
+>   owner at 15:40:07Z, the first close in the chain that was not
+>   collateral; see
+>   [the 2026-12-09 end section](#the-2026-12-09-end-the-owners-policy-fix-the-bursts-recovery-and-the-trackers-first-legitimate-close);
+>   the tracker had spent the Dec-8 afternoon and evening in
 >   a close/reopen flap that reached 28 closes against 27 reopens - the
 >   fifth collateral-close vector and the flap are recorded in the Dec-8
 >   continuation section, and the rotation deliverable is
 >   [issue #1233](https://github.com/kubestellar/console-marketplace/issues/1233)).
+>
+> **Update 2026-12-09: the burst is over.** The owner applied repository Actions
+> policy 28093 (narrowly scoped to this repo's `pull_request_target` workflow
+> files) at 15:38Z, the last in-class `startup_failure` run had landed at
+> 11:29:16Z, every `pull_request_target` run since the fix is green or
+> condition-skipped, and the burst tracker was closed by the owner - the first
+> legitimate close in the chain. Six consecutive 100% days, 362 in-class runs,
+> zero privileged-trigger conveniences for every PR opened in the window. The
+> patrol's next slot (2026-12-10 08:13 UTC) files a fresh tracker because its
+> lookback still holds the Dec-9 pre-fix runs; that fresh tracker receives the
+> clean-window all-clear the following day. Full record:
+> [the 2026-12-09 end section](#the-2026-12-09-end-the-owners-policy-fix-the-bursts-recovery-and-the-trackers-first-legitimate-close).
 >
 > The "Detecting a Failure Today" table below is retained anyway: it remains the
 > fallback for exactly the window the alerting layer cannot cover — while the monitor
@@ -819,6 +836,103 @@ at parse/startup time, not a step-level failure. In the same minute, every
 skipped by its guard). This is the same correlation signature documented for
 console-kb's 2026-11-09 and 2026-12-04 bursts, and the burst window here fell inside
 the same multi-repo window (see below).
+
+### The 2026-12-09 end (the owner's policy fix, the burst's recovery, and the tracker's first legitimate close)
+
+The burst ended **2026-12-09 by owner action, not by self-healing**: the owner
+applied repository Actions policy 28093 ("Allow pull_request_target for PR
+automation workflows", the same remedy applied to homebrew-tap as policy 28097)
+at 15:38Z, after the earlier root-cause comment on the tracker had re-classified
+the condition as GitHub's default Actions event policy blocking
+`pull_request_target` on public repositories (enforced 2026-12-02) rather than a
+transient platform regression. The tracker
+[#1238](https://github.com/kubestellar/console-marketplace/issues/1238)
+carries both comments in full: the 15:16Z root-cause audit (29 workflow files
+across the six managed repos, nothing wrong in the YAML, the cross-org cohort
+observation) and the 15:40Z fix comment naming the policy id, its narrow
+`workflow_path` include list, the verification run, and the rollback command.
+
+**The burst's final day and closed totals.** 2026-12-09 produced **39 in-class
+runs** (9 `AI Fix with Copilot`, 21 `Copilot PR Automation`, 9 `Greetings`, on 9
+branches: `arch/select-tracker-mode`,
+`ci/scheduled-workflow-failure-signal-drift`,
+`ops/1200-gate-record-landing-state`, `scanner/fix-1238-script`,
+`scanner/fix-1245`, `scanner/fix-1251`, `scanner/fix-1255-pytest-data-roots`,
+`scanner/fix-main-preset-allowlist`, `telemetry/patrol-page-cap-fatal-1248`)
+from 00:57:37Z through **11:29:16Z**
+([run 48291853975](https://github.com/kubestellar/console-marketplace/actions/runs/48291853975),
+the burst's last `startup_failure`). No in-class run occurred between 11:29:16Z
+and the 15:38Z fix - a four-hour silence gap that is PR-stream silence, not
+recovery (the same caveat every recorded day carries; the silence held no
+evidence either way until the fix landed). The verified fix boundary: the
+owner's verification run
+[48338932490](https://github.com/kubestellar/console-marketplace/actions/runs/48338932490)
+(`Copilot PR Automation`, 15:38:46Z) started and was `skipped` by its own job
+condition rather than `startup_failure` - a blocked event produces no run at
+all, so any started run proves the event gate is open - and the first full
+post-fix success is
+[run 48349358914](https://github.com/kubestellar/console-marketplace/actions/runs/48349358914)
+(`Greetings`, 16:27:57Z, `success`). Every `pull_request_target` run in this
+repository since the fix has concluded `success` or `skipped` (5 successes and
+13 skips on Dec-9 post-fix, verified 2026-12-10), and the burst did not recur.
+
+The closed per-day totals for the whole outage window (each counted by unique
+run id against same-day `created=` ranges, the method that agrees with the
+patrol's own window count of 112 for Dec-8 06:26 through Dec-9 08:27):
+**Dec 4: 49, Dec 5: 54, Dec 6: 63, Dec 7: 60, Dec 8: 97, Dec 9: 39 - 362
+in-class runs over six consecutive 100% days**, the last success before the
+window being
+[run 46590673793](https://github.com/kubestellar/console-marketplace/actions/runs/46590673793)
+(2026-12-01T06:28:15Z) and the first after it run 48349358914 above, a
+~5.6-day span. The runbook's earlier per-day figures (49, 54, 63, 60 and the
+Dec-8 snapshot of 71-of-71 at the ~17:40Z verification) were same-day
+snapshots of still-producing days; the Dec-8 closed total is 97 (the 16:06:13Z
+event that stood at 71 when the fifth-pass verification ran, plus the day's
+post-verification stream) and Dec-9's is the 39 above. The four-day closed
+total recorded above as 223 (49 + 54 + 63 + 57) is now 226 with Dec-7's own
+day closed at 60; the six-day window total is the 362 above.
+
+**The tracker closed legitimately for the first time in the chain.**
+[#1238](https://github.com/kubestellar/console-marketplace/issues/1238) was
+closed by the owner at **15:40:07Z**, three seconds after posting the fix
+comment, and its timeline shows exactly one close event and zero reopens - the
+first tracker in the #1171 -> #1185 -> #1192 -> #1238 chain to close without a
+collateral-close mechanism (the chain's cumulative history: fourteen closes of
+#1171, three of #1185, twenty-eight of #1192, and now one legitimate
+human close of #1238). The close arrived roughly 16 hours before the next
+08:13 UTC patrol slot could have reported a clean window, which is exactly the
+shape the close audit's closer-classification fix (issue
+[#1262](https://github.com/kubestellar/console-marketplace/issues/1262))
+landed for: a `User` close is its own evidence, so the audit reports this
+close OK rather than as a permanent false violation, while the two historical
+`Bot` closes without an all-clear (#1185's and #1192's sweep closes) remain
+recorded violations.
+
+**What the next patrol slots do (the expected fresh filing, not a regression).**
+The tracker's close on a human act means the patrol's dedup title finds no open
+tracker, and its 26-hour lookback still holds Dec-9 pre-fix runs for one more
+day: the 2026-12-10 08:13 UTC slot's window (from Dec-9 ~06:13) contains the
+day's last 20 in-class runs, so that run **files a fresh burst tracker** under
+the exact dedup title with those runs - the record of a recovered burst, not a
+recurrence (no in-class run has occurred since 11:29:16Z Dec-9; every
+`pull_request_target` run since the fix is green or condition-skipped). The
+2026-12-11 08:13 UTC slot's window no longer contains any Dec-9 run, so that
+run posts the `clean-window-body` all-clear on the fresh tracker (the
+"Comment clean window on open tracker" step), and a maintainer closes it with
+that comment as the evidence - the full close contract, exercised end to end
+for the first time since the resolution and observability legs landed. Treat
+the fresh filing as expected behavior; treat only a close without the
+all-clear (or a fresh filing after the Dec-11 clean window) as a regression.
+
+**The postmortem remainder.** The Recording section's postmortem threshold
+names `fuzz.yml`/`codeql.yml`/`scorecard.yml`/`stale.yml` incidents
+explicitly, so the burst class is outside its letter - but the burst ran six
+consecutive 100% days (362 runs, zero privileged-trigger conveniences: no
+greeting comments, no Copilot automation, no AI-fix runs on any PR opened
+Dec-4 through Dec-9 pre-fix), which is the "comparable multi-day streak"
+shape the threshold exists to catch. A closing analysis for the outage window
+using [`postmortem-template.md`](./postmortem-template.md) is the recorded open
+remainder; this section is the timeline it would build from.
 
 ### Why it is not a local defect
 

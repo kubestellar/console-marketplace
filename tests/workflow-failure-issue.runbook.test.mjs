@@ -655,3 +655,87 @@ test('the closing-keyword runbook records the likely-done sweep vector and its t
     'the runbook must keep the repo-side boundary (the sweep is hive-side; the audit log names it) so no one looks for a repo-side fix to a hive-side misfire (issue #1225)',
   );
 });
+
+// The 2026-12-09 end of the pull_request_target burst: the owner applied
+// repository Actions policy 28093 at 15:38Z (narrowly scoped to this repo's
+// PR-automation workflow files), the last in-class startup_failure run had
+// landed at 11:29:16Z (run 48291853975), every pull_request_target run since
+// the fix is green or condition-skipped, and the burst tracker #1238 was
+// closed by the owner at 15:40:07Z - the chain's first legitimate close
+// (#1171 took fourteen collateral closes, #1185 three, #1192 twenty-eight).
+// The closed per-day totals (49/54/63/60/97/39, 362 runs over six
+// consecutive 100% days) were verified by unique run id against same-day
+// created= ranges, the method that reproduces the patrol's own 112-run
+// window count for Dec-8 06:26 through Dec-9 08:27. The patrol's next slot
+// (2026-12-10 08:13 UTC) files a fresh tracker because its 26-hour lookback
+// still holds the Dec-9 pre-fix runs; the following slot posts the
+// clean-window all-clear. These pins keep the end state, the closed totals,
+// the recovery boundary runs, and the expected-fresh-filing note on the
+// record so the six-day outage cannot be silently trimmed to a shorter
+// window or the fresh filing mistaken for a recurrence.
+
+test('the incident-class section records the 2026-12-09 end of the burst', () => {
+  assert.ok(
+    runbook.includes(
+      '### The 2026-12-09 end (the owner\'s policy fix, the burst\'s recovery, and the tracker\'s first legitimate close)',
+    ),
+    'the Dec 9 end section heading was renamed or removed; update the SLO 12 row and README that reference the end-of-burst record',
+  );
+  assert.ok(
+    /policy 28093/.test(runbook),
+    'the owner\'s fix (repository Actions policy 28093 re-allowing pull_request_target) is no longer recorded; re-verify against the tracker\'s fix comment before rewording (issue #1238)',
+  );
+  assert.ok(
+    /2026-12-09 produced \*\*39 in-class\s*runs\*\* \(9 `AI Fix with Copilot`, 21 `Copilot PR Automation`, 9 `Greetings`, on 9\s*branches/.test(runbook.replace(/\s+/g, ' ')),
+    'the Dec-9 closed count (39 in-class runs, 9/21/9 per workflow, 9 branches) is no longer recorded; re-verify against the Actions API before rewording (issue #1238 count record)',
+  );
+  assert.ok(
+    /11:29:16Z/.test(runbook) && /48291853975/.test(runbook),
+    'the burst\'s last in-class startup_failure run (11:29:16Z, run 48291853975) is no longer cited as the end bound; re-verify against the Actions API before rewording (issue #1238 count record)',
+  );
+  assert.ok(
+    /Dec 4: 49, Dec 5: 54, Dec 6: 63, Dec 7: 60, Dec 8: 97, Dec 9: 39 - 362/.test(runbook.replace(/\s+/g, ' ')),
+    'the closed per-day totals for the whole outage window (49/54/63/60/97/39 = 362) are no longer recorded; re-verify against the Actions API before rewording (issue #1238 count record)',
+  );
+  assert.ok(
+    /exactly one close event and zero reopens/.test(runbook),
+    'the tracker #1238 close record (one close event, zero reopens, the chain\'s first legitimate close) is no longer recorded; re-verify against the issue timeline before rewording (issue #1238)',
+  );
+  assert.ok(
+    /48338932490/.test(runbook) && /48349358914/.test(runbook),
+    'the recovery boundary runs (the owner\'s 15:38:46Z verification run 48338932490 and the first post-fix success 48349358914) are no longer both cited; re-verify against the Actions API before rewording (issue #1238)',
+  );
+  assert.ok(
+    /last 20 in-class runs, so that run \*\*files a fresh burst tracker\*\*/.test(runbook.replace(/\s+/g, ' ')),
+    'the expected-fresh-filing note (the 2026-12-10 patrol slot files a fresh tracker because its lookback still holds the Dec-9 pre-fix runs) is no longer recorded; without it the fresh filing reads as a recurrence',
+  );
+  assert.ok(
+    /Treat\s*the fresh filing as expected behavior; treat only a close without the\s*all-clear/.test(runbook.replace(/\s+/g, ' ')),
+    'the fresh-filing-vs-recurrence discriminator sentence is no longer recorded; keep it so the next session does not re-triage the expected filing',
+  );
+  assert.ok(
+    /postmortem remainder/.test(runbook),
+    'the postmortem remainder (the six-day streak is outside the Recording section\'s named scope but matches its spirit) is no longer recorded; keep the open remainder visible',
+  );
+});
+
+test('SLO 12 and the README record the bounded outage window', () => {
+  const sloText = readFileSync(new URL('../runbooks/SLO.md', import.meta.url), 'utf8');
+  const readmeText = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  assert.ok(
+    /ending the six-day, 362-run outage/.test(sloText),
+    'SLO 12 no longer bounds the outage (ended 2026-12-09T15:38Z by owner action, 362 runs over six days); re-verify against the Actions API before rewording (issue #1238 count record)',
+  );
+  assert.ok(
+    /the chain's first legitimate close/.test(sloText),
+    'SLO 12 no longer records the tracker #1238 owner close as the chain\'s first legitimate close; re-verify against the issue timeline before rewording (issue #1238)',
+  );
+  assert.ok(
+    /ended by owner policy fix/.test(readmeText),
+    'the README incident row no longer bounds the outage window (2026-12-04 through 2026-12-09, ended by owner policy fix); re-verify against the Actions API before rewording (issue #1238 count record)',
+  );
+  assert.ok(
+    /362 in-class runs over six consecutive 100% days Dec 4-9/.test(readmeText),
+    'the README incident row no longer carries the closed six-day total (362 in-class runs); re-verify against the Actions API before rewording (issue #1238 count record)',
+  );
+});
