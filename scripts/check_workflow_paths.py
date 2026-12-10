@@ -131,7 +131,13 @@ NODE_TEST_RUNNER_RE = re.compile(r"\bnode\s+(?:--[\w-]+\s+)*--test\b")
 # The suite glob the runner invocation names (``tests/**/*.test.mjs``
 # today); the source-read scan stays scoped to the files this pattern
 # selects, so a suite the runner does not run cannot widen the edge.
-NODE_TEST_GLOB = "tests/*.test.mjs"
+# Python's ``Path.glob`` reads ``**`` as zero-or-more directories, so this
+# selects the top-level suites the runner's globstar selects AND the ones
+# nested under a ``tests/`` subdirectory - the same set
+# ``node --test 'tests/**/*.test.mjs'`` collects. The single-``*`` form
+# (issue #1279) scanned top-level files only, so a nested suite's source
+# reads were invisible to the gate while the runner still ran it.
+NODE_TEST_GLOB = "tests/**/*.test.mjs"
 # `new URL('../x', import.meta.url)` / `readFileSync('../x', ...)` literals
 # in a suite file: the repo-relative reads the node suites make. Only
 # relative specifiers are captured (`node:*` and package names are not),
@@ -325,7 +331,9 @@ def _node_suite_reads(root: Path) -> set[str]:
     """Repo-relative source paths the node test suites read as drift pins.
 
     Third half of the runner-reads edge (issue #1270): the
-    ``tests/*.test.mjs`` drift suites read workflow YAML, runbooks and
+    ``tests/**/*.test.mjs`` drift suites (top-level and nested - the
+    same set the runner's globstar collects, see ``NODE_TEST_GLOB``) read
+    workflow YAML, runbooks and
     README sources at test time through ``new URL('../<path>',
     import.meta.url)`` and ``readFileSync`` literals. Rather than
     re-deriving that list by hand (a second copy that drifts), this
