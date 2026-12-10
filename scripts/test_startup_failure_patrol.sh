@@ -1282,6 +1282,93 @@ code=$?
 assert_exit_code "patrol-summary missing count exit" 1 "$code"
 assert_contains "patrol-summary missing count message" "missing required env var RUN_COUNT" "$output"
 
+# --- liveness-summary (issue #1281, the liveness job's outcome record) ---
+# The structured outcome record every liveness-job run leaves behind:
+# the one-line SCHEDULED_LIVENESS_SUMMARY JSON record on stdout plus
+# the $GITHUB_STEP_SUMMARY table when that variable is set. LIVENESS_STATUS
+# keys the record; a query_error exits 1 AFTER the record is emitted, so
+# a dead query can never read as a clean window. The contract mirrors
+# patrol-summary's (the patrol job's own record) with late playing
+# burst's role: the detected state, not a job failure.
+
+# The pass record: level info, the late count echoed, and the table
+# written to $GITHUB_STEP_SUMMARY (not stdout).
+ls_summary_file="$work_dir/liveness-summary.md"
+rm -f "$ls_summary_file"
+output=$(REPOSITORY="kubestellar/console-marketplace" LIVENESS_STATUS="pass" \
+  LATE_COUNT="0" LIVENESS_ACTION="none" GITHUB_STEP_SUMMARY="$ls_summary_file" \
+  "$SCRIPT" liveness-summary 2>&1)
+code=$?
+assert_exit_code "liveness-summary pass exit" 0 "$code"
+assert_contains "liveness-summary pass record" 'SCHEDULED_LIVENESS_SUMMARY: {"level":"info","status":"pass","late_count":"0","action":"none","repository":"kubestellar/console-marketplace"}' "$output"
+assert_not_contains "liveness-summary pass table not on stdout" "## Scheduled Workflow Liveness" "$output"
+assert_contains "liveness-summary table written to step summary" "## Scheduled Workflow Liveness" "$(cat "$ls_summary_file")"
+assert_contains "liveness-summary table status row" "| Status | pass |" "$(cat "$ls_summary_file")"
+assert_contains "liveness-summary table late row" "| Late workflows | 0 |" "$(cat "$ls_summary_file")"
+assert_contains "liveness-summary table action row" "| Action | none |" "$(cat "$ls_summary_file")"
+
+# The late record: level info, status late, exit 0 (a late workflow is
+# the mode's detected state - the alarm branch belongs to the workflow's
+# issue/comment steps - not a liveness-job failure).
+output=$(REPOSITORY="kubestellar/console-marketplace" LIVENESS_STATUS="late" \
+  LATE_COUNT="2" LIVENESS_ACTION="comment" "$SCRIPT" liveness-summary 2>&1)
+code=$?
+assert_exit_code "liveness-summary late exit" 0 "$code"
+assert_contains "liveness-summary late record" '"status":"late"' "$output"
+assert_contains "liveness-summary late count" '"late_count":"2"' "$output"
+assert_contains "liveness-summary late action" '"action":"comment"' "$output"
+
+# Without GITHUB_STEP_SUMMARY the table falls back to stdout (the
+# step_summary_io.py write_step_summary rule; the Actions runner sets
+# the variable for every step, so the test unsets it explicitly).
+output=$(env -u GITHUB_STEP_SUMMARY REPOSITORY="kubestellar/console-marketplace" \
+  LIVENESS_STATUS="late" LATE_COUNT="3" LIVENESS_ACTION="issue" "$SCRIPT" liveness-summary 2>&1)
+code=$?
+assert_exit_code "liveness-summary no-step-summary exit" 0 "$code"
+assert_contains "liveness-summary table on stdout without env" "## Scheduled Workflow Liveness" "$output"
+
+# The query_error record: emitted first, then exit 1, with the literal
+# unknown late count so the record can never be read as a clean zero.
+output=$(REPOSITORY="kubestellar/console-marketplace" LIVENESS_STATUS="query_error" \
+  LATE_COUNT="unknown" "$SCRIPT" liveness-summary 2>&1)
+code=$?
+assert_exit_code "liveness-summary query_error exit" 1 "$code"
+assert_contains "liveness-summary query_error record" '"level":"error","status":"query_error"' "$output"
+assert_contains "liveness-summary query_error unknown count" '"late_count":"unknown"' "$output"
+
+# An unexpected status value is treated as query_error, never as pass.
+output=$(REPOSITORY="kubestellar/console-marketplace" LIVENESS_STATUS="weird" \
+  LATE_COUNT="3" "$SCRIPT" liveness-summary 2>&1)
+code=$?
+assert_exit_code "liveness-summary bad status exit" 1 "$code"
+assert_contains "liveness-summary bad status reads as query_error" '"status":"query_error"' "$output"
+
+# LIVENESS_ACTION defaults to unknown.
+output=$(REPOSITORY="kubestellar/console-marketplace" LIVENESS_STATUS="pass" \
+  LATE_COUNT="0" "$SCRIPT" liveness-summary 2>&1)
+code=$?
+assert_exit_code "liveness-summary default action exit" 0 "$code"
+assert_contains "liveness-summary default action" '"action":"unknown"' "$output"
+
+# Missing required env vars exit 1 with the required-env-var message.
+output=$(REPOSITORY="kubestellar/console-marketplace" LATE_COUNT="0" \
+  "$SCRIPT" liveness-summary 2>&1)
+code=$?
+assert_exit_code "liveness-summary missing status exit" 1 "$code"
+assert_contains "liveness-summary missing status message" "missing required env var LIVENESS_STATUS" "$output"
+output=$(REPOSITORY="kubestellar/console-marketplace" LIVENESS_STATUS="pass" \
+  "$SCRIPT" liveness-summary 2>&1)
+code=$?
+assert_exit_code "liveness-summary missing count exit" 1 "$code"
+assert_contains "liveness-summary missing count message" "missing required env var LATE_COUNT" "$output"
+
+# The unknown-mode list names the new mode (a caller typoing the mode
+# name must be told it exists).
+output=$("$SCRIPT" bogus-mode 2>&1)
+code=$?
+assert_exit_code "unknown mode exit (liveness-summary present)" 1 "$code"
+assert_contains "unknown mode names liveness-summary" "liveness-summary" "$output"
+
 # --- audit-tracker-closes (the #1238 folded finding, console-kb spec 9 port) ---
 # The post-hoc observer of the tracker's close contract: a closed
 # burst-tracking issue is compliant only when its comment timeline

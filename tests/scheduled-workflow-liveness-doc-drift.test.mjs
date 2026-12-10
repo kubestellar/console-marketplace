@@ -209,3 +209,108 @@ test('the first scheduled liveness run stays recorded as the close condition met
     'SLO 18\'s verification column must state the met-since date backed by the first green run, not an open-ended "once the first run completes" promise',
   );
 });
+
+// ── The liveness job's outcome record (issue #1281) ──
+// The liveness job is the only detector for the never-started class, and
+// until its "Write liveness outcome record" step lands (issue #1281's
+// workflow half, which needs a workflows-capable lane) its run leaves
+// nothing grep-able behind. These pins hold the runbook's record of that
+// state in both directions: while no workflow invokes liveness-summary,
+// the not-yet-wired caveat must stay; the PR that lands the step must
+// remove the caveat in the same change. The same both-directions shape
+// PR #1209 used for check-issue-urls and the patrol-liveness pins used
+// on the sibling repos (kubestellar/console-kb #4136, kubestellar/mcp
+// #1536).
+
+const livenessRecordSection = () =>
+  runbook.split(
+    '### The liveness job\'s outcome record (not yet wired)',
+    2,
+  )[1]?.split('\n### ', 1)[0];
+
+test('the runbook records the liveness job\'s missing outcome record while unwired', () => {
+  const section = livenessRecordSection();
+  assert.ok(
+    section,
+    'the liveness section must keep an outcome-record subsection (heading "The liveness job\'s outcome record (not yet wired)") while the record step is not wired: without it a responder reading the job log has no documented reason for the missing record',
+  );
+  assert.match(
+    section,
+    /not yet wired/,
+    'the subsection heading must state the not-yet-wired state while no workflow invokes liveness-summary; flip this heading, the caveat paragraph and the workflow-pins below together when the step lands',
+  );
+  assert.match(
+    section,
+    /liveness-summary/,
+    'the subsection must name the liveness-summary mode the workflow half will invoke',
+  );
+});
+
+test('the patrol script ships the liveness-summary mode the spec names', () => {
+  assert.match(
+    script,
+    /liveness-summary\)/,
+    'the patrol script must keep the liveness-summary mode; the runbook\'s outcome-record subsection and the workflow-half spec both name it (issue #1281)',
+  );
+  assert.match(
+    script,
+    /SCHEDULED_LIVENESS_SUMMARY:/,
+    'the mode must keep emitting the SCHEDULED_LIVENESS_SUMMARY record (the grep-able outcome contract, the patrol-summary shape)',
+  );
+});
+
+test('the workflow-half spec stays present and invokes the tested mode', () => {
+  const section = livenessRecordSection();
+  assert.ok(section, 'the outcome-record subsection must exist');
+  const yaml = [...section.matchAll(/```yaml\n([\s\S]*?)```/g)];
+  const spec = yaml.map((m) => m[1]).find((body) =>
+    body.includes('Write liveness outcome record'),
+  );
+  assert.ok(
+    spec,
+    'the outcome-record subsection must carry the exact workflow-half step spec in a yaml block: a workflows-capable lane applies it mechanically (issue #1281\'s finding text promises the spec lives here)',
+  );
+  assert.match(
+    spec,
+    /run: scripts\/startup_failure_patrol\.sh liveness-summary/,
+    'the spec\'s run line must invoke the tested liveness-summary mode, not inline logic',
+  );
+  assert.match(
+    spec,
+    /if: always\(\)/,
+    'the spec\'s step must be if: always() so the record appears on every exit path (the patrol job\'s own outcome-record step\'s contract)',
+  );
+  assert.match(
+    spec,
+    /steps\.liveness\.outcome == 'success'/,
+    'LIVENESS_STATUS must key on the check step\'s outcome, not its late_count: keying on the count alone is exactly how a failed query reads as a clean window',
+  );
+  assert.match(
+    spec,
+    /LATE_COUNT: \$\{\{ steps\.liveness\.outputs\.late_count \|\| 'unknown' \}\}/,
+    'LATE_COUNT must fall back to the literal unknown so a dead query can never be read as a clean zero',
+  );
+});
+
+test('the unwired caveat and the workflow wiring cannot disagree', () => {
+  // While the workflow does NOT invoke liveness-summary, the runbook must
+  // keep the not-yet-wired caveat; once a step lands, the caveat must go
+  // in the same PR. This is the both-directions pin: it fails on the
+  // wired workflow with the caveat still present AND on the unwired
+  // workflow with the caveat already removed.
+  const wired = /liveness-summary/.test(workflow);
+  const caveatPresent = /not yet wired/.test(
+    livenessRecordSection() ?? '',
+  );
+  if (wired) {
+    assert.ok(
+      !caveatPresent,
+      'startup-failure-patrol.yml invokes liveness-summary but the runbook\'s outcome-record subsection still says "not yet wired": flip the subsection (heading, caveat, spec block) to the wired state in the same change that lands the step (issue #1281)',
+    );
+  } else {
+    assert.ok(
+      caveatPresent,
+      'no workflow invokes liveness-summary yet, so the runbook\'s outcome-record subsection must keep the not-yet-wired caveat (issue #1281\'s workflow half is still pending a workflows-capable lane)',
+    );
+  }
+});

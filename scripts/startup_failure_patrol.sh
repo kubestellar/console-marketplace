@@ -124,6 +124,23 @@
 #     and RUN_COUNT (the list step's count, or the literal "unknown"
 #     after a failed query so the record can never be read as a clean
 #     zero) and the optional PATROL_ACTION.
+#   startup_failure_patrol.sh liveness-summary
+#     The structured outcome record for the liveness job's runs (issue
+#     #1281; the same contract patrol-summary holds for the patrol
+#     job): a single-line SCHEDULED_LIVENESS_SUMMARY: {json} record
+#     with fixed keys (level, status, late_count, action) on stdout
+#     plus the bounded $GITHUB_STEP_SUMMARY table when that variable
+#     is set, via the same write_step_summary helper. The liveness job
+#     is the only detector for the never-started class (issue #1169),
+#     so its own outcome record is the one place a silently skipped
+#     or failing liveness run would otherwise leave nothing grep-able
+#     behind - every other detector workflow in this repo already
+#     carries one (the SLO 7/8/9/15/16/17 class). Reads LIVENESS_STATUS
+#     (pass|late|query_error - late is the detected state, not a
+#     liveness-job failure, the same distinction patrol-summary draws
+#     for burst) and LATE_COUNT (the check step's late_count output,
+#     or the literal "unknown" after a failed query so the record can
+#     never be read as a clean zero) and the optional LIVENESS_ACTION.
 #   startup_failure_patrol.sh audit-tracker-closes
 #     The post-hoc observer of the tracker's close contract (the port
 #     of console-kb's spec 9 close audit, landed there as PR #4107's
@@ -200,9 +217,23 @@
 #   PATROL_ACTION     - patrol-summary only: what the workflow did
 #                       about the window ("none", "issue", "comment",
 #                       "clean_window"); defaults to "unknown"
-#   GITHUB_STEP_SUMMARY - set by the Actions runner; patrol-summary and
-#                       audit-tracker-closes append their tables to
-#                       this file when it is set
+#   LIVENESS_STATUS   - liveness-summary only: "pass" (the check
+#                       succeeded, zero late workflows), "late" (the
+#                       check succeeded, one or more workflows late -
+#                       the detected state, not a liveness-job failure)
+#                       or "query_error" (the check step's query
+#                       failed)
+#   LATE_COUNT        - liveness-summary only: the check step's
+#                       late_count output, or the literal "unknown"
+#                       after a failed query so the record can never
+#                       be read as a clean zero
+#   LIVENESS_ACTION   - liveness-summary only: what the workflow did
+#                       about the window ("none", "issue", "comment");
+#                       defaults to "unknown"
+#   GITHUB_STEP_SUMMARY - set by the Actions runner; patrol-summary,
+#                       liveness-summary and audit-tracker-closes
+#                       append their tables to this file when it is
+#                       set
 #
 # list-runs exit status: 0 on a successful query whether or not any runs
 # were found (an empty window is a clean window, not a failure), 1 on a
@@ -234,6 +265,11 @@
 # 1 on "query_error" or any other value (the record is emitted first so
 # the failure stays grep-able, then the exit status carries it to the
 # job conclusion for an if: always() step).
+# liveness-summary exit status: 0 when LIVENESS_STATUS is "pass" or
+# "late", 1 on "query_error" or any other value (the record is emitted
+# first so the failure stays grep-able, then the exit status carries it
+# to the job conclusion for an if: always() step - the same contract
+# patrol-summary holds).
 # audit-tracker-closes exit status: 0 on a successful audit (clean or
 # with historical violations), 1 on a failed query (a dead query must
 # never read as a clean audit) or a possibly-truncated comment page
@@ -813,6 +849,44 @@ EOF4
       exit 1
     fi
     ;;
+  liveness-summary)
+    # The structured outcome record for the liveness job (issue
+    # #1281), keyed on LIVENESS_STATUS not the late count alone: the
+    # count cannot distinguish a clean window from a dead query, and
+    # keying on the count is exactly how a failed query reads as
+    # clean. The record is emitted first (so a failure is still
+    # grep-able), then the exit status carries it to the job
+    # conclusion for an if: always() step - the same contract
+    # patrol-summary holds for the patrol job. "late" exits 0: a late
+    # workflow is the mode's detected state (the alarm branch belongs
+    # to the workflow's issue/comment steps), not a liveness-job
+    # failure, the same way a burst marks the incident in
+    # patrol-summary rather than redding the patrol.
+    require REPOSITORY
+    require LIVENESS_STATUS
+    require LATE_COUNT
+    status="${LIVENESS_STATUS}"
+    case "$status" in
+      pass|late) level='info' ;;
+      query_error) level='error' ;;
+      *) level='error'; status='query_error' ;;
+    esac
+    action="${LIVENESS_ACTION:-unknown}"
+    printf 'SCHEDULED_LIVENESS_SUMMARY: {"level":"%s","status":"%s","late_count":"%s","action":"%s","repository":"%s"}\n' \
+      "$level" "$status" "$(json_escape "$LATE_COUNT")" \
+      "$(json_escape "$action")" "$(json_escape "$REPOSITORY")"
+    summary_table="## Scheduled Workflow Liveness
+
+| Metric | Value |
+|--------|-------|
+| Status | ${status} |
+| Late workflows | ${LATE_COUNT} |
+| Action | ${action} |"
+    write_step_summary "$summary_table"
+    if [ "$status" != "pass" ] && [ "$status" != "late" ]; then
+      exit 1
+    fi
+    ;;
   audit-tracker-closes)
     # The post-hoc observer of the tracker's close contract (the
     # console-kb spec 9 port): a closed burst-tracking issue is
@@ -980,7 +1054,7 @@ EOF5
     write_step_summary "$audit_table"
     ;;
   *)
-    echo "startup_failure_patrol.sh: unknown mode '$mode' (expected list-runs|patrol-body|check-liveness|check-issue-urls|select-tracker|clean-window-body|patrol-summary|audit-tracker-closes)" >&2
+    echo "startup_failure_patrol.sh: unknown mode '$mode' (expected list-runs|patrol-body|check-liveness|check-issue-urls|select-tracker|clean-window-body|patrol-summary|liveness-summary|audit-tracker-closes)" >&2
     exit 1
     ;;
 esac
