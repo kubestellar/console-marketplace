@@ -273,6 +273,7 @@ jobs:
             printf 'late_count=0\n' >> "$GITHUB_OUTPUT"
             printf 'late=false\n' >> "$GITHUB_OUTPUT"
             printf 'all scheduled workflows within cadence\n'
+            printf 'LIVENESS_ACTION=none\n' >> "$GITHUB_ENV"
           fi
 
       - name: Check for existing open liveness issue
@@ -321,6 +322,7 @@ jobs:
             --body-file "$BODY_FILE"
 
           rm -f "$BODY_FILE"
+          printf 'LIVENESS_ACTION=comment\n' >> "$GITHUB_ENV"
 
       - name: Open new liveness issue
         if: steps.liveness.outputs.late == 'true' && steps.check.outputs.exists == 'false'
@@ -341,3 +343,21 @@ jobs:
             --body-file "$BODY_FILE"
 
           rm -f "$BODY_FILE"
+          printf 'LIVENESS_ACTION=issue\n' >> "$GITHUB_ENV"
+
+      - name: Write liveness outcome record
+        # The structured outcome record for the liveness job (issue
+        # #1281; the patrol job's own outcome-record step is the
+        # shape): the liveness job is the only detector for the
+        # never-started class, so its run must leave a grep-able
+        # record on every exit path. LIVENESS_STATUS keys on the check
+        # step's *outcome*, not its late_count: the count cannot
+        # distinguish a clean window from a dead query, and keying on
+        # the count is exactly how a failed query reads as clean.
+        if: always()
+        env:
+          REPOSITORY: ${{ github.repository }}
+          LIVENESS_STATUS: ${{ steps.liveness.outcome == 'success' && (steps.liveness.outputs.late == 'true' && 'late' || 'pass') || 'query_error' }}
+          LATE_COUNT: ${{ steps.liveness.outputs.late_count || 'unknown' }}
+          LIVENESS_ACTION: ${{ env.LIVENESS_ACTION || 'unknown' }}
+        run: scripts/startup_failure_patrol.sh liveness-summary
