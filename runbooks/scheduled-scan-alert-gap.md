@@ -932,7 +932,12 @@ greeting comments, no Copilot automation, no AI-fix runs on any PR opened
 Dec-4 through Dec-9 pre-fix), which is the "comparable multi-day streak"
 shape the threshold exists to catch. A closing analysis for the outage window
 using [`postmortem-template.md`](./postmortem-template.md) is the recorded open
-remainder; this section is the timeline it would build from.
+remainder; this section is the timeline it would build from. **That remainder
+is now delivered:**
+[`postmortems/2026-12-04-pull-request-target-startup-failure-burst.md`](./postmortems/2026-12-04-pull-request-target-startup-failure-burst.md)
+(filed per [issue
+#1272](https://github.com/kubestellar/console-marketplace/issues/1272), with
+this section as its timeline source).
 
 ### Why it is not a local defect
 
