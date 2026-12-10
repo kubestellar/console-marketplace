@@ -229,7 +229,14 @@ aspirational, already-healthy state:
   16:06:13Z event at the ~17:40Z verification, the sixth consecutive
   100% day),
   still cleared with no repository change
-  here. The revisit criterion is now explicit in the runbook's response section: a
+  here — **until 2026-12-09T15:38Z, when the owner applied repository Actions
+  policy 28093 re-allowing `pull_request_target` for this repo's PR-automation
+  workflows, ending the six-day, 362-run outage** (the last in-class
+  `startup_failure` run landed 11:29:16Z; every `pull_request_target` run
+  since the fix is green or condition-skipped; the burst tracker #1238 was
+  closed by the owner at 15:40:07Z, the chain's first legitimate close; the
+  runbook's 2026-12-09 end section carries the full record and the
+  expected-fresh-filing note for the next patrol slots). The revisit criterion is now explicit in the runbook's response section: a
   burst day on which 100% of this repository's `pull_request_target` runs fail
   crosses "materially delays PR processing" and the next such day warrants a
   detection-proposal issue — and any such proposal must be a scheduled Actions-API
