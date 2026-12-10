@@ -35,6 +35,24 @@
 #        head_branch;
 #     4. an empty window prints nothing and exits 0 (a clean window is
 #        not a failure);
+#     4b. (issue #1284, the console #25668 port) the burst cutoff
+#         drops runs created before the repository Actions policy
+#         allowing pull_request_target existed (earliest active
+#         enabling created_at from the policies API), keeping
+#         post-policy runs - the 2026-12-10 re-filing (fresh tracker
+#         #1276 over pre-policy runs, ruled detector replay by the
+#         owner) was pre-policy history counted as current failure;
+#     4c. (issue #1284) a window holding ONLY pre-policy runs reads as
+#         a clean window (empty stdout, exit 0) - the exact live shape
+#         of the re-filing;
+#     4d. (issue #1284) a policy that does not allow the event sets no
+#         cutoff from the API and the fallback is loud;
+#     4e. (issue #1284) an unreadable policies endpoint (the 403 shape
+#         the repository token gets live) falls back loudly to
+#         POLICY_CUTOFF, and the recorded default cutoff drops settled
+#         history with no env set;
+#     4f. (issue #1284) a malformed POLICY_CUTOFF exits 1 instead of
+#         widening the window (the LOOKBACK_HOURS refusal contract);
 #     5. a failed `gh` query exits 1 with a diagnostic on stderr, so a
 #        dead patrol fails the job instead of reporting a false
 #        all-clear;
@@ -158,6 +176,10 @@ trap 'rm -rf "$work_dir"' EXIT
 # prints <tsv_or_empty> on stdout and exits <exit_code>. Only a `gh api`
 # invocation is expected; anything else is an error so a regression that
 # starts calling `gh` from an unexpected code path is caught here.
+# The policies endpoint answers the 403 shape the repository token
+# gets live (list-runs resolves its burst cutoff there first and falls
+# back loudly); serving the run TSV for it would make the helper parse
+# run rows as policies.
 make_stub_gh() {
   local dir="$1" tsv="$2" exit_code="$3"
   mkdir -p "$dir"
@@ -168,6 +190,13 @@ if [ "\$1" != "api" ]; then
   echo "unexpected gh invocation: \$*" >&2
   exit 99
 fi
+for arg in "\$@"; do
+  case "\$arg" in
+    repos/*/actions/policies*)
+      echo "gh: Resource not accessible by integration (HTTP 403)" >&2
+      exit 1 ;;
+  esac
+done
 printf '%s' "$tsv"
 exit $exit_code
 STUB
@@ -189,7 +218,8 @@ make_stub_gh "$stub_query" "# page_runs 3
 113	AI Fix with Copilot	2026-10-01T00:00:00Z	branch-old
 " 0
 output=$(GH="$stub_query/gh" REPOSITORY="kubestellar/console-marketplace" \
-  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+  LOOKBACK_HOURS=20000 POLICY_CUTOFF=1970-01-01T00:00:00Z \
+    "$SCRIPT" list-runs 2>&1)
 code=$?
 assert_exit_code "list-runs base exit" 0 "$code"
 assert_contains "list-runs fresh run kept" $'111\tPR Verifier\t2026-12-05T02:01:12Z\tbranch-a' "$output"
@@ -213,6 +243,141 @@ code=$?
 assert_exit_code "list-runs lookback-0 exit" 0 "$code"
 assert_not_contains "list-runs lookback-0 drops old" "branch-old" "$output"
 
+# --- 4b. the burst cutoff drops settled pre-policy history ---
+# --- (issue #1284, the console #25668 canonical fix ported): a run  ---
+# --- created before the repository Actions policy allowing           ---
+# --- pull_request_target existed cannot evidence a current failure.  ---
+# --- The 2026-12-10 re-filing was exactly this shape: the 08:13 slot ---
+# --- filed fresh tracker #1276 over 20 runs created 06:41-11:29Z     ---
+# --- Dec-9, before policy 28093 existed at 15:38Z, and the owner     ---
+# --- closed it as detector replay with the "ignore runs older than   ---
+# --- the policy's activation" ruling. The stub answers the policies  ---
+# --- endpoints with one active policy created 2026-12-09T15:27:20Z   ---
+# --- (the recorded activation instant), so a 15:01Z run is settled   ---
+# --- history and a 16:00Z run is current evidence.                   ---
+make_policy_stub_gh() {
+  # make_policy_stub_gh <dir> <runs_tsv> <policy_created> <allow_event>
+  # Serves the policies list and detail endpoints from fixed JSON and
+  # the runs query from <runs_tsv>, so the cutoff's primary resolution
+  # arm (the policy API) can be exercised. The detail JSON carries a
+  # restrict_action_events rule whose allowed_events names
+  # <allow_event>; passing a different event name yields a policy that
+  # does not enable pull_request_target (the 4d arm).
+  local dir="$1" runs_tsv="$2" policy_created="$3" allow_event="$4"
+  mkdir -p "$dir"
+  cat > "$dir/gh" <<STUB
+#!/usr/bin/env bash
+url=""
+for a in "\$@"; do
+  case "\$a" in
+    repos/*) url="\$a" ;;
+  esac
+done
+case "\$url" in
+  repos/kubestellar/console-marketplace/actions/policies)
+    printf '%s' '{"total_count":1,"policies":[{"id":28093,"created_at":"$policy_created","enforcement":"active"}]}'
+    exit 0 ;;
+  repos/kubestellar/console-marketplace/actions/policies/28093)
+    printf '%s' '{"id":28093,"created_at":"$policy_created","enforcement":"active","rules":[{"type":"restrict_action_events","parameters":{"allowed_events":["issues","$allow_event","workflow_dispatch"]}}]}'
+    exit 0 ;;
+  *"actions/runs"*)
+    printf '%s' "$runs_tsv"
+    exit 0 ;;
+esac
+echo "unexpected gh invocation: \$*" >&2
+exit 99
+STUB
+  chmod +x "$dir/gh"
+}
+
+stub_cutoff="$work_dir/stub_cutoff"
+make_policy_stub_gh "$stub_cutoff" \
+"# window_total 2
+# page_runs 2
+111	PR Verifier	2026-12-09T15:01:24Z	br-old
+222	Greetings	2026-12-09T16:00:00Z	br-new
+" "2026-12-09T15:27:20Z" "pull_request_target"
+output=$(GH="$stub_cutoff/gh" REPOSITORY="kubestellar/console-marketplace" \
+  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+code=$?
+assert_exit_code "list-runs cutoff exit" 0 "$code"
+assert_not_contains "list-runs cutoff drops pre-policy run" \
+  $'111\tPR Verifier\t2026-12-09T15:01:24Z\tbr-old' "$output"
+assert_contains "list-runs cutoff keeps post-policy run" \
+  $'222\tGreetings\t2026-12-09T16:00:00Z\tbr-new' "$output"
+
+# --- 4c. a window holding ONLY pre-policy runs reads as clean (the ---
+# --- re-filing bug's exact live shape: the 2026-12-10 patrol filed  ---
+# --- the fresh tracker over runs created 06:41-11:29Z Dec-9 against ---
+# --- policy 28093 created 15:38Z; every burst step is gated on      ---
+# --- run_count != '0', so an empty read resolves instead of filing) ---
+stub_allpre="$work_dir/stub_allpre"
+make_policy_stub_gh "$stub_allpre" \
+"# window_total 2
+# page_runs 2
+111	PR Verifier	2026-12-09T06:41:11Z	ops/dec9
+112	Copilot PR Automation	2026-12-09T11:29:16Z	scanner/fix
+" "2026-12-09T15:27:20Z" "pull_request_target"
+output=$(GH="$stub_allpre/gh" REPOSITORY="kubestellar/console-marketplace" \
+  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+code=$?
+assert_exit_code "list-runs all-pre-policy exit" 0 "$code"
+assert_not_contains "list-runs all-pre-policy window reads clean" $'111\t' "$output"
+assert_not_contains "list-runs all-pre-policy no second run either" $'112\t' "$output"
+
+# --- 4d. a DISALLOWING policy sets no cutoff from the API (the event ---
+# --- must be in the policy's allowed_events allow-list; a policy      ---
+# --- without it contributes nothing and the fallbacks carry the       ---
+# --- window)                                                           ---
+stub_disallow="$work_dir/stub_disallow"
+make_policy_stub_gh "$stub_disallow" \
+"# window_total 1
+# page_runs 1
+111	PR Verifier	2026-12-09T15:01:24Z	br-old
+" "2026-12-09T15:27:20Z" "issues"
+output=$(GH="$stub_disallow/gh" REPOSITORY="kubestellar/console-marketplace" \
+  LOOKBACK_HOURS=20000 POLICY_CUTOFF=2026-12-09T15:27:20Z "$SCRIPT" list-runs 2>&1)
+code=$?
+assert_exit_code "list-runs disallowing-policy exit" 0 "$code"
+assert_not_contains "list-runs disallowing policy falls back to POLICY_CUTOFF" \
+  $'111\tPR Verifier' "$output"
+assert_contains "list-runs disallowing policy fallback is loud" \
+  "no active policy allows pull_request_target" "$output"
+
+# --- 4e. an unreadable policies endpoint (the 403 shape the repository ---
+# --- token gets live) falls back to POLICY_CUTOFF loudly, and the       ---
+# --- default cutoff drops settled history with no env set               ---
+stub_403="$work_dir/stub_403"
+make_stub_gh "$stub_403" \
+"# window_total 1
+# page_runs 1
+111	PR Verifier	2026-12-09T15:01:24Z	br-old
+" 0
+output=$(GH="$stub_403/gh" REPOSITORY="kubestellar/console-marketplace" \
+  LOOKBACK_HOURS=20000 POLICY_CUTOFF=2026-12-09T15:27:20Z "$SCRIPT" list-runs 2>&1)
+code=$?
+assert_exit_code "list-runs 403-fallback exit" 0 "$code"
+assert_not_contains "list-runs 403 fallback still drops settled history" \
+  $'111\tPR Verifier' "$output"
+assert_contains "list-runs 403 fallback is loud" "policy lookup failed" "$output"
+output=$(GH="$stub_403/gh" REPOSITORY="kubestellar/console-marketplace" \
+  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+code=$?
+assert_exit_code "list-runs default-cutoff exit" 0 "$code"
+assert_not_contains "list-runs default cutoff drops settled history" \
+  $'111\tPR Verifier' "$output"
+assert_contains "list-runs default cutoff names the recorded instant" \
+  "using the recorded activation instant 2026-12-09T15:27:20Z" "$output"
+
+# --- 4f. a malformed POLICY_CUTOFF exits 1 instead of widening the ---
+# --- window (the same refusal contract LOOKBACK_HOURS carries)      ---
+output=$(GH="$stub_403/gh" REPOSITORY="kubestellar/console-marketplace" \
+  LOOKBACK_HOURS=20000 POLICY_CUTOFF="not-a-date" "$SCRIPT" list-runs 2>&1)
+code=$?
+assert_exit_code "list-runs malformed-cutoff exit" 1 "$code"
+assert_contains "list-runs malformed-cutoff diagnostic" \
+  "invalid POLICY_CUTOFF 'not-a-date'" "$output"
+
 # --- list-runs: clean window is exit 0 with empty stdout ---
 stub_empty="$work_dir/stub_empty"
 make_stub_gh "$stub_empty" "" 0
@@ -229,7 +394,8 @@ make_stub_gh "$stub_bad_date" "# page_runs 2
 222	Greetings	2026-12-05T02:01:11Z	branch-b
 " 0
 output=$(GH="$stub_bad_date/gh" REPOSITORY="kubestellar/console-marketplace" \
-  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+  LOOKBACK_HOURS=20000 POLICY_CUTOFF=1970-01-01T00:00:00Z \
+    "$SCRIPT" list-runs 2>&1)
 code=$?
 assert_exit_code "list-runs bad-date exit" 0 "$code"
 assert_not_contains "list-runs bad-date skipped" "not-a-date" "$output"
@@ -264,6 +430,18 @@ make_page_stub_gh() {
     printf " '%s'" "$@"
     printf ')\n'
     cat <<'STUB'
+# The policies endpoint answers the 403 shape the repository token
+# gets live and does NOT consume a numbered page slot (list-runs
+# resolves its burst cutoff there first; the walk's page numbering
+# must stay keyed on run-page requests only, so this arm exits before
+# the argv recording line below).
+for arg in "$@"; do
+  case "$arg" in
+    repos/*/actions/policies*)
+      echo "gh: Resource not accessible by integration (HTTP 403)" >&2
+      exit 1 ;;
+  esac
+done
 printf '%s\n' "$*" > "$dir/gh.argv.$(ls "$dir" | grep -c '^gh\.argv\.' | xargs -I{} expr {} + 1)"
 if [ "$1" != "api" ]; then
   echo "unexpected gh invocation: $*" >&2
@@ -302,14 +480,19 @@ mkdir -p "$stub_pages"
 } > "$stub_pages/page2.tsv"
 make_page_stub_gh "$stub_pages" "$stub_pages/page1.tsv" "$stub_pages/page2.tsv"
 output=$(GH="$stub_pages/gh" REPOSITORY="kubestellar/console-marketplace" \
-  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+  LOOKBACK_HOURS=20000 POLICY_CUTOFF=1970-01-01T00:00:00Z \
+    "$SCRIPT" list-runs 2>&1)
 code=$?
 assert_exit_code "list-runs pagination exit" 0 "$code"
 assert_contains "list-runs pagination keeps page-1 tail" $'100\tPR Verifier\t2026-12-05T02:00:00Z\tbranch-a' "$output"
 assert_contains "list-runs pagination keeps page-2 head" $'101\tGreetings\t2026-12-04T13:00:00Z\tbranch-b' "$output"
 assert_contains "list-runs pagination keeps page-2 tail" $'107\tGreetings\t2026-12-04T13:00:00Z\tbranch-b' "$output"
 assert_not_contains "list-runs pagination strips marker" "# page_runs" "$output"
-run_total="$(printf '%s\n' "$output" | grep -c . || true)"
+# Count TSV run lines, not every output line: the loud
+# policy-lookup fallback warning is part of the contract now (the
+# policies endpoint answers the 403 shape live), and it must not
+# read as an extra run.
+run_total="$(printf '%s\n' "$output" | grep -c "$(printf '\t')" || true)"
 if [ "$run_total" -ne 107 ]; then
   record_fail "list-runs pagination total count" \
     "expected 107 runs across both pages, got $run_total (the patrol is capped at one page of 100 - issue #1153)"
@@ -334,7 +517,8 @@ printf '# page_runs 1\n111\tPR Verifier\t2026-12-05T02:01:12Z\tbranch-a\n' > "$s
 : > "$stub_partial/page2.tsv"
 make_page_stub_gh "$stub_partial" "$stub_partial/page1.tsv" "$stub_partial/page2.tsv"
 output=$(GH="$stub_partial/gh" REPOSITORY="kubestellar/console-marketplace" \
-  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+  LOOKBACK_HOURS=20000 POLICY_CUTOFF=1970-01-01T00:00:00Z \
+    "$SCRIPT" list-runs 2>&1)
 code=$?
 assert_exit_code "list-runs partial-page exit" 0 "$code"
 assert_contains "list-runs partial-page keeps run" $'111\tPR Verifier\t2026-12-05T02:01:12Z\tbranch-a' "$output"
@@ -383,14 +567,17 @@ mkdir -p "$stub_mixed"
 make_page_stub_gh "$stub_mixed" "$stub_mixed/page1.tsv" \
   "$stub_mixed/page2.tsv" "$stub_mixed/page3.tsv"
 output=$(GH="$stub_mixed/gh" REPOSITORY="kubestellar/console-marketplace" \
-  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+  LOOKBACK_HOURS=20000 POLICY_CUTOFF=1970-01-01T00:00:00Z \
+    "$SCRIPT" list-runs 2>&1)
 code=$?
 assert_exit_code "list-runs mixed-event exit" 0 "$code"
 assert_contains "list-runs mixed-event keeps page-1 tail" $'80\tPR Verifier\t2026-12-05T02:00:00Z\tbranch-a' "$output"
 assert_contains "list-runs mixed-event keeps page-2 head" $'81\tPR Verifier\t2026-12-05T01:30:00Z\tbranch-c' "$output"
 assert_contains "list-runs mixed-event keeps page-2 tail" $'160\tPR Verifier\t2026-12-05T01:30:00Z\tbranch-c' "$output"
 assert_contains "list-runs mixed-event keeps page-3 run" $'167\tGreetings\t2026-12-04T13:00:00Z\tbranch-b' "$output"
-mixed_total="$(printf '%s\n' "$output" | grep -c . || true)"
+# Tab lines only, same reason as run_total above: the loud cutoff
+# fallback line is not a run row.
+mixed_total="$(printf '%s\n' "$output" | grep -c "$(printf '\t')" || true)"
 if [ "$mixed_total" -ne 167 ]; then
   record_fail "list-runs mixed-event total count" \
     "expected 167 runs across three pages, got $mixed_total (a mixed-event full page reads as partial and stops pagination early - the issue #1153 regression)"
@@ -435,6 +622,18 @@ make_capped_stub_gh() {
     printf "dir='%s'\n" "$dir"
     printf "window_total='%s'\n" "$window_total"
     cat <<'STUB'
+# The policies endpoint answers the 403 shape the repository token
+# gets live and does NOT consume a numbered page slot (list-runs
+# resolves its burst cutoff there first; the walk's page numbering
+# must stay keyed on run-page requests only, so this arm exits before
+# the argv recording line below).
+for arg in "$@"; do
+  case "$arg" in
+    repos/*/actions/policies*)
+      echo "gh: Resource not accessible by integration (HTTP 403)" >&2
+      exit 1 ;;
+  esac
+done
 printf '%s\n' "$*" > "$dir/gh.argv.$(ls "$dir" | grep -c '^gh\.argv\.' | xargs -I{} expr {} + 1)"
 if [ "$1" != "api" ]; then
   echo "unexpected gh invocation: $*" >&2
@@ -458,7 +657,8 @@ STUB
 stub_capped="$work_dir/stub_capped"
 make_capped_stub_gh "$stub_capped" "1200"
 output=$(GH="$stub_capped/gh" REPOSITORY="kubestellar/console-marketplace" \
-  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+  LOOKBACK_HOURS=20000 POLICY_CUTOFF=1970-01-01T00:00:00Z \
+    "$SCRIPT" list-runs 2>&1)
 code=$?
 assert_exit_code "list-runs capped-window exit" 1 "$code"
 assert_contains "list-runs capped-window diagnostic" \
@@ -491,7 +691,8 @@ fi
 stub_exact="$work_dir/stub_exact"
 make_capped_stub_gh "$stub_exact" "1000"
 output=$(GH="$stub_exact/gh" REPOSITORY="kubestellar/console-marketplace" \
-  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+  LOOKBACK_HOURS=20000 POLICY_CUTOFF=1970-01-01T00:00:00Z \
+    "$SCRIPT" list-runs 2>&1)
 code=$?
 assert_exit_code "list-runs capped-exact exit" 0 "$code"
 exact_total="$(printf '%s\n' "$output" | grep -c 'branch-cap' || true)"
@@ -512,7 +713,8 @@ fi
 stub_nototal="$work_dir/stub_nototal"
 make_capped_stub_gh "$stub_nototal" ""
 output=$(GH="$stub_nototal/gh" REPOSITORY="kubestellar/console-marketplace" \
-  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+  LOOKBACK_HOURS=20000 POLICY_CUTOFF=1970-01-01T00:00:00Z \
+    "$SCRIPT" list-runs 2>&1)
 code=$?
 assert_exit_code "list-runs capped-nototal exit" 1 "$code"
 assert_contains "list-runs capped-nototal diagnostic" \
@@ -527,7 +729,8 @@ assert_contains "list-runs capped-nototal diagnostic" \
 stub_badtotal="$work_dir/stub_badtotal"
 make_capped_stub_gh "$stub_badtotal" "NaN"
 output=$(GH="$stub_badtotal/gh" REPOSITORY="kubestellar/console-marketplace" \
-  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+  LOOKBACK_HOURS=20000 POLICY_CUTOFF=1970-01-01T00:00:00Z \
+    "$SCRIPT" list-runs 2>&1)
 code=$?
 assert_exit_code "list-runs capped-badtotal exit" 1 "$code"
 assert_contains "list-runs capped-badtotal diagnostic" \
@@ -542,7 +745,8 @@ mkdir -p "$stub_query_wt"
 printf '# window_total 2\n# page_runs 2\n111\tPR Verifier\t2026-12-05T02:01:12Z\tbranch-a\n112\tGreetings\t2026-12-05T02:01:11Z\tbranch-b\n' > "$stub_query_wt/page.tsv"
 make_page_stub_gh "$stub_query_wt" "$stub_query_wt/page.tsv"
 output=$(GH="$stub_query_wt/gh" REPOSITORY="kubestellar/console-marketplace" \
-  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+  LOOKBACK_HOURS=20000 POLICY_CUTOFF=1970-01-01T00:00:00Z \
+    "$SCRIPT" list-runs 2>&1)
 code=$?
 assert_exit_code "list-runs window-total-marker exit" 0 "$code"
 assert_not_contains "list-runs window-total marker stripped" "# window_total" "$output"
