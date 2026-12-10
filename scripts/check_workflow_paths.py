@@ -122,10 +122,11 @@ RUNNER_READS: dict[str, list[str]] = {
 # PR shape is exactly the one the suites exist to gate. A workflow-file-only
 # or runbook-only PR therefore skipped every one of them (the #1253
 # failure mode's sibling direction). Matches the repo's invocation shapes
-# (`node --test ...`, `node --experimental-test-coverage ... --test ...`);
-# only the `node` token plus a following `--test`-bearing flag sequence is
-# required, so the coverage flags between them do not break the match.
-NODE_TEST_RUNNER_RE = re.compile(r"\bnode\s+--[\w-]*(?:^|\b)test\b[^\n]*")
+# (`node --test ...`, `node --experimental-test-coverage ... --test ...`):
+# the `node` token followed by zero or more flags and then the literal
+# `--test` flag, so the coverage flags between them do not break the match
+# and a plain script invocation (`node scripts/x.mjs`) does not match.
+NODE_TEST_RUNNER_RE = re.compile(r"\bnode\s+(?:--[\w-]+\s+)*--test\b")
 # The suite glob the runner invocation names (``tests/**/*.test.mjs``
 # today); the source-read scan stays scoped to the files this pattern
 # selects, so a suite the runner does not run cannot widen the edge.
