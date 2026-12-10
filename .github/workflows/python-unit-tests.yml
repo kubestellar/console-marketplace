@@ -12,8 +12,8 @@ on:
     # card-presets/ and registry.json and its broken invariant arms
     # merged un-run.
     #
-    # Source reads the node drift suites pin (issue #1270): the 17
-    # tests/*.test.mjs files read workflow YAML, runbooks and README as
+    # Source reads the node drift suites pin (issue #1270): every
+    # tests/**/*.test.mjs file reads workflow YAML, runbooks and README as
     # their drift pins, so a workflow-file-only or runbook-only PR must
     # run the suites that pin them (the #1253 failure mode's sibling
     # direction; check_workflow_paths.py derives the list from the
@@ -48,8 +48,8 @@ on:
     # card-presets/ and registry.json and its broken invariant arms
     # merged un-run.
     #
-    # Source reads the node drift suites pin (issue #1270): the 17
-    # tests/*.test.mjs files read workflow YAML, runbooks and README as
+    # Source reads the node drift suites pin (issue #1270): every
+    # tests/**/*.test.mjs file reads workflow YAML, runbooks and README as
     # their drift pins, so a workflow-file-only or runbook-only PR must
     # run the suites that pin them (the #1253 failure mode's sibling
     # direction; check_workflow_paths.py derives the list from the
@@ -112,7 +112,7 @@ jobs:
           node-version: '22'
 
       - name: Run node unit tests with coverage
-        # pytest does not collect tests/*.test.mjs, so this is the only CI job
+        # pytest does not collect tests/**/*.test.mjs, so this is the only CI job
         # that runs them. The pattern is quoted so node's own --test glob
         # expands it; a bare directory argument (`node --test tests/`) is
         # resolved as a module path and fails.
@@ -121,7 +121,7 @@ jobs:
         # coverage --fail-under=100 and vitest's thresholds: 100. The
         # #1057-era exemption (main() CLI wiring untested) ended with 5a2f7c7,
         # which covered main() via subprocess tests. The --test-coverage-include
-        # glob is load-bearing: without it Node 22 counts tests/*.test.mjs
+        # glob is load-bearing: without it Node 22 counts tests/**/*.test.mjs
         # themselves and the suite sits at ~96.5% line coverage, permanently
         # red. Note --test-coverage-include-all does not exist on Node 22, so
         # a never-imported new script stays outside the report.

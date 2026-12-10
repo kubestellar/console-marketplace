@@ -570,7 +570,7 @@ jobs:
 
     def test_node_test_runner_reads_suite_source_pins(self):
         # Regression test for the issue #1270 instance shape: a workflow
-        # whose run: body invokes `node --test` over tests/*.test.mjs
+        # whose run: body invokes `node --test` over tests/**/*.test.mjs
         # depends on every source path those suites read as drift pins -
         # the workflow YAML, runbooks and README literals in their
         # readFileSync/new URL calls. A filter that lists only scripts/
