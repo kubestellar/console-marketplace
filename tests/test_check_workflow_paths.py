@@ -11,10 +11,11 @@ console-marketplace ``main`` found one live instance:
 file that holds the pinned console SHA CI checks out at) skips the TypeScript
 unit tests entirely. The workflow-file fix for that instance (issue #1138)
 landed in this PR: both of the workflow's ``paths:`` blocks now name
-``.github/actions/checkout-console-pin/**``. Until it landed, the
-``RealRepoGateTests.KNOWN_VIOLATIONS`` ratchet pinned the instance as the
-tracked, known-open set and failed both on a new violation and on the fix
-landing without emptying the set; the set is now empty, and the real-repo
+``.github/actions/checkout-console-pin/**``. Issue #1270's instance — the
+17 non-scripts read paths the node drift suites pin — used the same ratchet
+shape: ``RealRepoGateTests.KNOWN_VIOLATIONS`` held its 34-entry violation set
+(17 read paths x 2 triggers) until the workflow-half fix landed, then was
+emptied in the same change; the set is now empty, and the real-repo
 assertion is a permanent no-violations gate.
 
 These tests mirror the homebrew-tap suite's coverage (glob translation,
@@ -751,42 +752,14 @@ class RealRepoGateTests(unittest.TestCase):
     again.
     """
 
-    KNOWN_VIOLATIONS: set[str] = set(
-        # Issue #1270's known-open instance, the same landing shape #1138
-        # used: the node source-reads edge this PR adds derives 17 read
-        # paths of python-unit-tests.yml (the workflow YAML, runbooks and
-        # README the drift suites pin) that neither of its ``paths:`` blocks
-        # names yet. The workflow-file fix (adding ``.github/**``,
-        # ``runbooks/**`` and ``README.md`` to both blocks) needs the
-        # workflows permission this change's author does not carry, so the
-        # set pins the live violation until the workflows-capable lane lands
-        # it; that PR must empty this set in the same change (the stale-arm
-        # assertion below fails otherwise, so the set cannot outlive the
-        # fix). 34 entries: 17 read paths x 2 triggers.
-        {
-            f".github/workflows/python-unit-tests.yml: {trigger}.paths does not cover {path}"
-            for trigger in ("pull_request", "push")
-            for path in (
-                ".github/",
-                ".github/workflows/",
-                ".github/workflows/console-registry-drift.yml",
-                ".github/workflows/console-render-smoke.yml",
-                ".github/workflows/marketplace-auto-qa.yml",
-                ".github/workflows/startup-failure-patrol.yml",
-                ".github/workflows/workflow-failure-issue.yml",
-                ".github/workflows/workflow-failure-watcher.yml",
-                "README.md",
-                "runbooks/SLO.md",
-                "runbooks/auto-qa-pipeline-failure.md",
-                "runbooks/main-push-ci-failure-gap.md",
-                "runbooks/postmortem-template.md",
-                "runbooks/registry-incident-response.md",
-                "runbooks/render-smoke-ci-summary-gap.md",
-                "runbooks/scheduled-scan-alert-gap.md",
-                "runbooks/workflow-failure-issue-self-monitoring-gap.md",
-            )
-        }
-    )
+    KNOWN_VIOLATIONS: set[str] = set()
+    # Issue #1270's instance is fixed: both of python-unit-tests.yml's
+    # ``paths:`` blocks now name ``.github/**``, ``runbooks/**`` and
+    # ``README.md`` (the source reads the node drift suites pin), landed in
+    # the same change that emptied this set — the same landing shape #1138
+    # used. The assertion below is a permanent no-violations gate from this
+    # point on: it fails the moment any workflow's ``paths:`` filter omits a
+    # file it depends on again.
 
     def test_real_repo_path_filters_cover_their_files(self):
         from tests.repo_paths import REPO_ROOT

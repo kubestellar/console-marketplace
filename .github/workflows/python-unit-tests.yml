@@ -11,6 +11,13 @@ on:
     # PR #1253 slipped through when these were absent: it edited only
     # card-presets/ and registry.json and its broken invariant arms
     # merged un-run.
+    #
+    # Source reads the node drift suites pin (issue #1270): the 17
+    # tests/*.test.mjs files read workflow YAML, runbooks and README as
+    # their drift pins, so a workflow-file-only or runbook-only PR must
+    # run the suites that pin them (the #1253 failure mode's sibling
+    # direction; check_workflow_paths.py derives the list from the
+    # suites' own read literals).
     paths:
       - 'scripts/**'
       - 'tests/**'
@@ -27,6 +34,9 @@ on:
       - '.github/actions/checkout-console-pin/**'
       - '.github/workflows/python-unit-tests.yml'
       - '.github/requirements-ci-unit.txt'
+      - '.github/**'
+      - 'runbooks/**'
+      - 'README.md'
   push:
     branches: [main]
     # Data roots the pytest suite reads at test time (issue #1255):
@@ -37,6 +47,13 @@ on:
     # PR #1253 slipped through when these were absent: it edited only
     # card-presets/ and registry.json and its broken invariant arms
     # merged un-run.
+    #
+    # Source reads the node drift suites pin (issue #1270): the 17
+    # tests/*.test.mjs files read workflow YAML, runbooks and README as
+    # their drift pins, so a workflow-file-only or runbook-only PR must
+    # run the suites that pin them (the #1253 failure mode's sibling
+    # direction; check_workflow_paths.py derives the list from the
+    # suites' own read literals).
     paths:
       - 'scripts/**'
       - 'tests/**'
@@ -53,6 +70,9 @@ on:
       - '.github/actions/checkout-console-pin/**'
       - '.github/workflows/python-unit-tests.yml'
       - '.github/requirements-ci-unit.txt'
+      - '.github/**'
+      - 'runbooks/**'
+      - 'README.md'
   workflow_dispatch:
 
 concurrency:
