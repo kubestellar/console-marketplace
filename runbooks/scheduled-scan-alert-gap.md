@@ -1108,7 +1108,27 @@ done
    against the fetched total, so a window the 10-page cap cannot cover exits 1
    naming both numbers instead of reporting the newest 1000 runs as the whole
    burst (the oldest runs, which establish burst duration, are the ones a cap
-   drops). `workflow-failure-issue.yml` watches
+   drops). `list-runs` also drops every run created before the repository
+   Actions policy that allows `pull_request_target` was created (the
+   burst cutoff, [issue #1284](https://github.com/kubestellar/console-marketplace/issues/1284),
+   the [console #25668](https://github.com/kubestellar/console/pull/25668)
+   canonical fix this repository's shell copy ports): the earliest
+   active enabling policy's `created_at` read from
+   `repos/<owner>/<repo>/actions/policies`, falling back to the
+   `POLICY_CUTOFF` override and then the recorded activation instant
+   `2026-12-09T15:27:20Z`, so a resolved burst's pre-fix history can
+   never count as current evidence and re-file a settled issue. The
+   policies endpoint is not readable by the repository token the
+   patrol runs with (a 403 is the expected live shape), so the
+   fallback is loud on stderr, never silent. A window holding only
+   pre-policy runs reads as a clean window: the 2026-12-10 08:13 UTC
+   slot's filing of fresh tracker
+   [#1276](https://github.com/kubestellar/console-marketplace/issues/1276)
+   over 20 runs created 06:41-11:29Z Dec-9 (before policy 28093
+   existed at 15:38Z), closed by the owner as detector replay with
+   the "ignore runs older than the policy's activation" ruling, was
+   pre-policy history counted as current failure, exactly the class
+   the cutoff removes. `workflow-failure-issue.yml` watches
    `Startup Failure Patrol` so the patrol's own ordinary failures alert, and SLO 12
    records the patrol as its detection mechanism. The patrol that *runs and fails*
    is therefore covered; the patrol that *stops running entirely* is the
