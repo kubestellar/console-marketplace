@@ -116,6 +116,37 @@ RUNNER_READS: dict[str, list[str]] = {
         ".github/actions/checkout-console-pin/action.yml",
     ],
 }
+# The node test runner (issue #1270): `node --test 'tests/**/*.test.mjs'`
+# is a command, not a file, and the 14 drift suites it runs read workflow
+# YAML, runbooks and README *sources* as their drift pins - the files whose
+# PR shape is exactly the one the suites exist to gate. A workflow-file-only
+# or runbook-only PR therefore skipped every one of them (the #1253
+# failure mode's sibling direction). Matches the repo's invocation shapes
+# (`node --test ...`, `node --experimental-test-coverage ... --test ...`):
+# the `node` token followed by zero or more flags and then the literal
+# `--test` flag, so the coverage flags between them do not break the match
+# and a plain script invocation (`node scripts/x.mjs`) does not match.
+NODE_TEST_RUNNER_RE = re.compile(r"\bnode\s+(?:--[\w-]+\s+)*--test\b")
+# The suite glob the runner invocation names (``tests/**/*.test.mjs``
+# today); the source-read scan stays scoped to the files this pattern
+# selects, so a suite the runner does not run cannot widen the edge.
+NODE_TEST_GLOB = "tests/*.test.mjs"
+# `new URL('../x', import.meta.url)` / `readFileSync('../x', ...)` literals
+# in a suite file: the repo-relative reads the node suites make. Only
+# relative specifiers are captured (`node:*` and package names are not),
+# and the existence filter in _node_suite_reads() rejects the rest.
+URL_LITERAL_RE = re.compile(r"""(?:new URL|readFileSync)\(\s*['"](\.\.?/[^'"]+)['"]""")
+# ``new URL(`../${var}`, ...)`` template prefixes: the literal directory a
+# templated read resolves under. A prefix that normalizes to the repo root
+# itself means the suite reads paths from a string array in the same file;
+# _node_suite_reads() then scans that file's quoted array entries.
+URL_TEMPLATE_RE = re.compile(r"""new URL\(\s*`(\.\.?/[^`$]*)\$\{""")
+# Single-quoted string literals on their own line inside a suite file -
+# the array-entry shape a repo-root template reads through
+# (``sites: ['runbooks/x.md', ...]`` in closing-keyword-tracker-collision).
+# MULTILINE so the ``^`` anchor matches at every line start, not only the
+# file's first line.
+ARRAY_ENTRY_RE = re.compile(r"^\s+'([\w./-]+)',\s*$", re.MULTILINE)
 
 
 def glob_to_regex(pattern: str) -> re.Pattern[str]:
@@ -289,22 +320,88 @@ def _pytest_roots_constants(root: Path) -> list[str]:
     return roots
 
 
+def _node_suite_reads(root: Path) -> set[str]:
+    """Repo-relative source paths the node test suites read as drift pins.
+
+    Third half of the runner-reads edge (issue #1270): the
+    ``tests/*.test.mjs`` drift suites read workflow YAML, runbooks and
+    README sources at test time through ``new URL('../<path>',
+    import.meta.url)`` and ``readFileSync`` literals. Rather than
+    re-deriving that list by hand (a second copy that drifts), this
+    scans the same files the runner's glob selects and resolves their
+    read literals against each file's directory - the same
+    ``read the suite's own definition`` stance
+    ``_pytest_roots_constants`` takes for the pytest data roots.
+
+    Parsing is deliberately line-based and conservative, mirroring the
+    gate's existing no-YAML-parser stance:
+
+    * only relative literals (``../x``, ``./x``) are captured; a
+      ``node:*`` or package specifier never matches;
+    * a template prefix (``new URL(`../.github/${name}`, ...)``) yields
+      its literal directory, because every expansion of ``${name}``
+      lives under it;
+    * a template prefix that normalizes to the repo root itself means
+      the suite reads paths from an array in the same file, so the
+      scan additionally collects that file's single-quoted array
+      entries (the ``sites:`` shape in
+      closing-keyword-tracker-collision.test.mjs);
+    * every candidate only counts when it exists in the checkout, so
+      prose or a moved constant cannot create a permanent red herring;
+    * a directory read (trailing ``/``) is normalized to the ``dir/``
+      form the caller's coverage probe already handles for local
+      actions, and the suites' own files under ``tests/`` are excluded
+      (already covered by the workflow's ``tests/**`` filter).
+    """
+    reads: set[str] = set()
+    suites = sorted(root.glob(NODE_TEST_GLOB))
+    for suite in suites:
+        body = suite.read_text(encoding="utf-8", errors="replace")
+        # Resolve against the suite's repo-relative directory, not the
+        # absolute path, so the collected set stays repo-relative.
+        base = os.path.dirname(suite.relative_to(root).as_posix())
+        repo_root_template = False
+        for m in URL_LITERAL_RE.finditer(body):
+            reads.add(os.path.normpath(os.path.join(base, m.group(1))))
+        for m in URL_TEMPLATE_RE.finditer(body):
+            candidate = os.path.normpath(os.path.join(base, m.group(1)))
+            if candidate == ".":
+                repo_root_template = True
+                continue
+            reads.add(candidate)
+        if repo_root_template:
+            for m in ARRAY_ENTRY_RE.finditer(body):
+                reads.add(m.group(1))
+    existing: set[str] = set()
+    for rel in reads:
+        if rel.startswith("tests/") or rel == "tests":
+            continue
+        target = root / rel
+        if target.is_dir():
+            existing.add(rel + "/")
+        elif target.is_file():
+            existing.add(rel)
+    return existing
+
+
 def runner_data_roots(root: Path, text: str) -> set[str]:
     """Data files a test runner invoked by ``text`` reads at test time.
 
-    Two halves (issue #1255): the repo paths named by the pytest
-    suite's own root constants (tests/repo_paths.py), and the explicit
-    ``RUNNER_READS`` map for the direct reads that go through no
-    shared constant. Both are returned as repo-relative paths; the
-    caller's coverage probe treats a directory root as covering its
-    subtree only via a ``dir/**``-style filter, so directory roots are
-    normalized to the ``dir`` form the probe already handles for local
-    actions.
+    Three halves (issues #1255 and #1270): the repo paths named by the
+    pytest suite's own root constants (tests/repo_paths.py), the
+    explicit ``RUNNER_READS`` map for the direct reads that go through
+    no shared constant, and the source paths the node test suites read
+    as drift pins. All are returned as repo-relative paths; the caller's
+    coverage probe treats a directory root as covering its subtree only
+    via a ``dir/**``-style filter, so directory roots are normalized to
+    the ``dir`` form the probe already handles for local actions.
     """
     roots: set[str] = set()
     if TEST_RUNNER_RE.search(text):
         roots.update(_pytest_roots_constants(root))
         roots.update(RUNNER_READS.get("pytest", []))
+    if NODE_TEST_RUNNER_RE.search(text):
+        roots.update(_node_suite_reads(root))
     return roots
 
 
@@ -317,11 +414,13 @@ def referenced_files(root: Path, workflow_rel: str, text: str) -> set[str]:
         if rel.startswith(SCRIPTS_DIR + "/"):
             refs |= transitive_deps(root, rel)
     # A test runner the workflow invokes reads repo data files at test
-    # time (issue #1255): those files must re-trigger the workflow too.
+    # time (issues #1255 and #1270): those files must re-trigger the
+    # workflow too. Directory roots already carry their trailing slash
+    # from runner_data_roots(); normalize any doubled separator.
     for rel in runner_data_roots(root, text):
         target = root / rel
         if target.is_dir():
-            refs.add(rel + "/")
+            refs.add(rel.rstrip("/") + "/")
         elif target.is_file():
             refs.add(rel)
     refs.add(workflow_rel)

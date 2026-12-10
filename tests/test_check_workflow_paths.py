@@ -567,6 +567,134 @@ jobs:
         self.assertNotIn("e2e/console-render-smoke/smoke-sample.json", missing)
         self.assertNotIn("web/src/locales/en/cards.json", missing)
 
+    def test_node_test_runner_reads_suite_source_pins(self):
+        # Regression test for the issue #1270 instance shape: a workflow
+        # whose run: body invokes `node --test` over tests/*.test.mjs
+        # depends on every source path those suites read as drift pins -
+        # the workflow YAML, runbooks and README literals in their
+        # readFileSync/new URL calls. A filter that lists only scripts/
+        # and tests/ (the shape python-unit-tests.yml carried when a
+        # workflow-file-only PR skipped every drift gate) must be
+        # reported; the same workflow passes once the sources are named.
+        (self.root / "tests").mkdir()
+        (self.root / "tests/drift.test.mjs").write_text(
+            "import { readFileSync } from 'node:fs';\n"
+            "const wf = readFileSync(new URL('../.github/workflows/monitor.yml', import.meta.url), 'utf8');\n"
+            "const rb = readFileSync(new URL('../runbooks/gap.md', import.meta.url), 'utf8');\n"
+            "const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');\n"
+            "const dir = new URL('../.github/workflows/', import.meta.url);\n"
+        )
+        (self.root / ".github/workflows/monitor.yml").write_text("name: monitor\n")
+        (self.root / "runbooks").mkdir()
+        (self.root / "runbooks/gap.md").write_text("# gap\n")
+        (self.root / "README.md").write_text("# readme\n")
+        (self.root / ".github/workflows/demo.yml").write_text(
+            WORKFLOW.format(
+                push_paths=_paths("scripts/**", "tests/**", ".github/workflows/demo.yml"),
+                pr_paths=_paths("scripts/**", "tests/**", ".github/workflows/demo.yml"),
+            ).replace(
+                "      - run: bash scripts/run_it.sh\n",
+                "      - run: node --test 'tests/**/*.test.mjs'\n",
+            )
+        )
+        missing = {v.split("does not cover ")[1] for v in gate.check_all(self.root)}
+        self.assertIn(".github/workflows/monitor.yml", missing)
+        self.assertIn(".github/workflows/", missing)
+        self.assertIn("runbooks/gap.md", missing)
+        self.assertIn("README.md", missing)
+        # The same workflow passes once the source roots are named.
+        full = (
+            "scripts/**",
+            "tests/**",
+            ".github/**",
+            "runbooks/**",
+            "README.md",
+            ".toolrc",
+            "requirements-dev.txt",
+        )
+        (self.root / ".github/workflows/demo.yml").write_text(
+            WORKFLOW.format(push_paths=_paths(*full), pr_paths=_paths(*full)).replace(
+                "      - run: bash scripts/run_it.sh\n",
+                "      - run: node --test 'tests/**/*.test.mjs'\n",
+            )
+        )
+        self.assertEqual(gate.check_all(self.root), [])
+
+    def test_node_suite_template_prefix_reads_its_directory(self):
+        # The template-literal arm of _node_suite_reads: a suite reading
+        # ``new URL(`../.github/${name}`, ...)`` depends on every file
+        # under the literal prefix directory (the ci-pip-hash-pinning
+        # shape), so the directory root is the derived dependency.
+        (self.root / "tests").mkdir()
+        (self.root / "tests/tpl.test.mjs").write_text(
+            "const text = readFileSync(new URL(`../.github/${name}`, import.meta.url), 'utf8');\n"
+        )
+        (self.root / ".github/requirements-ci-unit.txt").write_text("coverage==7\n")
+        (self.root / ".github/workflows/demo.yml").write_text(
+            WORKFLOW.format(
+                push_paths=_paths("scripts/**", "tests/**", ".github/workflows/demo.yml"),
+                pr_paths=_paths("scripts/**", "tests/**", ".github/workflows/demo.yml"),
+            ).replace(
+                "      - run: bash scripts/run_it.sh\n",
+                "      - run: node --test 'tests/**/*.test.mjs'\n",
+            )
+        )
+        missing = {v.split("does not cover ")[1] for v in gate.check_all(self.root)}
+        self.assertIn(".github/", missing)
+
+    def test_node_suite_repo_root_template_reads_its_array_entries(self):
+        # The repo-root template arm: a suite reading
+        # ``new URL(`../${path}`, ...)`` resolves paths from a string
+        # array in the same file (the closing-keyword-tracker-collision
+        # shape), so the array's entries are the derived dependencies -
+        # including files under directories the literal scans never name
+        # (a runbook the array lists while no literal mentions runbooks).
+        (self.root / "tests").mkdir()
+        (self.root / "tests/sites.test.mjs").write_text(
+            "const sites = [\n"
+            "  'runbooks/other-gap.md',\n"
+            "  'scripts/summarizer.py',\n"
+            "];\n"
+            "for (const path of sites) {\n"
+            "  const text = readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');\n"
+            "}\n"
+        )
+        (self.root / "runbooks").mkdir()
+        (self.root / "runbooks/other-gap.md").write_text("# gap\n")
+        (self.root / ".github/workflows/demo.yml").write_text(
+            WORKFLOW.format(
+                push_paths=_paths("scripts/**", "tests/**", ".github/workflows/demo.yml"),
+                pr_paths=_paths("scripts/**", "tests/**", ".github/workflows/demo.yml"),
+            ).replace(
+                "      - run: bash scripts/run_it.sh\n",
+                "      - run: node --test 'tests/**/*.test.mjs'\n",
+            )
+        )
+        missing = {v.split("does not cover ")[1] for v in gate.check_all(self.root)}
+        self.assertIn("runbooks/other-gap.md", missing)
+
+    def test_node_suite_reads_missing_from_checkout_are_ignored(self):
+        # The existence half of the node edge: a literal naming a path
+        # that does not exist in the checkout must not count (a moved
+        # read literal cannot create a permanent violation), and the
+        # suites' own files under tests/ are excluded (already covered
+        # by the tests/** filter).
+        (self.root / "tests").mkdir()
+        (self.root / "tests/gone.test.mjs").write_text(
+            "const x = readFileSync(new URL('../no-such-file.md', import.meta.url), 'utf8');\n"
+        )
+        (self.root / ".github/workflows/demo.yml").write_text(
+            WORKFLOW.format(
+                push_paths=_paths("scripts/**", "tests/**", ".github/workflows/demo.yml"),
+                pr_paths=_paths("scripts/**", "tests/**", ".github/workflows/demo.yml"),
+            ).replace(
+                "      - run: bash scripts/run_it.sh\n",
+                "      - run: node --test 'tests/**/*.test.mjs'\n",
+            )
+        )
+        missing = {v.split("does not cover ")[1] for v in gate.check_all(self.root)}
+        self.assertNotIn("no-such-file.md", missing)
+
     def test_no_test_runner_no_data_roots(self):
         # The scoping half of the runner edge: a workflow that invokes no
         # test runner gains no data-root dependencies even when the
@@ -623,7 +751,42 @@ class RealRepoGateTests(unittest.TestCase):
     again.
     """
 
-    KNOWN_VIOLATIONS: set[str] = set()
+    KNOWN_VIOLATIONS: set[str] = set(
+        # Issue #1270's known-open instance, the same landing shape #1138
+        # used: the node source-reads edge this PR adds derives 17 read
+        # paths of python-unit-tests.yml (the workflow YAML, runbooks and
+        # README the drift suites pin) that neither of its ``paths:`` blocks
+        # names yet. The workflow-file fix (adding ``.github/**``,
+        # ``runbooks/**`` and ``README.md`` to both blocks) needs the
+        # workflows permission this change's author does not carry, so the
+        # set pins the live violation until the workflows-capable lane lands
+        # it; that PR must empty this set in the same change (the stale-arm
+        # assertion below fails otherwise, so the set cannot outlive the
+        # fix). 34 entries: 17 read paths x 2 triggers.
+        {
+            f".github/workflows/python-unit-tests.yml: {trigger}.paths does not cover {path}"
+            for trigger in ("pull_request", "push")
+            for path in (
+                ".github/",
+                ".github/workflows/",
+                ".github/workflows/console-registry-drift.yml",
+                ".github/workflows/console-render-smoke.yml",
+                ".github/workflows/marketplace-auto-qa.yml",
+                ".github/workflows/startup-failure-patrol.yml",
+                ".github/workflows/workflow-failure-issue.yml",
+                ".github/workflows/workflow-failure-watcher.yml",
+                "README.md",
+                "runbooks/SLO.md",
+                "runbooks/auto-qa-pipeline-failure.md",
+                "runbooks/main-push-ci-failure-gap.md",
+                "runbooks/postmortem-template.md",
+                "runbooks/registry-incident-response.md",
+                "runbooks/render-smoke-ci-summary-gap.md",
+                "runbooks/scheduled-scan-alert-gap.md",
+                "runbooks/workflow-failure-issue-self-monitoring-gap.md",
+            )
+        }
+    )
 
     def test_real_repo_path_filters_cover_their_files(self):
         from tests.repo_paths import REPO_ROOT
