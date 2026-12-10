@@ -1331,6 +1331,71 @@ scheduled run has completed green" - is therefore met as of 2026-12-08T08:22Z;
 the manual fallback below remains the final backstop for the window where the
 workflow itself stops running entirely.
 
+### The liveness job's outcome record
+
+The liveness job is the only detector for this class, so its run must leave a
+grep-able record on every exit path. Until issue
+[#1281](https://github.com/kubestellar/console-marketplace/issues/1281)'s
+record step landed, the Dec-10 2026-08:28 UTC run
+([48504908823](https://github.com/kubestellar/console-marketplace/actions/runs/48504908823),
+job log verified) ended its "Check scheduled workflows are within cadence"
+step on the single prose line `all scheduled workflows within cadence` - zero
+`*_SUMMARY:` matches in the whole job log, no Summary-tab table - while the
+patrol job in the same workflow file carried two records
+(`STARTUP_FAILURE_PATROL_SUMMARY`, `BURST_TRACKER_CLOSE_AUDIT_SUMMARY`) and
+every other detector workflow in this repo carried one (the SLO
+7/8/9/15/16/17 class). The record step has since landed; every liveness run
+now ends on the `SCHEDULED_LIVENESS_SUMMARY:` line below.
+
+**Script half:** `scripts/startup_failure_patrol.sh liveness-summary`
+(issue #1281's script half) emits the record the job calls:
+
+```text
+SCHEDULED_LIVENESS_SUMMARY: {"level":"info","status":"pass","late_count":"0","action":"none","repository":"kubestellar/console-marketplace"}
+```
+
+| Key | Meaning |
+|---|---|
+| `level` | `info` on pass/late, `error` on query_error |
+| `status` | `pass` (clean window), `late` (one or more late workflows - the detected state, not a job failure), `query_error` (the check step's query failed) |
+| `late_count` | the check step's `late_count` output, or the literal `unknown` after a failed query so the record can never be read as a clean zero |
+| `action` | what the workflow did (`none`/`issue`/`comment`); `unknown` when unset |
+
+Fixed keys only, the same bounding contract every other `*_SUMMARY` record in
+this repo documents. The mode exits 0 on pass and late, 1 on query_error and
+any unexpected value (the record is emitted first, so the failure stays
+grep-able), and appends the bounded Summary-tab table through the shared
+`write_step_summary` rule when `GITHUB_STEP_SUMMARY` is set.
+
+**Workflow half (landed).** The "Write liveness outcome record" step in the
+`liveness` job, placed after the open-issue step, `if: always()`, following
+the patrol job's own outcome-record step's shape (issue #1281's spec; the step
+below is the landed reference, copied from the workflow):
+
+```yaml
+      - name: Write liveness outcome record
+        # The structured outcome record for the liveness job (issue
+        # #1281; the patrol job's own outcome-record step is the
+        # shape): the liveness job is the only detector for the
+        # never-started class, so its run must leave a grep-able
+        # record on every exit path. LIVENESS_STATUS keys on the check
+        # step's *outcome*, not its late_count: the count cannot
+        # distinguish a clean window from a dead query, and keying on
+        # the count is exactly how a failed query reads as clean.
+        if: always()
+        env:
+          REPOSITORY: ${{ github.repository }}
+          LIVENESS_STATUS: ${{ steps.liveness.outcome == 'success' && (steps.liveness.outputs.late == 'true' && 'late' || 'pass') || 'query_error' }}
+          LATE_COUNT: ${{ steps.liveness.outputs.late_count || 'unknown' }}
+          LIVENESS_ACTION: ${{ env.LIVENESS_ACTION || 'unknown' }}
+        run: scripts/startup_failure_patrol.sh liveness-summary
+```
+
+The `env.LIVENESS_ACTION` shape follows the patrol job's `PATROL_ACTION`
+pattern: the comment step sets `LIVENESS_ACTION=comment`, the open step
+`LIVENESS_ACTION=issue`, and the quiet path `LIVENESS_ACTION=none`; the record
+defaults to `unknown`.
+
 ### Detecting it manually
 
 ```bash
