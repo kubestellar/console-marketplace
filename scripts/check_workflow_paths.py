@@ -117,7 +117,8 @@ RUNNER_READS: dict[str, list[str]] = {
     ],
 }
 # The node test runner (issue #1270): `node --test 'tests/**/*.test.mjs'`
-# is a command, not a file, and the 14 drift suites it runs read workflow
+# is a command, not a file, and the drift suites it runs (17 .test.mjs files
+# under tests/ at the time of this comment) read workflow
 # YAML, runbooks and README *sources* as their drift pins - the files whose
 # PR shape is exactly the one the suites exist to gate. A workflow-file-only
 # or runbook-only PR therefore skipped every one of them (the #1253
