@@ -923,6 +923,11 @@ that comment as the evidence - the full close contract, exercised end to end
 for the first time since the resolution and observability legs landed. Treat
 the fresh filing as expected behavior; treat only a close without the
 all-clear (or a fresh filing after the Dec-11 clean window) as a regression.
+**How it actually resolved:** the filing half of this prediction arrived
+verbatim (the 2026-12-10 slot filed the fresh tracker), but the owner closed
+it as detector replay at 14:34:52Z the same day, before any clean window
+could report - [the next subsection](#the-2026-12-10-fresh-filing-and-the-owners-replay-close-the-predicted-endgame-superseded)
+records the filing, the close, and the Dec-11 slot's recorded expected shape.
 
 **The postmortem remainder.** The Recording section's postmortem threshold
 names `fuzz.yml`/`codeql.yml`/`scorecard.yml`/`stale.yml` incidents
@@ -938,6 +943,61 @@ is now delivered:**
 (filed per [issue
 #1272](https://github.com/kubestellar/console-marketplace/issues/1272), with
 this section as its timeline source).
+
+### The 2026-12-10 fresh filing and the owner's replay close (the predicted endgame, superseded)
+
+The expected-fresh-filing paragraph above predicted this day's patrol slot
+correctly and then was overtaken by the owner's disposition of the filing:
+record both halves, because the Dec-11 slot's behavior is only readable
+against them.
+
+**The filing arrived exactly as predicted.** The 2026-12-10 patrol slot ran
+green ([run 48504908823](https://github.com/kubestellar/console-marketplace/actions/runs/48504908823),
+created 08:28:20Z; the ~15-minute offset from the 08:13 cron is the daily
+queue), `STARTUP_FAILURE_PATROL_SUMMARY` reading
+`{"status":"burst","run_count":"20","action":"issue"}`: the 26-hour window
+(from Dec-9 ~06:13) held exactly the day's last 20 in-class runs, Dec-9
+06:41:11Z through 11:29:16Z on six branches
+(`ci/scheduled-workflow-failure-signal-drift`,
+`ops/1200-gate-record-landing-state`, `scanner/fix-1238-script`,
+`scanner/fix-1251`, `scanner/fix-1255-pytest-data-roots`,
+`scanner/fix-main-preset-allowlist`) - 5 `AI Fix with Copilot`, 10
+`Copilot PR Automation`, 5 `Greetings`. With no open tracker left (the
+successor closed 15:40:07Z the day before), the dedup title matched nothing,
+so the slot filed a fresh one under the exact title:
+[#1276](https://github.com/kubestellar/console-marketplace/issues/1276),
+08:28:29Z, 20-row run table, the record of a recovered burst, not a
+recurrence. The liveness arm reported all scheduled workflows within cadence
+on the same run.
+
+**The owner closed the fresh tracker as detector replay before any clean
+window could report.** At 14:34:52Z the owner posted a closing comment and
+closed the tracker one second later (`not_planned`) with the same ruling
+applied org-wide that day (five repos' fresh trackers closed 14:34:50-57Z):
+the event gate is already open (current runs healthy, every
+`pull_request_target` run since the fix green or condition-skipped), the
+filing is the detector reading a window that still contains pre-policy runs,
+and "the detector needs to ignore runs older than the policy's activation
+and to dedupe against an existing open burst issue per repo" - tracked
+separately by the owner's own words, not by this runbook. The close audit
+classifies this close **OK** under the #1262 human-close arm (a `User` close
+is its own evidence; verified live: 5 closed trackers, 2 violations, both
+historical `Bot` closes), so the audit step on every later patrol reads it
+clean.
+
+**What the 2026-12-11 slot therefore does (the recorded expected shape).**
+The all-clear-plus-maintainer-close endgame the paragraph above predicted
+cannot happen: there is no open tracker to receive the clean-window comment
+(nothing re-filed since the close; verified live, zero `startup_failure` runs
+in this repository since 11:29:16Z Dec-9), and the clean-window step searches
+open issues only. The 2026-12-11 08:13 UTC slot's window (from Dec-10 ~06:13)
+contains no in-class run, so the slot runs the "Comment clean window on open
+tracker" step's else branch - "No open burst tracker; nothing to resolve",
+`PATROL_ACTION=none` - the first clean window in the patrol's history passing
+green and silent by design, not a defect. A fresh filing on that or any later
+slot would mean a NEW in-class run (a genuine recurrence), not replay; the
+org-wide policy ids for reference: console 28092, console-marketplace 28093,
+console-kb 28094, docs 28095, kubestellar-mcp 28096, homebrew-tap 28097.
 
 ### Why it is not a local defect
 
