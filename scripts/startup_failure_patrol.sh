@@ -2,7 +2,7 @@
 # startup_failure_patrol.sh - the scheduled Actions-API patrol the
 # scheduled-scan-alert-gap runbook's response step 4 proposes for the
 # correlated `pull_request_target` `startup_failure` burst class
-# (runbooks/scheduled-scan-alert-gap.md, "Incident class: correlated
+# (runbooks/scheduled-scan-alert-gap/README.md, "Incident class: correlated
 # startup_failure bursts across all pull_request_target workflows").
 #
 # Why this exists: a `workflow_run`-triggered arm can never observe a
@@ -769,7 +769,7 @@ EOF2
     branch_count="$(printf '%s' "$branch_summary" | grep -c .)"
     printf '\n**%s run(s) across %s branch(es).**\n\n' \
       "$run_count" "$branch_count"
-    printf 'Follow the [incident-class section of the Scheduled Scan Alert Gap runbook](https://github.com/%s/blob/main/runbooks/scheduled-scan-alert-gap.md#incident-class-correlated-startup_failure-bursts-across-all-pull_request_target-workflows): verify the burst signature, corroborate against sibling repositories before assuming a repo-local cause, and do not change any `.github/workflows/` file in response to a sibling-correlated burst.\n\n' "$REPOSITORY"
+    printf 'Follow the [incident-class section of the Scheduled Scan Alert Gap runbook](https://github.com/%s/blob/main/runbooks/scheduled-scan-alert-gap/incident-class.md#incident-class-correlated-startup_failure-bursts-across-all-pull_request_target-workflows): verify the burst signature, corroborate against sibling repositories before assuming a repo-local cause, and do not change any `.github/workflows/` file in response to a sibling-correlated burst.\n\n' "$REPOSITORY"
     printf -- '---\n'
     printf '*This issue was automatically created by the startup-failure patrol workflow.*\n'
     ;;
@@ -964,7 +964,7 @@ EOF4
       --label "$label" \
       --search "in:title \"${SEARCH_TITLE}\"" \
       --json number,title \
-      --jq '[.[] | select(.title == env.SEARCH_TITLE) | .number] | if length > 1 then [ (sort | .[0]), ("::warning::title dedup matched " + (length | tostring) + " open issues (" + (sort | map(tostring) | join(", ")) + "); acting on the oldest only - see runbooks/scheduled-scan-alert-gap.md on tracker flaps") ] elif length == 1 then [ .[0] ] else [] end' 2>&1)"; then
+      --jq '[.[] | select(.title == env.SEARCH_TITLE) | .number] | if length > 1 then [ (sort | .[0]), ("::warning::title dedup matched " + (length | tostring) + " open issues (" + (sort | map(tostring) | join(", ")) + "); acting on the oldest only - see runbooks/scheduled-scan-alert-gap/README.md on tracker flaps") ] elif length == 1 then [ .[0] ] else [] end' 2>&1)"; then
       echo "startup_failure_patrol.sh: select-tracker: gh issue list failed for repo=${REPOSITORY} title=\"${SEARCH_TITLE}\": ${matches}" >&2
       exit 1
     fi
@@ -1004,7 +1004,7 @@ EOF4
     printf '\n'
     printf 'This is the close condition this issue was waiting on: the tracker stays open until the burst clears **and** a patrol window reports a clean pass, and this run'"'"'s %s-hour lookback found no in-class run. Both halves now hold.\n\n' "$lookback_hours"
     printf 'A maintainer can close this issue with this comment as the evidence (the patrol deliberately does not close it itself, so ending an incident stays a human act). If the burst recurs, the patrol files or comments on this issue again within its next %s-hour window.\n\n' "$lookback_hours"
-    printf 'Follow the [incident-class section of the Scheduled Scan Alert Gap runbook](https://github.com/%s/blob/main/runbooks/scheduled-scan-alert-gap.md#incident-class-correlated-startup_failure-bursts-across-all-pull_request_target-workflows) for the full close discipline.\n\n' "$REPOSITORY"
+    printf 'Follow the [incident-class section of the Scheduled Scan Alert Gap runbook](https://github.com/%s/blob/main/runbooks/scheduled-scan-alert-gap/incident-class.md#incident-class-correlated-startup_failure-bursts-across-all-pull_request_target-workflows) for the full close discipline.\n\n' "$REPOSITORY"
     printf -- '---\n'
     printf '*This comment was automatically created by the startup-failure patrol workflow.*\n'
     ;;

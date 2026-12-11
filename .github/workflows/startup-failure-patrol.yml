@@ -1,5 +1,5 @@
 # The scheduled Actions-API patrol for the correlated `pull_request_target`
-# `startup_failure` burst class (runbooks/scheduled-scan-alert-gap.md,
+# `startup_failure` burst class (runbooks/scheduled-scan-alert-gap/README.md,
 # "Incident class: correlated startup_failure bursts across all
 # pull_request_target workflows", response step 4). A `workflow_run`-
 # triggered arm can never observe a `startup_failure` source run - GitHub
@@ -314,7 +314,7 @@ jobs:
           BODY_FILE="$GITHUB_WORKSPACE/liveness-comment.md"
           scripts/startup_failure_patrol.sh check-liveness > "$BODY_FILE"
 
-          printf '\nStill late as of this run; see the [liveness section of the Scheduled Scan Alert Gap runbook](https://github.com/%s/blob/main/runbooks/scheduled-scan-alert-gap.md#scheduled-workflow-liveness-never-started-class) for triage.\n' \
+          printf '\nStill late as of this run; see the [liveness section of the Scheduled Scan Alert Gap runbook](https://github.com/%s/blob/main/runbooks/scheduled-scan-alert-gap/detector-classes.md#scheduled-workflow-liveness-never-started-class) for triage.\n' \
             "$REPOSITORY" >> "$BODY_FILE"
 
           gh issue comment "$ISSUE_NUMBER" \
@@ -422,7 +422,7 @@ jobs:
         run: |
           BODY_FILE="$GITHUB_WORKSPACE/funnel-comment.md"
           PATROL_RUN_URL="$PATROL_RUN_URL" scripts/startup_failure_patrol.sh check-issue-urls > "$BODY_FILE"
-          printf '\nStill stale as of this run; see the [Contribute-funnel section of the Scheduled Scan Alert Gap runbook](https://github.com/%s/blob/main/runbooks/scheduled-scan-alert-gap.md#marketplace-contribute-funnel-stale-tracker-links-help-wanted-class) for the owner-ruling context before treating these lines as a regression.\n' \
+          printf '\nStill stale as of this run; see the [Contribute-funnel section of the Scheduled Scan Alert Gap runbook](https://github.com/%s/blob/main/runbooks/scheduled-scan-alert-gap/detector-classes.md#marketplace-contribute-funnel-stale-tracker-links-help-wanted-class) for the owner-ruling context before treating these lines as a regression.\n' \
             "$REPOSITORY" >> "$BODY_FILE"
           gh issue comment "$ISSUE_NUMBER" --repo "$REPOSITORY" --body-file "$BODY_FILE"
           printf 'FUNNEL_ACTION=comment\n' >> "$GITHUB_ENV"
@@ -436,7 +436,7 @@ jobs:
           BODY_FILE="$GITHUB_WORKSPACE/funnel-issue.md"
           TITLE="Marketplace Contribute funnel: stale tracker links"
           scripts/startup_failure_patrol.sh check-issue-urls > "$BODY_FILE"
-          printf '\n**Read the runbook first:** the current stale lines may be the owner-ruled accepted stub state (2026-12-08), not a regression. See the [Contribute-funnel section](https://github.com/%s/blob/main/runbooks/scheduled-scan-alert-gap.md#marketplace-contribute-funnel-stale-tracker-links-help-wanted-class) before re-pointing any issueUrl.\n' "$REPOSITORY" >> "$BODY_FILE"
+          printf '\n**Read the runbook first:** the current stale lines may be the owner-ruled accepted stub state (2026-12-08), not a regression. See the [Contribute-funnel section](https://github.com/%s/blob/main/runbooks/scheduled-scan-alert-gap/detector-classes.md#marketplace-contribute-funnel-stale-tracker-links-help-wanted-class) before re-pointing any issueUrl.\n' "$REPOSITORY" >> "$BODY_FILE"
           gh issue create \
             --repo "$REPOSITORY" \
             --title "$TITLE" \

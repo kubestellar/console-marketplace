@@ -18,7 +18,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 const runbook = readFileSync(
-  new URL('../runbooks/scheduled-scan-alert-gap.md', import.meta.url),
+  new URL('../runbooks/scheduled-scan-alert-gap/detector-classes.md', import.meta.url),
   'utf8',
 );
 const script = readFileSync(

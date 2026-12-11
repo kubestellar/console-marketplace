@@ -20,7 +20,7 @@ import test from 'node:test';
 // tests/burst-tracker-close-audit-doc-drift.test.mjs holds for the
 // close audit.
 const runbook = readFileSync(
-  new URL('../runbooks/scheduled-scan-alert-gap.md', import.meta.url),
+  new URL('../runbooks/scheduled-scan-alert-gap/incident-class.md', import.meta.url),
   'utf8',
 );
 const script = readFileSync(

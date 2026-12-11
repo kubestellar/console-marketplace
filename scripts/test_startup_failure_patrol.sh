@@ -837,7 +837,7 @@ assert_contains "patrol-body patrol-run row" '| **Patrol run** | https://github.
 assert_contains "patrol-body run link" '[111](https://github.com/kubestellar/console-marketplace/actions/runs/111)' "$output"
 assert_contains "patrol-body run row branch" '`branch-a`' "$output"
 assert_contains "patrol-body counts" '**3 run(s) across 2 branch(es).**' "$output"
-assert_contains "patrol-body runbook link" 'runbooks/scheduled-scan-alert-gap.md#incident-class-correlated-startup_failure-bursts-across-all-pull_request_target-workflows' "$output"
+assert_contains "patrol-body runbook link" 'runbooks/scheduled-scan-alert-gap/incident-class.md#incident-class-correlated-startup_failure-bursts-across-all-pull_request_target-workflows' "$output"
 assert_contains "patrol-body footer" 'automatically created by the startup-failure patrol workflow' "$output"
 
 # --- patrol-body: empty input renders zero counts, no broken table ---
@@ -1113,7 +1113,7 @@ STUB
 # state the contract exists for): the oldest number paired with the
 # ::warning:: line that names every match and cites the runbook.
 stub_multi="$work_dir/stub_select_multi"
-make_stub_gh_issue_list "$stub_multi" '[1192,"::warning::title dedup matched 2 open issues (1192, 1238); acting on the oldest only - see runbooks/scheduled-scan-alert-gap.md on tracker flaps"]' 0
+make_stub_gh_issue_list "$stub_multi" '[1192,"::warning::title dedup matched 2 open issues (1192, 1238); acting on the oldest only - see runbooks/scheduled-scan-alert-gap/README.md on tracker flaps"]' 0
 stdout_only=$(GH="$stub_multi/gh" REPOSITORY="kubestellar/console-marketplace" \
   SEARCH_TITLE="Workflow failure: pull_request_target startup_failure burst" \
   "$SCRIPT" select-tracker 2>/dev/null)
@@ -1125,7 +1125,7 @@ assert_exit_code "select-tracker multi-match exit" 0 "$code"
 assert_contains "select-tracker multi-match reduces to oldest" "1192" "$stdout_only"
 assert_not_contains "select-tracker multi-match stdout is one number only" $'1238' "$(printf '%s' "$stdout_only" | tail -n +2)"
 assert_contains "select-tracker multi-match warns on stderr" "title dedup matched 2 open issues (1192, 1238); acting on the oldest only" "$stderr_only"
-assert_contains "select-tracker warning cites the runbook" "see runbooks/scheduled-scan-alert-gap.md on tracker flaps" "$stderr_only"
+assert_contains "select-tracker warning cites the runbook" "see runbooks/scheduled-scan-alert-gap/README.md on tracker flaps" "$stderr_only"
 assert_not_contains "select-tracker warning never on stdout" "::warning::" "$stdout_only"
 argv="$(cat "$stub_multi/gh.argv")"
 assert_contains "select-tracker argv issue list" "issue list" "$argv"
