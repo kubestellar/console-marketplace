@@ -375,5 +375,119 @@ class RealRepoGateTests(unittest.TestCase):
             )
 
 
+# ── Site-attribution calibrations (issue #1290, the docs #7892 lineage) ───
+#
+# The gate's value is the SITE NAMES its failures carry: a maintainer
+# acting on "extract this block" goes to the named steps. The docs
+# #7892 audit found the ported walker misattributing sites (every
+# statement past a workflow's first run block inherited that first
+# block's step name), pairing steps against themselves, and scanning
+# compiled lock artifacts - and here the misattribution had already
+# infected the gate's own config: the KNOWN_DIVERGENCES pin named
+# "Check for existing open issue" and "List startup_failure runs in
+# the lookback window", the names the walker's terminator-line skip
+# produces, while the pair it suppressed is the two "Open new issue"
+# create steps the pin's rationale describes.
+
+THREE_STEP_WORKFLOW = """\
+name: demo
+on: [push]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Alpha step
+        run: |
+          echo "alpha body"
+      - name: Beta step
+        run: |
+          gh label create "label-one" --color "ff0000" --description "First description here long enough" --repo "$REPOSITORY" 2>/dev/null || true
+      - name: Gamma step
+        run: |
+          gh label create "label-two" --color "00ff00" --description "Second description here long enough" --repo "$REPOSITORY" 2>/dev/null || true
+"""
+
+
+class SiteAttributionTests(unittest.TestCase):
+    """The walker must name the steps that actually carry each pair."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.addCleanup(self._tmp.cleanup)
+
+    def test_attributes_a_drifted_pair_to_the_steps_that_carry_it(self):
+        # The drifted pair lives in the SECOND and THIRD steps; the
+        # pre-fix walker reported it as "Alpha step and Alpha step".
+        write_workflow(self.root, "a.yml", THREE_STEP_WORKFLOW)
+        violations = gate.check_all(self.root)
+        self.assertEqual(len(violations), 1)
+        self.assertIn("Beta step", violations[0])
+        self.assertIn("Gamma step", violations[0])
+        self.assertNotIn("Alpha step", violations[0])
+
+    def test_a_step_is_never_reported_against_itself(self):
+        # Two same-shaped statements inside ONE run block are sibling
+        # commands of one step, not copies at two sites.
+        body = (
+            "          gh label create \"label-one\" --color \"ff0000\" "
+            "--description \"First description here long enough\" "
+            "--repo \"$REPOSITORY\" 2>/dev/null || true\n"
+            "          gh label create \"label-two\" --color \"00ff00\" "
+            "--description \"Second description here long enough\" "
+            "--repo \"$REPOSITORY\" 2>/dev/null || true\n"
+        )
+        write_workflow(
+            self.root, "a.yml", RUN_BLOCK.format(step="Only step", body=body)
+        )
+        self.assertEqual(gate.check_all(self.root), [])
+
+    def test_compiled_lock_files_are_out_of_scope(self):
+        # *.lock.yml files are gh-aw compiler output ("DO NOT EDIT"):
+        # a divergence between two locks is a compiler-version or
+        # source difference, never hand drift. The lock file here
+        # carries the same label-create family with different
+        # literals; pre-fix the glob matched it and its statements
+        # formed extra pairs naming generated.lock.yml.
+        write_workflow(
+            self.root,
+            "a.yml",
+            THREE_STEP_WORKFLOW.replace("Alpha step", "Real step"),
+        )
+        write_workflow(
+            self.root,
+            "generated.lock.yml",
+            THREE_STEP_WORKFLOW.replace("name: demo", "name: Generated")
+            .replace("label-one", "compiler-label-one")
+            .replace("label-two", "compiler-label-two"),
+        )
+        violations = gate.check_all(self.root)
+        self.assertEqual(len(violations), 1)
+        self.assertNotIn("generated.lock.yml", violations[0])
+
+    def test_the_known_divergence_pin_names_the_create_steps(self):
+        # The #1290 correction, held: the pinned pair must name the
+        # two "Open new issue" create steps the pin's rationale
+        # describes (the deliberate lifecycle/frozen label-set
+        # difference), never the "Check for existing open issue" /
+        # "List startup_failure runs" names the pre-fix walker's
+        # terminator-line skip produced.
+        self.assertIn(
+            (
+                "workflow-failure-issue.yml: Open new issue",
+                "startup-failure-patrol.yml: Open new issue",
+            ),
+            gate.KNOWN_DIVERGENCES,
+        )
+        for pair in gate.KNOWN_DIVERGENCES:
+            for site in pair:
+                self.assertNotIn(
+                    "List startup_failure runs", site,
+                    f"the pin names a misattributed site ({site}): the "
+                    "walker's terminator-line skip is back, or the pin "
+                    "regressed to the pre-#1290 names",
+                )
+
+
 if __name__ == "__main__":
     unittest.main()
