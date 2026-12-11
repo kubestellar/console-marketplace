@@ -319,3 +319,99 @@ trigger one run via `workflow_dispatch` to confirm it starts, then verify the
 next scheduled slot actually fires - the liveness signal only clears once a
 run lands inside the period-plus-grace window.
 
+
+## Workflow runs stuck in queued (the run-that-never-starts class)
+
+A distinct class from the liveness leg above, and the one class every detector
+this repository runs is blind to: a workflow run that enters `queued` and
+**never starts** produces no conclusion, no jobs and no events. Each existing
+layer's blind spot is provable from its own query shape:
+
+- `workflow-failure-issue.yml` and `workflow-failure-watcher.yml` fire on
+  `workflow_run` **completed** events - a run that never starts never
+  completes;
+- the patrol's `list-runs` mode queries runs that **concluded**
+  `startup_failure` - a zombie `queued` run never concludes;
+- `check-liveness` (SLO 18) compares each watched workflow's newest run's
+  `created_at` against its cron period plus grace - and a zombie `queued` run
+  **updates that timestamp**, so a workflow whose runs all stick `queued`
+  reads as perfectly alive to the liveness leg (the exact blind spot the
+  console sibling's runbook names for its own liveness patrol).
+
+The worst case is a **PR-gating workflow stuck this way**: the check sits
+`queued` on the PR forever with no failure to alert on, silently blocking the
+merge. The 2026-12-07 19:28Z event in the org hit exactly the PR-gating
+workflows in the docs sibling; only luck (later heads re-running them) kept
+nothing blocked.
+
+**Status: the script half has landed (issue
+[#1308](https://github.com/kubestellar/console-marketplace/issues/1308));
+the workflow half is not yet wired.** `scripts/startup_failure_patrol.sh
+stuck-queued-count` counts this repository's workflow runs still `queued`
+older than `STUCK_THRESHOLD_HOURS` (default 6h; this repository's queue
+latency is ~0s, so 6h is far above any legitimate delay), reading the
+Actions API's server-computed `total_count` over a server-side
+`created=*..<before>` window at `per_page=1` (so a queue holding more stuck
+runs than any client page still counts exactly - the #846 page-ceiling class,
+closed by construction). The mode prints one `run_count=<N>` line and exits 0
+whether the count is zero or non-zero (a non-zero count is the detected
+state; the alarm branch belongs to the caller); only a failed or unparsable
+query, or a non-numeric threshold, exits 1, so a dead query can never read as
+a clean queue. The mode's behavior is regression-tested in
+`scripts/test_startup_failure_patrol.sh` (the s1-s10 section, 34 assertions).
+**The mode is not yet invoked by any workflow** - the wiring half (a
+`Check for stuck queued runs` step in the `patrol` job of
+`startup-failure-patrol.yml`, deduping its alarm onto a stable
+`Workflow failure: run stuck in queued and never started` title through the
+tested `select-tracker` mode, and exiting 1 on a non-zero count so a detected
+zombie reds the job) lives under `.github/workflows/`, which this landing
+lane's token cannot push; until a workflows-capable lane or a maintainer lands
+it, this paragraph and the by-hand count below are the coverage. The wiring
+must flip this paragraph and the SLO 20 row below in the same PR that lands
+the step; `tests/stuck-queued-wiring-drift.test.mjs` holds both directions.
+
+This repository holds **zero stuck runs today** (verified 2026-12-11:
+`gh api "repos/kubestellar/console-marketplace/actions/runs?status=queued"`
+returns `total_count: 0`), which is exactly when the detector should land -
+before the class's next burst, not during one. The sibling state at landing
+(the five-repo port this completes): kubestellar/console 35 stuck runs
+(oldest 2026-03-05; script + wired patrol step landed, records tracked by
+console #25736/#25737), kubestellar/docs 27 (oldest 2026-05-12; mode landed),
+kubestellar/kubestellar-mcp 1 (queued since 2026-12-07; mode landed, wiring
+tracked by mcp #1567), kubestellar/homebrew-tap 0 (mode in tap #973).
+
+### Detecting it manually
+
+```bash
+REPOSITORY=kubestellar/console-marketplace \
+  GH=gh scripts/startup_failure_patrol.sh stuck-queued-count
+```
+
+Prints `run_count=0` on the current clean queue. To eyeball the raw data the
+mode reads (every stuck run, with the age the threshold filters on):
+
+```bash
+gh api "repos/kubestellar/console-marketplace/actions/runs?status=queued&per_page=100" \
+  --jq '.workflow_runs[] | [.id, .name, .created_at] | @tsv'
+```
+
+### Triage
+
+1. A stuck `queued` run that never starts is a GitHub-side scheduling
+   incident, not repo-local, when it hits **every** `kubestellar/*` repository
+   at once: corroborate before changing anything, same as the burst and
+   liveness classes.
+2. A stuck run blocks any PR it gates: identify the PR from the run's
+   `head_branch` (Actions tab), and if the merge is time-sensitive, close and
+   reopen the PR (or push an empty commit) to request a fresh check run - the
+   zombie run stays queued but the fresh run supersedes it on the PR.
+3. Do not cancel a stuck run from the PR-gating path until the fresh run is
+   green; a cancelled run that was the only pending check can read as a
+   satisfied requirement on some merge-queue configurations.
+
+### Recovery
+
+Stuck `queued` runs do not recover on their own. Cancel them from the
+Actions tab (or `gh run cancel <run-id>`) once the gated PR has a fresh green
+run, then verify the count clears: the mode above prints `run_count=0` after
+the last zombie is cancelled.

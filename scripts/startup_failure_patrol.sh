@@ -194,6 +194,37 @@
 #     for late) and STALE_COUNT (the check step's stale_count output,
 #     or the literal "unknown" after a failed query so the record can
 #     never be read as a clean zero) and the optional FUNNEL_ACTION.
+#   startup_failure_patrol.sh stuck-queued-count
+#     The stuck-run observer (issue #1308, the run-that-never-starts
+#     class, the port of homebrew-tap #973's and kubestellar-mcp
+#     #1552's sibling modes): counts this repository's workflow runs
+#     that are STILL `queued` older than STUCK_THRESHOLD_HOURS
+#     (default 6). No other detector here can see the class: a run
+#     that enters `queued` and never starts has no conclusion, no
+#     jobs and no events - workflow-failure-issue.yml and
+#     workflow-failure-watcher.yml fire on `workflow_run` completed
+#     events, list-runs reads runs that CONCLUDED startup_failure,
+#     and check-liveness compares each watched workflow's NEWEST
+#     run's created_at against its period+grace, which a zombie
+#     `queued` run itself updates (so a workflow whose runs all stick
+#     `queued` reads as perfectly alive to the liveness leg). This
+#     repository holds zero stuck runs today (verified 2026-12-11),
+#     so the mode is preventive coverage for the burst shape the
+#     siblings recorded (a 2026-12-07 19:28Z event left 35 zombies in
+#     console, 27 in docs and 1 in kubestellar-mcp; the worst case is
+#     a PR-gating workflow stuck this way - a pending check no gate
+#     can red, silently blocking the merge). The threshold window is
+#     stated once, server-side, in the `created=*..<before>` query
+#     parameter (the same single-source-of-truth shape list-runs
+#     uses), and the count is the API's server-computed total_count
+#     read at per_page=1, so a queue holding more stuck runs than
+#     any client page still counts exactly (the #846 page-ceiling
+#     class, closed by construction). Prints one `run_count=<N>`
+#     line and exits 0 whether the count is zero or non-zero (a
+#     non-zero count is the detected state; the alarm branch belongs
+#     to the caller), 1 on a failed or unparsable query or a
+#     non-numeric STUCK_THRESHOLD_HOURS, so a dead query can never
+#     read as a clean queue.
 #   startup_failure_patrol.sh select-tracker
 #     The dedup-selection leg (issue #1245): the four alerting sites
 #     (this workflow's burst job and liveness job, and
@@ -281,6 +312,15 @@
 #   FUNNEL_ACTION     - funnel-summary only: what the workflow did
 #                       about the window ("none", "issue", "comment");
 #                       defaults to "unknown"
+#   STUCK_THRESHOLD_HOURS - stuck-queued-count only: how old a run
+#                       still in `queued` must be before it counts as
+#                       stuck (default 6; this repository's queue
+#                       latency is ~0s, so 6h is far above any
+#                       legitimate delay while still catching a
+#                       same-day zombie). A non-numeric value fails
+#                       the mode loudly (the LOOKBACK_HOURS refusal
+#                       shape): a broken window computation must not
+#                       read as a clean queue.
 #   GITHUB_STEP_SUMMARY - set by the Actions runner; patrol-summary,
 #                       liveness-summary, funnel-summary and
 #                       audit-tracker-closes append their tables to
@@ -326,6 +366,11 @@
 # first so the failure stays grep-able, then the exit status carries it
 # to the job conclusion for an if: always() step - the same contract
 # patrol-summary and liveness-summary hold).
+# stuck-queued-count exit status: 0 on a successful query whether the
+# count is zero or non-zero (a non-zero count is the detected state,
+# the alarm branch belongs to the caller), 1 on a failed or unparsable
+# query or a non-numeric STUCK_THRESHOLD_HOURS, so a dead query can
+# never read as a clean queue.
 # audit-tracker-closes exit status: 0 on a successful audit (clean or
 # with historical violations), 1 on a failed query (a dead query must
 # never read as a clean audit) or a possibly-truncated comment page
@@ -1119,6 +1164,75 @@ EOF4
       exit 1
     fi
     ;;
+  stuck-queued-count)
+    # The stuck-run observer (issue #1308, the run-that-never-starts
+    # class, the port of homebrew-tap #973's and kubestellar-mcp
+    # #1552's sibling modes): counts this repository's workflow runs
+    # that are STILL `queued` older than STUCK_THRESHOLD_HOURS. No
+    # existing detector here can see this class - workflow-failure-
+    # issue.yml and workflow-failure-watcher.yml fire on
+    # `workflow_run` completed events, list-runs reads runs that
+    # CONCLUDED `startup_failure`, and check-liveness compares each
+    # watched workflow's newest run's created_at age (which a zombie
+    # `queued` run itself updates, so an all-stuck workflow reads as
+    # alive) - because a run that never starts has no conclusion, no
+    # jobs and no events. This repository holds zero stuck runs today
+    # (verified 2026-12-11), so the mode is preventive coverage for
+    # the burst shape the siblings recorded (a 2026-12-07 19:28Z
+    # event left 35 zombies in console, 27 in docs and 1 in
+    # kubestellar-mcp; the worst case is a PR-gating workflow stuck
+    # this way - a pending check no gate can red, silently blocking
+    # the merge). The threshold window is stated once, server-side,
+    # in the `created=*..<before>` parameter (the same
+    # single-source-of-truth shape list-runs uses), so a young run
+    # legitimately waiting in queue is excluded by the API, not by a
+    # client-side filter that could drift from the query.
+    require REPOSITORY
+    # A non-numeric STUCK_THRESHOLD_HOURS would make `date -u -d`
+    # fail silently, the API would answer the empty window with
+    # total_count: 0, and the mode would report a clean queue it never
+    # checked - the exact false all-clear the exit-1 contract exists to
+    # prevent (the LOOKBACK_HOURS guard, applied here the same way).
+    stuck_threshold_hours="${STUCK_THRESHOLD_HOURS:-6}"
+    case "$stuck_threshold_hours" in
+      ''|*[!0-9]*)
+        echo "startup_failure_patrol.sh: STUCK_THRESHOLD_HOURS must be a positive integer (got '${stuck_threshold_hours}')" >&2
+        exit 1
+        ;;
+    esac
+    gh_bin="${GH:-gh}"
+    stuck_before="$(date -u -d "${stuck_threshold_hours} hours ago" '+%Y-%m-%dT%H:%M:%SZ')"
+    # A failed query is fatal: a dead query must never read as a clean
+    # queue. gh's stderr goes to a scratch file, NOT into the captured
+    # count, because gh can exit 0 while warning on stderr and merging
+    # the streams would make the captured value multi-line (the mcp
+    # sibling's #1538 review shape). The scratch file also keeps the
+    # failure diagnostic exact: it shows gh's own error text.
+    gh_stderr="$(mktemp)"
+    trap 'rm -f "$gh_stderr"' EXIT
+    if ! stuck_runs="$("$gh_bin" api \
+      "repos/${REPOSITORY}/actions/runs?status=queued&created=*..${stuck_before}&per_page=1" \
+      --jq '.total_count' 2>"$gh_stderr")"; then
+      echo "startup_failure_patrol.sh: stuck-queued-count: gh api failed for repo=${REPOSITORY} status=queued window=*..${stuck_before}: $(cat "$gh_stderr")" >&2
+      exit 1
+    fi
+    # gh warned but succeeded: keep the warning visible in the job log
+    # while the stdout contract stays one clean line.
+    if [ -s "$gh_stderr" ]; then
+      cat "$gh_stderr" >&2
+    fi
+    # An unparsable response must not print as a count: total_count is
+    # a JSON number, so anything non-numeric is a corrupt or
+    # stub-drifted response and fails loudly rather than reading as a
+    # clean queue.
+    case "$stuck_runs" in
+      ''|*[!0-9]*)
+        echo "startup_failure_patrol.sh: stuck-queued-count: unparsable total_count for repo=${REPOSITORY} status=queued (got '${stuck_runs}')" >&2
+        exit 1
+        ;;
+    esac
+    printf 'run_count=%s\n' "$stuck_runs"
+    ;;
   audit-tracker-closes)
     # The post-hoc observer of the tracker's close contract (the
     # console-kb spec 9 port): a closed burst-tracking issue is
@@ -1286,7 +1400,7 @@ EOF5
     write_step_summary "$audit_table"
     ;;
   *)
-    echo "startup_failure_patrol.sh: unknown mode '$mode' (expected list-runs|patrol-body|check-liveness|check-issue-urls|select-tracker|clean-window-body|patrol-summary|liveness-summary|funnel-summary|audit-tracker-closes)" >&2
+    echo "startup_failure_patrol.sh: unknown mode '$mode' (expected list-runs|patrol-body|check-liveness|check-issue-urls|select-tracker|clean-window-body|patrol-summary|liveness-summary|funnel-summary|stuck-queued-count|audit-tracker-closes)" >&2
     exit 1
     ;;
 esac

@@ -117,6 +117,35 @@
 #        message;
 #    25. LABEL defaults to workflow-failure and is overridable (the
 #        argv pin).
+#   stuck-queued-count (issue #1308, the run-that-never-starts class,
+#     the port of homebrew-tap #973 / kubestellar-mcp #1552):
+#    s1. calls `gh api repos/<REPOSITORY>/actions/runs` with the
+#        `status=queued` filter, a server-side closed
+#        `created=*..<before>` window (the STUCK_THRESHOLD_HOURS
+#        threshold, default 6h) and `per_page=1`, reading the API's
+#        server-computed total_count - dropping the status filter
+#        would count every old completed run, and a client-side age
+#        filter could drift from the query;
+#    s2. prints exactly one `run_count=<N>` line on stdout (gh stderr
+#        stays out of the count: a gh that succeeds while warning must
+#        not read as an unparsable multi-line total);
+#    s3. a non-zero count is the detected state, not a failure:
+#        exit 0, the alarm branch belongs to the caller;
+#    s4. a zero count is a clean queue: exit 0;
+#    s5. a failed query is fatal (exit 1), prints NO count line, and
+#        the diagnostic names the repo and the status filter;
+#    s6. an unparsable total_count (null, non-numeric) is fatal, never
+#        a count;
+#    s7. a non-numeric STUCK_THRESHOLD_HOURS fails loudly (the
+#        LOOKBACK_HOURS refusal shape): a broken window computation
+#        must not read as a clean queue;
+#    s8. missing REPOSITORY is the required-env-var refusal;
+#    s9. the threshold override reaches the query:
+#        STUCK_THRESHOLD_HOURS=48 moves the created= window earlier
+#        than the 6h default;
+#   s10. a gh that succeeds while warning on stderr keeps the
+#        single-line stdout contract (stdout alone is exactly the
+#        count line) and the warning passes through to stderr.
 #   error contract:
 #    26. an unknown or missing mode exits 1 with the expected message
 #        (which names check-liveness among the modes).
@@ -1716,6 +1745,160 @@ output=$("$SCRIPT" bogus-mode 2>&1)
 code=$?
 assert_exit_code "unknown mode exit (funnel-summary present)" 1 "$code"
 assert_contains "unknown mode names funnel-summary" "funnel-summary" "$output"
+
+# --- stuck-queued-count: the run-that-never-starts class ---
+# --- (issue #1308, the port of homebrew-tap #973 / kubestellar-mcp ---
+# --- #1552; s1-s10 above)                                        ---
+
+# --- s1: the query shape: repo-wide runs endpoint, status=queued,
+# server-side closed window, per_page=1 reading the server-computed
+# total_count ---
+stub_stuck="$work_dir/stub_stuck"
+make_stub_gh "$stub_stuck" "1" 0
+output=$(GH="$stub_stuck/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" stuck-queued-count 2>&1)
+code=$?
+assert_exit_code "stuck-queued base exit" 0 "$code"
+assert_contains "stuck-queued prints the run_count line" "$output" "run_count=1"
+argv="$(cat "$stub_stuck/gh.argv")"
+assert_contains "stuck-queued argv targets the repository-wide runs endpoint" \
+  "repos/kubestellar/console-marketplace/actions/runs?" "$argv"
+assert_contains "stuck-queued argv filters on queued status" "status=queued" "$argv"
+assert_contains "stuck-queued argv server-side closed window" "created=*.." "$argv"
+assert_contains "stuck-queued argv page size" "per_page=1" "$argv"
+assert_contains "stuck-queued argv reads the server-computed total" '.total_count' "$argv"
+stuck_line_count="$(printf '%s\n' "$output" | grep -c . || true)"
+if [ "$stuck_line_count" -ne 1 ]; then
+  record_fail "stuck-queued single-line contract" "expected exactly one output line, got $stuck_line_count"
+else
+  record_pass "stuck-queued single-line contract"
+fi
+
+# --- s3: a non-zero count is the detected state, not a failure:
+# exit 0 (the alarm branch belongs to the caller). Asserted
+# explicitly on the base case above so the contract has its own
+# named line in the suite output. ---
+assert_exit_code "stuck-queued non-zero count is not a failure" 0 "$code"
+
+# --- s4: a zero count is a clean queue: exit 0, run_count=0 ---
+stub_stuck_clean="$work_dir/stub_stuck_clean"
+make_stub_gh "$stub_stuck_clean" "0" 0
+output=$(GH="$stub_stuck_clean/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" stuck-queued-count 2>&1)
+code=$?
+assert_exit_code "stuck-queued zero-count exit" 0 "$code"
+assert_contains "stuck-queued zero-count line" "$output" "run_count=0"
+
+# --- s5: a failed query is fatal, prints NO count line, and the
+# diagnostic names the repo and the status filter ---
+stub_stuck_dead="$work_dir/stub_stuck_dead"
+make_stub_gh "$stub_stuck_dead" "gh: authentication failed" 1
+output=$(GH="$stub_stuck_dead/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" stuck-queued-count 2>&1)
+code=$?
+assert_exit_code "stuck-queued failed-query exit" 1 "$code"
+assert_contains "stuck-queued failed-query diagnostic names the repo" \
+  "repo=kubestellar/console-marketplace" "$output"
+assert_contains "stuck-queued failed-query diagnostic names the status filter" \
+  "status=queued" "$output"
+assert_contains "stuck-queued failed-query diagnostic names the window" \
+  "window=*.." "$output"
+assert_not_contains "stuck-queued failed-query prints no count line" "run_count=" "$output"
+
+# --- s6: an unparsable total_count must not print as a count ---
+stub_stuck_badjson="$work_dir/stub_stuck_badjson"
+make_stub_gh "$stub_stuck_badjson" "null" 0
+output=$(GH="$stub_stuck_badjson/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" stuck-queued-count 2>&1)
+code=$?
+assert_exit_code "stuck-queued unparsable-total exit" 1 "$code"
+assert_contains "stuck-queued unparsable-total diagnostic" "unparsable total_count" "$output"
+assert_not_contains "stuck-queued unparsable-total prints no count line" "run_count=" "$output"
+
+# --- s7: a non-numeric threshold fails loudly (the LOOKBACK_HOURS
+# refusal shape): a broken window computation must not read as a
+# clean queue ---
+output=$(GH="$stub_stuck/gh" REPOSITORY="kubestellar/console-marketplace" \
+  STUCK_THRESHOLD_HOURS="six" "$SCRIPT" stuck-queued-count 2>&1)
+code=$?
+assert_exit_code "stuck-queued non-numeric-threshold exit" 1 "$code"
+assert_contains "stuck-queued non-numeric-threshold message" \
+  "STUCK_THRESHOLD_HOURS must be a positive integer" "$output"
+assert_not_contains "stuck-queued non-numeric-threshold prints no count line" "run_count=" "$output"
+
+# --- s8: missing REPOSITORY is the required-env-var refusal ---
+output=$(GH="$stub_stuck/gh" "$SCRIPT" stuck-queued-count 2>&1)
+code=$?
+assert_exit_code "stuck-queued missing-env exit" 1 "$code"
+assert_contains "stuck-queued missing-env message" \
+  "missing required env var REPOSITORY" "$output"
+
+# --- s9: the threshold override reaches the query (the default is
+# 6h); a threshold of 48h must move the created= window earlier ---
+stub_stuck_win="$work_dir/stub_stuck_win"
+make_stub_gh "$stub_stuck_win" "0" 0
+output=$(GH="$stub_stuck_win/gh" REPOSITORY="kubestellar/console-marketplace" \
+  STUCK_THRESHOLD_HOURS=48 "$SCRIPT" stuck-queued-count 2>&1)
+code=$?
+assert_exit_code "stuck-queued threshold-override exit" 0 "$code"
+assert_contains "stuck-queued threshold override reaches the query" \
+  "created=*.." "$(cat "$stub_stuck_win/gh.argv")"
+win_default="$(sed -n 's/.*created=\*\.\.\([^ ]*\).*/\1/p' "$stub_stuck/gh.argv")"
+win_overridden="$(sed -n 's/.*created=\*\.\.\([^ ]*\).*/\1/p' "$stub_stuck_win/gh.argv")"
+if [ -z "$win_default" ] || [ -z "$win_overridden" ] || [ "$win_default" = "$win_overridden" ]; then
+  record_fail "stuck-queued threshold override changes the window" \
+    "STUCK_THRESHOLD_HOURS=48 must move the created=*.. window (default 6h); read default=$win_default overridden=$win_overridden"
+else
+  record_pass "stuck-queued threshold override changes the window"
+fi
+
+# --- s10: a gh that succeeds while warning on stderr keeps the
+# single-line stdout contract (the mcp sibling's #1538 review shape):
+# the count line stays exactly one line on stdout and the warning
+# passes through to stderr, so a capture that merged the streams
+# cannot read the multi-line value as an unparsable total and red a
+# healthy queue. ---
+stub_stuck_warn="$work_dir/stub_stuck_warn"
+mkdir -p "$stub_stuck_warn"
+cat > "$stub_stuck_warn/gh" <<STUB
+#!/usr/bin/env bash
+printf '%s\n' "\$*" > "$stub_stuck_warn/gh.argv"
+if [ "\$1" != "api" ]; then
+  echo "unexpected gh invocation: \$*" >&2
+  exit 99
+fi
+echo "gh: warning: rate limit approaching" >&2
+printf '%s' "2"
+exit 0
+STUB
+chmod +x "$stub_stuck_warn/gh"
+output=$(GH="$stub_stuck_warn/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" stuck-queued-count 2>&1)
+code=$?
+assert_exit_code "stuck-queued warn-on-stderr exit" 0 "$code"
+assert_contains "stuck-queued warn-on-stderr count line" "run_count=2" "$output"
+assert_contains "stuck-queued warn-on-stderr warning passes through" \
+  "gh: warning: rate limit approaching" "$output"
+assert_not_contains "stuck-queued warn-on-stderr no unparsable diagnostic" \
+  "unparsable total_count" "$output"
+stdout_only=$(GH="$stub_stuck_warn/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" stuck-queued-count 2>/dev/null)
+code=$?
+assert_exit_code "stuck-queued warn-on-stderr stdout-only exit" 0 "$code"
+if [ "$stdout_only" = "run_count=2" ]; then
+  record_pass "stuck-queued warn-on-stderr stdout is exactly the count line"
+else
+  record_fail "stuck-queued warn-on-stderr stdout is exactly the count line" \
+    "expected 'run_count=2' on stdout alone, got '$stdout_only'"
+fi
+
+# --- the unknown-mode message must teach the new mode's name so an
+# operator who types a near-miss (stuck-queued, stuckqueued-count)
+# finds the right one in the diagnostic ---
+output=$("$SCRIPT" bogus-mode 2>&1)
+code=$?
+assert_exit_code "unknown mode exit (stuck-queued-count present)" 1 "$code"
+assert_contains "unknown mode names stuck-queued-count" "stuck-queued-count" "$output"
 
 # --- audit-tracker-closes (the #1238 folded finding, console-kb spec 9 port) ---
 # The post-hoc observer of the tracker's close contract: a closed
