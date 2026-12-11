@@ -149,3 +149,87 @@ test('the validator still emits the marker the arm keys on', () => {
     "the ruled-stub branch no longer keys on the payload _placeholder marker; the ruling would no longer live in the data",
   );
 });
+
+// ── The closed-set completeness contract (issue #1304) ──────────────────
+//
+// The arm's documented promise is "ALL closed auto-qa issues, however
+// old". The pre-#1304 fetch read one page of 50 closed issues sorted by
+// most-recent update, so a settled ruled-stub disposition could age out
+// of the window the arm can see once 50 newer-updated closed issues
+// existed - the predicted #1297 re-file would simply arrive later than
+// predicted, with the runbook still claiming the clock was closed
+// "permanently". These pins hold the fetch to the documented contract:
+// the closed set must be paginated (github.paginate walks every page),
+// never a bounded single page.
+
+test('the closed-set fetch paginates the complete closed set (issue #1304)', () => {
+  // github.paginate resolves to the concatenated array of every page, so
+  // closedIssues is bounded only by the repository's real closed-issue
+  // count. A single listForRepo call with per_page: 50 (the pre-#1304
+  // shape) reads one top-50-by-recency window and silently ages settled
+  // dispositions out of the arm's reach.
+  assert.match(
+    workflow,
+    /github\.paginate\(github\.rest\.issues\.listForRepo, \{/,
+    'the closed-set fetch is no longer paginated; the arm promises "ALL closed auto-qa issues, however old" and a single-page fetch (issue #1304) bounds that promise at a top-N-by-recency window',
+  );
+  // The pagination request must be for the CLOSED auto-qa set.
+  assert.match(
+    workflow,
+    /github\.paginate\(github\.rest\.issues\.listForRepo, \{[^}]*state: 'closed',[^}]*labels: 'auto-qa',/s,
+    'the paginated closed-set fetch no longer requests state closed with the auto-qa label',
+  );
+});
+
+test('no bounded single-page closed-set fetch survives beside the paginate (issue #1304)', () => {
+  // The pre-#1304 fetch: a closed-state listForRepo inside the dedup
+  // Promise.all, carrying per_page: 50 and sort: 'updated'. If it ever
+  // comes back, the arm's window shrinks back to a recency page.
+  const boundedClosedFetch = /state: 'closed',[\s\S]{0,200}per_page: 50,/;
+  assert.doesNotMatch(
+    workflow,
+    boundedClosedFetch,
+    'a bounded single-page closed-set fetch (per_page: 50) is back beside the paginated one; that fetch bounds the "however old" promise at 50 recently-updated issues (issue #1304)',
+  );
+});
+
+test('the truncated-category disarm is logged with its own prefix (issue #1304)', () => {
+  // readCategoryOutput bounds the category file at PER_CATEGORY_LIMIT
+  // lines and appends "- ... and N more" when truncated; the every-line
+  // guard then reads only a prefix and the category files (fail-open,
+  // the safe direction). The defect was that the disarm was SILENT: a
+  // maintainer reading a fresh ruled-stub-shaped issue could not tell a
+  // disarm from a genuine regression. The warning names the truncation
+  // with its own greppable prefix so the disarm is visible in the run
+  // log, the same evidence-trail convention the skip line carries.
+  assert.match(
+    workflow,
+    /Ruled-stub arm not evaluated:/,
+    'the truncated-category disarm is silent again; the warning naming PER_CATEGORY_LIMIT truncation is the only way a maintainer can tell a disarm from a regression (issue #1304)',
+  );
+  // The truncation detector must key on the report script's actual
+  // truncation line shape, not a guess: auto_qa_report.py appends
+  // "- ... and N more" (raw text: "- ... and {N} more") when the
+  // category file is cut at PER_CATEGORY_LIMIT.
+  assert.match(
+    workflow,
+    /const isTruncatedCategoryOutput = \(check\) => \{/,
+    'the truncation detector is gone; the disarm warning would never fire (issue #1304)',
+  );
+  // The raw source of the detector's test line is:
+  //   return /^- \.\.\. and \d+ more$/m.test(output);
+  // Match it by escaping each literal backslash/dollar/slash exactly.
+  const truncationTest = 'return /^- ' +
+    '\\.' + '\\.' + '\\.' +
+    ' and ' + '\\d+ more$' + '/m.test(output);';
+  assert.ok(
+    workflow.includes(truncationTest),
+    `the truncation detector no longer matches the report script's "- ... and N more" truncation line (expected the source line: ${truncationTest}); the disarm warning would fire (or stay silent) on the wrong signal (issue #1304)`,
+  );
+  // And the disarm warning must actually key on the detector.
+  assert.match(
+    workflow,
+    /isTruncatedCategoryOutput\(check\)/,
+    'the disarm warning no longer consults the truncation detector; it would fire on categories that are not truncated (issue #1304)',
+  );
+});

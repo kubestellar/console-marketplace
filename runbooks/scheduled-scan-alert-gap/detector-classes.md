@@ -66,14 +66,25 @@ whose findings are entirely the validator's ruled placeholder warning (the
 "recognized placeholder/local-component pattern" branch of
 check_installability, keyed on the payload's own `_placeholder: true`
 marker) is skipped whenever any closed Auto-QA issue carries the same title
-pattern, however old, so the expiry instant no longer bounds anything. Any
+pattern, however old, so the expiry instant no longer bounds anything. The
+closed set is genuinely complete (issue
+[#1304](https://github.com/kubestellar/console-marketplace/issues/1304)):
+the dedup fetch paginates every closed Auto-QA issue
+(`github.paginate`), so a settled disposition cannot age out of the
+window the arm can see the way the pre-#1304 top-50-by-recency page
+would have let it. Any
 finding the placeholder branch does not produce (a parse error, a
 non-placeholder unknown card_type, a fetch failure) still files, so a
-genuine regression is never swallowed. From 2026-12-11 the expected run-log
+genuine regression is never swallowed; a category output truncated at
+the report script's `PER_CATEGORY_LIMIT` also files (fail-open) and
+now logs its own `Ruled-stub arm not evaluated:` warning naming the
+truncation, so the disarm is distinguishable from a regression. From
+2026-12-11 the expected run-log
 shape is the skip line `Skipping ruled-stub replay: "..." matches closed
 #<n> (owner-ruled placeholder state; issue #1297)` in the nightly scan
 log; a fresh installability issue after that date is either a non-placeholder
-finding or the arm failing - investigate before re-litigating the stub
+finding, a truncated category output (the warning above), or the arm
+failing - investigate before re-litigating the stub
 ruling. The pin on this record in
 `tests/funnel-guard-wiring-drift.test.mjs` holds the flipped state in both
 directions; the recorded open remainder is still option (c), the funnel

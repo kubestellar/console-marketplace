@@ -320,7 +320,7 @@ jobs:
 
             // ── Dedup: fetch existing auto-qa issues (same as console) ──
 
-            const [{ data: openIssues }, { data: closedIssues }] = await Promise.all([
+            const [{ data: openIssues }, closedIssues] = await Promise.all([
               github.rest.issues.listForRepo({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
@@ -328,14 +328,26 @@ jobs:
                 labels: 'auto-qa',
                 per_page: 100,
               }),
-              github.rest.issues.listForRepo({
+              // The complete closed set, paginated until the last page
+              // (issue #1304): the ruled-stub replay arm below promises
+              // "ALL closed auto-qa issues, however old", and a single
+              // top-N page (the pre-#1304 per_page: 50 by most-recent
+              // update) silently ages settled dispositions out of the
+              // window the arm can see, so a ruled stub category with no
+              // open tracker would re-file as a fresh regression once
+              // 50 newer-updated closed issues existed - exactly the
+              // replay the arm exists to prevent. github.paginate walks
+              // every page, so the closed set is bounded only by the
+              // repository's real closed-issue count, never by a page
+              // size. The ordinary 7-day dedup below still reads only
+              // the recently-closed slice of this set, mirroring console
+              // auto-qa.
+              github.paginate(github.rest.issues.listForRepo, {
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 state: 'closed',
                 labels: 'auto-qa',
-                per_page: 50,
-                sort: 'updated',
-                direction: 'desc',
+                per_page: 100,
               }),
             ]);
 
@@ -384,6 +396,18 @@ jobs:
               const lines = output.split('\n').map((l) => l.trim()).filter((l) => l.length > 0);
               return lines.length > 0 && lines.every((l) => l.includes(RULED_STUB_MARKER));
             };
+            // Defect-2 visibility (issue #1304): readCategoryOutput bounds
+            // the category file at PER_CATEGORY_LIMIT lines and appends an
+            // "- ... and N more" truncation line when anything was cut. A
+            // truncated category can make isRuledStubOnly false even when
+            // every visible line is the ruled marker - the safe direction
+            // (fail open to filing), but silent: nothing logged why the
+            // arm did not fire. This predicate detects the truncation line
+            // so the disarm is greppable below.
+            const isTruncatedCategoryOutput = (check) => {
+              const output = typeof check.output === 'string' ? check.output : '';
+              return /^- \.\.\. and \d+ more$/m.test(output);
+            };
 
             // ── Create issues (rate-limited, same as console) ──
 
@@ -410,6 +434,15 @@ jobs:
               if (!duplicate && closedPattern && isRuledStubOnly(check)) {
                 core.info(`Skipping ruled-stub replay: "${check.title}" matches closed #${closedPattern.number} (owner-ruled placeholder state; issue #1297)`);
                 continue;
+              }
+              // Defect-2 visibility (issue #1304): the category output was
+              // truncated (PER_CATEGORY_LIMIT), so the every-line guard
+              // above read only a prefix of the findings and this category
+              // files rather than suppresses - safe, but say so, so a
+              // maintainer reading a fresh ruled-stub-shaped issue can
+              // tell a disarm from a genuine regression.
+              if (closedPattern && !duplicate && isTruncatedCategoryOutput(check)) {
+                core.warning(`Ruled-stub arm not evaluated: "${check.title}" category output was truncated at PER_CATEGORY_LIMIT (scripts/auto_qa_report.py); filing because the every-line guard cannot see past the truncation line (issue #1304)`);
               }
 
               if (duplicate) {
