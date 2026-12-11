@@ -25,7 +25,7 @@ of the raw step log by hand. Confirmed on today's scheduled run
 This matters more than the sibling gaps in one respect: `console-render-smoke.yml` is
 the **only** automated check that a `registry.json` entry actually renders in Console
 (see the [daily-cross-repo-checks
-section](./scheduled-scan-alert-gap.md#daily-cross-repo-checks-console-render-smoke-and-console-registry-drift)
+section](./scheduled-scan-alert-gap/incident-class.md#daily-cross-repo-checks-console-render-smoke-and-console-registry-drift)
 and SLO 13), and its sample is data-driven (`e2e/console-render-smoke/smoke-sample.json`),
 so "what did the last run actually cover" is a live question whenever someone adds or
 removes sample ids. The sibling gaps (#597, #621, #636, #1089) are all closed; this

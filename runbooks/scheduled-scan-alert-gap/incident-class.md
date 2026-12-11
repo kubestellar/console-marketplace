@@ -1,246 +1,9 @@
-# Scheduled Scan Alert Gap Runbook
+# Scheduled Scan Alert Gap Runbook — incident classes
 
-**Repository:** `kubestellar/console-marketplace`
-**Applies to:** `.github/workflows/fuzz.yml`, `.github/workflows/codeql.yml`,
-`.github/workflows/scorecard.yml` (weekly), and `.github/workflows/stale.yml` (daily);
-plus the unalerted `console-render-smoke.yml` and `console-registry-drift.yml`
-(both daily — see
-[Daily cross-repo checks](#daily-cross-repo-checks-console-render-smoke-and-console-registry-drift))
-and the unalerted `pull_request_target` `startup_failure` burst class documented in
-[its own section](#incident-class-correlated-startup_failure-bursts-across-all-pull_request_target-workflows)
-
----
-
-## Scope Note
-
-This runbook covers **`schedule:`-triggered** workflows that have no failure alert of
-any kind today: the three weekly scans (SLI/SLO 5) plus the daily `stale.yml` run
-(SLI/SLO 6). It is distinct from
-[`auto-qa-pipeline-failure.md`](./auto-qa-pipeline-failure.md), which covers the
-*nightly* `marketplace-auto-qa.yml` scan, and from
-[`registry-incident-response.md`](./registry-incident-response.md), which covers
-content incidents. See [`SLO.md`](./SLO.md#slis-and-slos) for SLI/SLO 5 and 6.
-
-Two further daily workflows with the same gap are covered in
-[their own section](#daily-cross-repo-checks-console-render-smoke-and-console-registry-drift)
-below: `console-render-smoke.yml` and `console-registry-drift.yml` (SLI/SLO 13 and
-14). Their gap differs in one way from the others in this runbook: they were never
-on the alert's watch list at all, rather than being added to it by a later PR.
-
-## Current Status
-
-> **Mechanism fix has landed.** [PR #758](https://github.com/kubestellar/console-marketplace/pull/758)
-> (merged 2026-09-17, closing [#607](https://github.com/kubestellar/console-marketplace/issues/607))
-> applied the ready-to-apply diff previously posted on
-> [issue #573](https://github.com/kubestellar/console-marketplace/issues/573#issuecomment-5578394201)
-> and resolved both gaps this runbook originally documented:
->
-> 1. `fuzz.yml`'s "Run fuzzing tests" step no longer swallows Atheris's exit code with
->    `|| true`. It now captures the exit code explicitly and only treats `124`
->    (the expected `timeout` deadline) as non-failing; any other non-zero exit calls
->    `exit "$FUZZ_EXIT"` so the step — and the workflow run — actually fails on a real
->    crash.
-> 2. `.github/workflows/workflow-failure-issue.yml` now exists: it subscribes to
->    `workflow_run` `completed` events for `JSON Fuzzing`, `CodeQL Analysis`,
->    `OpenSSF Scorecard`, **and** `Stale Issues` (plus the later additions named in
->    the SLO table), and on a `schedule`/`workflow_dispatch` failure either opens a
->    new issue (labeled `workflow-failure`, linking back to this runbook) or
->    comments on the existing open one for that workflow. `Startup Failure Patrol`
->    joined the watch list when the patrol landed: a `workflow_run` arm can observe
->    the patrol's own ordinary failures (unlike the `startup_failure` runs it
->    patrols), so a patrol that *runs and fails* is not silent. That arm is blind to
->    the never-started class - a patrol that *stops running entirely* produces no
->    `workflow_run` event at all - which is what the
->    [liveness leg](#scheduled-workflow-liveness-never-started-class) covers. This
->    covers `codeql.yml`/`scorecard.yml` (tracked by #573) and `stale.yml` (tracked
->    by #607) in the same change.
->
-> [Issue #573](https://github.com/kubestellar/console-marketplace/issues/573) has been
-> closed as fixed by this change. **The mechanism has now been observed firing** (the
-> "until an automated alert has been observed firing at least once" condition this
-> paragraph originally set is satisfied, issue
-> [#1172](https://github.com/kubestellar/console-marketplace/issues/1172)):
->
-> - the monitor auto-filed [issue #1148](https://github.com/kubestellar/console-marketplace/issues/1148)
->   (2026-12-06T19:00:47Z, monitor run
->   [47688728302](https://github.com/kubestellar/console-marketplace/actions/runs/47688728302))
->   on a red `push`-to-`main` Python Unit Tests run, then
->   [#1163](https://github.com/kubestellar/console-marketplace/issues/1163) (01:42Z) and
->   [#1165](https://github.com/kubestellar/console-marketplace/issues/1165) (03:06Z) on
->   the Dec-7 recurrence of the same push failure;
-> - the patrol's first scheduled run
->   ([47780244436](https://github.com/kubestellar/console-marketplace/actions/runs/47780244436),
->   2026-12-07T08:25:40Z, `success`) auto-filed
->   [issue #1171](https://github.com/kubestellar/console-marketplace/issues/1171) with
->   75 in-window `startup_failure` runs — see the incident-class section below,
->   whose running count record continues on the re-filed tracker
->   [#1192](https://github.com/kubestellar/console-marketplace/issues/1192)
->   (the burst ran six consecutive 100% days, Dec-4 through Dec-9, **362
->   in-class `startup_failure` runs in total, and ended 2026-12-09T15:38Z by
->   owner action** - repository Actions policy 28093 re-allowing
->   `pull_request_target` - with the tracker closed legitimately by the
->   owner at 15:40:07Z, the first close in the chain that was not
->   collateral; see
->   [the 2026-12-09 end section](#the-2026-12-09-end-the-owners-policy-fix-the-bursts-recovery-and-the-trackers-first-legitimate-close);
->   the tracker had spent the Dec-8 afternoon and evening in
->   a close/reopen flap that reached 28 closes against 27 reopens - the
->   fifth collateral-close vector and the flap are recorded in the Dec-8
->   continuation section, and the rotation deliverable is
->   [issue #1233](https://github.com/kubestellar/console-marketplace/issues/1233)).
->
-> **Update 2026-12-09: the burst is over.** The owner applied repository Actions
-> policy 28093 (narrowly scoped to this repo's `pull_request_target` workflow
-> files) at 15:38Z, the last in-class `startup_failure` run had landed at
-> 11:29:16Z, every `pull_request_target` run since the fix is green or
-> condition-skipped, and the burst tracker was closed by the owner - the first
-> legitimate close in the chain. Six consecutive 100% days, 362 in-class runs,
-> zero privileged-trigger conveniences for every PR opened in the window. The
-> patrol's next slot (2026-12-10 08:13 UTC) files a fresh tracker because its
-> lookback still holds the Dec-9 pre-fix runs; that fresh tracker receives the
-> clean-window all-clear the following day. Full record:
-> [the 2026-12-09 end section](#the-2026-12-09-end-the-owners-policy-fix-the-bursts-recovery-and-the-trackers-first-legitimate-close).
->
-> The "Detecting a Failure Today" table below is retained anyway: it remains the
-> fallback for exactly the window the alerting layer cannot cover — while the monitor
-> or the patrol is itself down, delayed past a period, or its filing step fails (the
-> self-monitoring and liveness gaps those rows document), the Actions tab is the
-> ground truth.
->
-> **`scorecard.yml`'s pre-existing outage is a separate, still-open problem.** As of
-> 2026-09-15, `OpenSSF Scorecard` had failed on every run (both `push` and the weekly
-> `schedule` trigger) since 2026-08-31T18:13:01Z (last success) — 79 consecutive red
-> runs across ~14.3 days, most recently
-> [run 34920414145](https://github.com/kubestellar/console-marketplace/actions/runs/34920414145)
-> (2026-09-15T02:14:29Z). Root cause per the job log (e.g.
-> [run 34089835030](https://github.com/kubestellar/console-marketplace/actions/runs/34089835030)):
-> `docker pull gcr.io/openssf/scorecard-action:v2.4.0` is rejected with
-> `denied: This API method requires billing to be enabled` — an upstream GCR billing
-> gate on the public `ossf/scorecard-action` image used by
-> `kubestellar/infra/.github/workflows/reusable-scorecard.yml`. This is **not** a bug in
-> this repo's workflow YAML or something the new alert mechanism can fix by itself — it
-> only ensures the *next* occurrence of this (or any other) scheduled failure gets a
-> filed issue instead of going unnoticed. See
-> [Detecting a Failure Today](#detecting-a-failure-today) and
-> [Triage](#triage) below before assuming a local cause.
->
-> **Update 2026-09-18:** `scorecard.yml`'s `push`-triggered runs have been green
-> since 2026-09-17T07:15:27Z (9 consecutive successes as of this writing) — the
-> upstream GCR billing gate appears to have cleared. The weekly `schedule`-triggered
-> run (next due 2026-09-21, per the `cron: '0 6 * * 1'` trigger) has not yet
-> reconfirmed this independently — the last `schedule` run (2026-09-14) was still a
-> failure — so do not mark this fully resolved until that scheduled run is also
-> green.
->
-> **Update 2026-09-26: fully resolved.** The 2026-09-21T06:13:34Z weekly
-> `schedule`-triggered run (run
-> [35567533814](https://github.com/kubestellar/console-marketplace/actions/runs/35567533814))
-> completed with `conclusion: success` — the GCR billing gate outage is confirmed
-> cleared on both trigger types. No `workflow-failure`-labeled issue is open for
-> `scorecard.yml`, `fuzz.yml`, `codeql.yml`, or `stale.yml` as of this writing, and
-> `workflow-failure-issue.yml`'s own runs all show `conclusion: skipped` (its
-> guard correctly finding nothing to report), consistent with every monitored
-> scheduled workflow currently passing.
-
-## When to Use This Runbook
-
-- You want to confirm this week's `fuzz.yml`, `codeql.yml`, or `scorecard.yml` run
-  actually completed and (for `fuzz.yml`) actually found no crash, rather than trusting
-  a green check mark.
-- You are investigating an unrelated incident and want to rule out a silent scan
-  failure as a contributing factor.
-- You found `startup_failure` runs in the Actions tab and need to tell the transient
-  correlated-burst class (see
-  [the incident-class section](#incident-class-correlated-startup_failure-bursts-across-all-pull_request_target-workflows))
-  from the repo-local, permanent classes (#703, #971).
-
-## Detecting a Failure Today
-
-| Workflow | Schedule (UTC) | Signal | Where to look |
-|---|---|---|---|
-| `fuzz.yml` | Mon 03:00 | A real Atheris crash now fails the step and the run (the `\|\| true` swallow is fixed); `workflow-failure-issue.yml` files/updates a `workflow-failure`-labeled issue on a `schedule`/`workflow_dispatch` failure | Issues search: `label:workflow-failure "JSON Fuzzing" in:title`, or Actions → `JSON Fuzzing` → latest run |
-| `codeql.yml` | Mon 04:00 | `workflow-failure-issue.yml` files/updates a `workflow-failure`-labeled issue on a `schedule`/`workflow_dispatch` failure | Issues search: `label:workflow-failure "CodeQL Analysis" in:title`, or Actions → `CodeQL Analysis` → latest run |
-| `scorecard.yml` | Mon 06:00 | `workflow-failure-issue.yml` files/updates a `workflow-failure`-labeled issue on a `schedule`/`workflow_dispatch` failure | Issues search: `label:workflow-failure "OpenSSF Scorecard" in:title`, or Actions → `OpenSSF Scorecard` → latest run |
-| `startup-failure-patrol.yml` | Daily 08:13 UTC | The patrol queries the Actions API for `pull_request_target` runs concluded `startup_failure` over a 26-hour lookback and files/comments a deduplicated `workflow-failure`-labeled issue (the only viable detector: a `workflow_run` arm can never observe a `startup_failure` source run). Its own ordinary failures alert via `workflow-failure-issue.yml`, which watches `Startup Failure Patrol`; a patrol that stops running entirely is the never-started class, covered by the workflow's `liveness` job, which runs the patrol script's `check-liveness` mode on the same cron and files a `workflow-failure`-labeled liveness issue (see [the liveness section](#scheduled-workflow-liveness-never-started-class)). The title dedup in both this workflow and `workflow-failure-issue.yml` reduces a multi-match to the oldest open issue and logs a `::warning::` on the pair (the 2026-12-08 #1192/#1238 coexistence window: a re-filing during a tracker flap must never break the comment step's single-issue assumption); the dedup selection lives once, in the patrol script's regression-tested `select-tracker` mode (issue #1245: the four inline copies of the block drifted between the two commits of #1244; the rewiring replaced every copy with a mode invocation, and the `check_workflow_inline_drift.py` gate plus the `tests/issue-dedup-single-select.test.mjs` copy-identity suite now block their return). The patrol also carries its own resolution and observability legs (the port of console-kb's specs 8/9, from the #1238 folded finding): a clean window posts the `clean-window-body` all-clear on the open tracker (see [Closing the loop](#closing-the-loop-the-trackers-close-condition)), every run leaves a `STARTUP_FAILURE_PATROL_SUMMARY` record, and the `audit-tracker-closes` mode re-derives the tracker's close contract post-hoc (a closed burst tracker with no clean-window all-clear on its timeline is a reported violation) | Issues search: `label:workflow-failure "pull_request_target startup_failure burst" in:title`, or Actions → `Startup Failure Patrol` → latest run |
-
-`workflow-failure-issue.yml` only fires on `schedule`/`workflow_dispatch` runs (not on
-`push`/`pull_request` runs of `codeql.yml`/`scorecard.yml`), and only files/comments once
-per still-open issue — it does not re-notify beyond that comment. The Actions tab
-remains the ground-truth signal; use the table above as the primary alert path and the
-Actions tab as a fallback if you suspect the alert workflow itself failed to run.
-
-## Triage
-
-1. Open the specific failed (or, for `fuzz.yml`, suspiciously terse) run in the
-   Actions tab and read the full step log.
-2. For `fuzz.yml`: search the "Run fuzzing tests" log for Atheris crash output (a
-   Python traceback plus a reproducer input) printed *before* the unconditional
-   "Fuzzing completed successfully" line — that combination means a real crash was
-   masked.
-3. For `codeql.yml`/`scorecard.yml`: a red run usually indicates an infra flake, an
-   Actions runner image change, or a pinned-action version bump; re-run via
-   `workflow_dispatch` (`scorecard.yml`) or push a trivial `main` commit
-   (`codeql.yml`, which also triggers on `push`) to confirm whether it reproduces.
-4. For `scorecard.yml` specifically: check the "Pull down action image" step log first.
-   A `docker pull gcr.io/openssf/scorecard-action:...` failure with
-   `denied: This API method requires billing to be enabled` (the confirmed cause of the
-   ongoing failures since 2026-09-02, see [Current Status](#current-status)) is an
-   upstream GCR/vendor billing issue, not something this repo or
-   `kubestellar/infra`'s `reusable-scorecard.yml` can fix directly — do not spend time
-   re-pinning the action version. Confirm by checking whether other
-   `kubestellar/*` repos using the same reusable workflow show the identical pull
-   error at the same time; if so, escalate upstream (ossf/scorecard-action) rather than
-   treating it as repo-local.
-
-## Recovery
-
-- **`fuzz.yml` crash:** file (or update) an issue with the reproducer input from the
-  log, then fix the underlying parsing code the fuzz target exercises
-  (`test_json_parsing` in the generated `fuzz/fuzz_json_parser.py`).
-- **`codeql.yml`/`scorecard.yml` failure:** apply the fix implied by the log (action
-  version bump, permission change, etc.) and confirm the next scheduled or manually
-  dispatched run is green.
-- The `workflows`-permission-gated fix landed in
-  [PR #758](https://github.com/kubestellar/console-marketplace/pull/758), closing
-  [#607](https://github.com/kubestellar/console-marketplace/issues/607) and
-  [#573](https://github.com/kubestellar/console-marketplace/issues/573) via the
-  `workflow-failure-issue.yml` addition — see [Current Status](#current-status) above
-  and SLO 5/SLO 6 in [`SLO.md`](./SLO.md#slis-and-slos), both now updated to reflect the
-  mechanism is live.
-
-## Verifying Recovery
-
-- Confirm the next scheduled run of the affected workflow completes green and, for
-  `fuzz.yml`, that the log shows no Atheris crash output above the completion message.
-- The `workflow-failure`-labeled issue the monitor auto-filed closes itself once
-  the workflow recovers: `workflow-failure-issue.yml`'s `close-on-recovery` job
-  (landed per issue
-  [#1222](https://github.com/kubestellar/console-marketplace/issues/1222), the
-  workflow-file remainder of the #1210 lifecycle-gap finding) closes the matching
-  open issue within one `workflow_run` event of the green run, with a comment
-  naming that run. If the issue is still open one `workflow_run` event after the
-  run above went green, close it by hand with a comment naming the green run —
-  [`main-push-ci-failure-gap.md`](./main-push-ci-failure-gap.md)'s "Closing the
-  Auto-Filed Issue After Recovery" section has the full procedure and the measured
-  cost of leaving these open.
-
-## Stale Issues Workflow
-
-`.github/workflows/stale.yml` had the same gap as the three workflows above. It is now
-covered by the same `workflow-failure-issue.yml` mechanism (merged in
-[PR #758](https://github.com/kubestellar/console-marketplace/pull/758), closing
-[#607](https://github.com/kubestellar/console-marketplace/issues/607)): a `schedule`/
-`workflow_dispatch` failure of `Stale Issues` files or updates a `workflow-failure`-
-labeled issue the same way as `fuzz.yml`/`codeql.yml`/`scorecard.yml` above.
-
-| Workflow | Schedule (UTC) | Signal | Where to look |
-|---|---|---|---|
-| `stale.yml` | Daily 00:00 | `workflow-failure-issue.yml` files/updates a `workflow-failure`-labeled issue on a `schedule`/`workflow_dispatch` failure | Issues search: `label:workflow-failure "Stale Issues" in:title`, or Actions → `Stale Issues` → latest run |
-
-A silent daily failure here means stale issues/PRs stop being triaged. Triage and
-recovery follow the same pattern as `codeql.yml`/`scorecard.yml` above: open the failed
-run's log, identify the cause (usually a reusable-workflow break or a permissions
-change), fix it, and confirm the next scheduled or `workflow_dispatch`-triggered run is
-green.
+> Split from the former single-file `runbooks/scheduled-scan-alert-gap.md` (issue #1286).
+> Sections live where [the index](./README.md) maps them; this page carries the
+> cross-repo daily checks and the `startup_failure` burst incident class. Every heading
+> anchor is preserved verbatim.
 
 ## Daily cross-repo checks: `console-render-smoke` and `console-registry-drift`
 
@@ -258,7 +21,7 @@ workflows-permission lane; the historical record below is preserved unchanged.
 
 | Workflow | Schedule (UTC) | Also runs on | What a red run means |
 |---|---|---|---|
-| `Console Render Smoke Test` (`console-render-smoke.yml`, added by [#1000](https://github.com/kubestellar/console-marketplace/pull/1000), 2026-10-19) | Daily 08:00 | `push`/`pull_request` on `main` touching `registry.json`, `dashboards/**`, `card-presets/**`, `themes/**`, `e2e/console-render-smoke/**`, the pinned-console action, or the workflow itself | The only automated check that a `registry.json` entry actually renders in Console is failing: either the sample entry is broken (content incident — see [`registry-incident-response.md`](./registry-incident-response.md)), or the pinned console build/behavior changed under the marketplace (cross-repo incident) |
+| `Console Render Smoke Test` (`console-render-smoke.yml`, added by [#1000](https://github.com/kubestellar/console-marketplace/pull/1000), 2026-10-19) | Daily 08:00 | `push`/`pull_request` on `main` touching `registry.json`, `dashboards/**`, `card-presets/**`, `themes/**`, `e2e/console-render-smoke/**`, the pinned-console action, or the workflow itself | The only automated check that a `registry.json` entry actually renders in Console is failing: either the sample entry is broken (content incident — see [`registry-incident-response.md`](../registry-incident-response.md)), or the pinned console build/behavior changed under the marketplace (cross-repo incident) |
 | `Console Registry Drift Check` (`console-registry-drift.yml`, added by [#974](https://github.com/kubestellar/console-marketplace/pull/974), 2026-10-15) | Daily 07:00 | `workflow_dispatch` only | `scripts/validate_marketplace_lib/ts_parsing.py`'s regex parse of console's `cardRegistry.ts`/`cardDescriptors.registry.ts` no longer matches console `main`: the static cross-repo validation (including `card_type`-existence checks) is computing against a stale or empty parse — the #953/#1077 regex-drift class |
 
 ### Confirmed missed-detection window (2026-10-19/20)
@@ -307,7 +70,7 @@ content regression.
    (`console-render-smoke-report-<run_id>`) and the preview-server log step.
 2. If the failing assertion names a specific registry entry (dashboard, card-preset,
    theme), treat it as a content incident and follow
-   [`registry-incident-response.md`](./registry-incident-response.md); roll the entry
+   [`registry-incident-response.md`](../registry-incident-response.md); roll the entry
    back with a revert PR rather than editing it in place if users are affected.
 3. If the failing step is `Build console frontend`, `Install console dependencies`,
    or `Install Playwright Chromium`, the pinned console commit or the runner image
@@ -326,7 +89,7 @@ content regression.
 
 Apply the fix implied by the triage, then confirm the next run on the same trigger
 is green. File an Incident Report (see
-[Recording the Incident](#recording-the-incident)) if the red run persisted past the
+[Recording the Incident](maintenance.md#recording-the-incident)) if the red run persisted past the
 workflow's next scheduled run without recovering, exactly as for the watched
 workflows above.
 
@@ -730,7 +493,7 @@ protected number on the next `push`-to-main `Python Unit Tests` run
 created one second after the merge) and failed the job; the monitor auto-filed
 [issue #1208](https://github.com/kubestellar/console-marketplace/issues/1208),
 the tracker was reopened at 09:23:17Z per
-[main-push-ci-failure-gap.md](./main-push-ci-failure-gap.md)'s triage steps,
+[main-push-ci-failure-gap.md](../main-push-ci-failure-gap.md)'s triage steps,
 and two further sweep-driven closes (09:29:53Z and 09:41:46Z, reopened
 09:31:55Z and 09:43:23Z) followed the same morning. This is
 the fifth collateral close of the re-filed tracker and the ninth of the
@@ -746,7 +509,7 @@ CI failure with the recovery command in the failure message itself.
 guard reddened `main` four times while it ran.** After the 09:43:23Z reopen the
 tracker did not hold: the likely-done sweep (the fourth collateral-close
 vector, recorded as a failure class in
-[main-push-ci-failure-gap.md](./main-push-ci-failure-gap.md) and diagnosed as
+[main-push-ci-failure-gap.md](../main-push-ci-failure-gap.md) and diagnosed as
 [issue #1225](https://github.com/kubestellar/console-marketplace/issues/1225))
 closed it twenty more times between 09:57:04Z and 15:02:11Z (24 closes on the
 day, 04:36:15Z-15:02:11Z, against 24 reopens, the last at 15:04:15Z; cadence
@@ -936,10 +699,10 @@ consecutive 100% days (362 runs, zero privileged-trigger conveniences: no
 greeting comments, no Copilot automation, no AI-fix runs on any PR opened
 Dec-4 through Dec-9 pre-fix), which is the "comparable multi-day streak"
 shape the threshold exists to catch. A closing analysis for the outage window
-using [`postmortem-template.md`](./postmortem-template.md) is the recorded open
+using [`postmortem-template.md`](../postmortem-template.md) is the recorded open
 remainder; this section is the timeline it would build from. **That remainder
 is now delivered:**
-[`postmortems/2026-12-04-pull-request-target-startup-failure-burst.md`](./postmortems/2026-12-04-pull-request-target-startup-failure-burst.md)
+[`postmortems/2026-12-04-pull-request-target-startup-failure-burst.md`](../postmortems/2026-12-04-pull-request-target-startup-failure-burst.md)
 (filed per [issue
 #1272](https://github.com/kubestellar/console-marketplace/issues/1272), with
 this section as its timeline source).
@@ -1095,7 +858,7 @@ done
    **scheduled patrol that queries the Actions API** (`gh api .../actions/runs`
    filtered on `conclusion == "startup_failure"`, as the manual command above
    does); console-kb#3980 carries the folded original spec. **Landed:** the patrol
-   exists as [`startup-failure-patrol.yml`](../.github/workflows/startup-failure-patrol.yml)
+   exists as [`startup-failure-patrol.yml`](../../.github/workflows/startup-failure-patrol.yml)
    (daily 08:13 UTC cron, 26-hour lookback), running the regression-tested
    `scripts/startup_failure_patrol.sh` from issue #1110 step 1 (its `list-runs`
    mode is exactly the manual command); the shape follows
@@ -1134,7 +897,7 @@ done
    is therefore covered; the patrol that *stops running entirely* is the
    never-started class, covered by the workflow's `liveness` job, which runs the
    patrol script's `check-liveness` mode on the same cron
-   ([below](#scheduled-workflow-liveness-never-started-class); issue #1169).
+   ([below](detector-classes.md#scheduled-workflow-liveness-never-started-class); issue #1169).
    **The escalation threshold, made explicit:** a burst day on which 100% of this
    repository's `pull_request_target` runs fail (the conveniences never run at all
    that day, as on 2026-12-04) crosses "materially delays PR processing" — on the
@@ -1175,7 +938,7 @@ patrol workflow was gated on `run_count != '0'`, so on a clean window the
 patrol went green and silent exactly when the tracker needed its all-clear
 and would have waited forever for it. The "Comment clean window on open
 tracker" step in
-[`startup-failure-patrol.yml`](../.github/workflows/startup-failure-patrol.yml)
+[`startup-failure-patrol.yml`](../../.github/workflows/startup-failure-patrol.yml)
 closes that gap (the port of console-kb's spec 8, from the #1238 folded
 finding): on a clean window it selects the open tracker through the tested
 `select-tracker` mode and posts the `clean-window-body` mode's all-clear
@@ -1242,311 +1005,3 @@ silently skipped or failing run would otherwise leave nothing grep-able
 behind. `PATROL_STATUS` keys on the list step's outcome rather than its
 count, so a failed query can never read as a clean window.
 
-## Marketplace Contribute funnel: stale tracker links (help-wanted class)
-
-A distinct detection class carried by the same patrol script (issue #1202): a
-registry entry whose `status: "help-wanted"` carries an `issueUrl` pointing at
-a closed issue. Every "Contribute" button the console's Marketplace UI renders
-opens `item.issueUrl` directly (`MarketplaceCard.tsx:171`,
-`MarketplaceRow.tsx:78`), so a stale link dead-ends the contributor funnel at
-a months-old completed tracker. The class has been hand-fixed twice (#1121:
-30 entries at issues closed April-June 2026; #1194: the remaining four
-repointed at fresh trackers #1195-#1198), and the `check-issue-urls` mode is
-the guard holding those fixes.
-
-**Status:** script half landed (mode + 21-assertion regression section in
-`scripts/test_startup_failure_patrol.sh`); the workflow wiring - a job in the
-daily patrol running the mode and filing an issue on findings - was specified
-in #1202, which closed on the script half alone (PR #1209's closing keyword
-left the wiring unlanded) and is now specified in
-[#1287](https://github.com/kubestellar/console-marketplace/issues/1287)
-(exact job YAML inside; needs a workflows-capable lane, this lane's token
-cannot push workflow files). Until the wiring lands, the manual check below
-is the detector - a state the funnel-wiring drift pins
-(`tests/funnel-guard-wiring-drift.test.mjs`) hold to this paragraph in both
-directions, so the caveat cannot silently disappear before the job does.
-
-**Current state: all five help-wanted entries report stale by owner ruling
-(2026-12-08), not by regression.** The #1194 fix's replacement trackers
-#1195-#1198 were closed by the owner on 2026-12-08 (19:16-19:19Z) with the
-ruling "Intentional CNCF community card stub, not a defect. Closing to keep
-the queue honest; the stub remains in registry.json." PR #1253 (merged
-2026-12-09 07:21Z) then applied the #1108 option-A placeholder pattern to a
-fifth entry, `kubeflow-monitoring`, whose `issueUrl` also points at the
-closed #1195. The manual check below therefore prints one stale-tracker line
-per help-wanted entry on every run - `kubeflow-monitoring` and `cncf-kubeflow`
-at #1195, `cncf-metal3` at #1196, `cncf-notary` at #1197,
-`cncf-operator-framework` at #1198 - and that output is the accepted state
-under the ruling, not a re-opening of the #1121/#1194 gap. The recorded open
-remainder is a data/code decision the ruling did not address: whether an
-entry ruled an intentional stub should keep rendering a Contribute button to
-a closed tracker. The entries cannot simply drop `status: "help-wanted"`
-while the placeholder-pairing invariant
-(`tests/test_placeholder_registry_status_pairing_invariants.py`, the #1108
-ruling's shape) requires that status for any preset carrying
-`_placeholder: true` - resolving the remainder means either new open
-trackers, a funnel shape for ruled stubs, or a deliberate invariant change.
-
-**Scope note:** the 33 `status: "available"` entries that still carry closed
-`issueUrls` are deliberately out of scope - that is #1121's documented
-history decision (the links record where each card's implementation was
-tracked), and the mode's status filter encodes the ruling: only help-wanted
-entries promise live work.
-
-### Detecting it manually
-
-```bash
-REPOSITORY=kubestellar/console-marketplace   GH=gh scripts/startup_failure_patrol.sh check-issue-urls
-```
-
-Stale entries print one line each (`- registry entry `id` points at <url>,
-which is **closed** - the Contribute button for this entry dead-ends at a
-closed tracker`), under a header naming the repository and detection
-timestamp; a clean window prints nothing. As of 2026-12-09 the expected
-output on `main` is the five owner-ruled lines named in the Current state
-note above (see that note before treating them as a regression). The mode
-exits 0 in both cases - closed trackers are the output, not a failure - and
-exits 1 only when the registry cannot be parsed, an `issueUrl` is off the
-pinned shape, or the API query itself fails, so a dead check never reports a
-false all-clear.
-
-## Scheduled workflow liveness (never-started class)
-
-Every alerting layer this repository has is event-driven:
-`workflow-failure-issue.yml` and `workflow-failure-watcher.yml` fire on
-`workflow_run` `completed` events, and the patrol fires on its own cron. A
-scheduled workflow that **stops running entirely** - GitHub's 60-day
-repository-inactivity auto-disable, a `schedule:` block dropped in a refactor
-(the file stays valid, so actionlint and every drift test pass), or a manual
-disable in the Actions UI - produces no event at all, so none of those layers
-can see it. This is the never-started class, whose tracker
-[issue #1169](https://github.com/kubestellar/console-marketplace/issues/1169)
-closed when both halves landed (2026-12-07);
-the sibling repositories filed the same class for their canaries
-(kubestellar/kubestellar-mcp#1432, kubestellar/homebrew-tap#837).
-
-**Status:** both halves have landed. `scripts/startup_failure_patrol.sh
-check-liveness` compares each of the eight scheduled workflows' newest-run age
-against its cron period plus grace (24h + 36h for the dailies, 168h + 36h for
-the weeklies, the constants the landed kubestellar-mcp staleness leg uses), so
-a single missed or delayed run does not page while a stopped workflow pages
-within two periods at most. The workflow wiring - the `liveness` job in
-`startup-failure-patrol.yml`, riding the patrol's daily 08:13 UTC cron and
-filing/commenting the `workflow-failure`-labeled liveness issue from that
-output - landed 2026-12-07 (issue #1169's workflow half). The manual check
-below remains the final fallback: the patrol's own watch-table row is the belt
-to the liveness job's braces, and if the workflow stops running entirely BOTH
-go silent together, which only the manual invocation can see.
-
-**First scheduled run (2026-12-08, the tracker's close condition):** the
-liveness job's first cron slot ran green and completed the class's landing.
-Run [48018976257](https://github.com/kubestellar/console-marketplace/actions/runs/48018976257)
-(the patrol workflow's Dec-8 08:22:35Z schedule run, head `09d7e2e6`) ran both
-jobs: `patrol` succeeded 08:22:37-08:22:45Z and `liveness` succeeded
-08:22:37-08:22:44Z, its "Check scheduled workflows are within cadence" step
-printing `all scheduled workflows within cadence` and setting
-`late_count=0`/`late=false` - the empty-window clean-run contract the issue's
-spec set for the first firing, verified in the job log (job 147314993361).
-Because the window was clean, no liveness issue was filed or commented: the
-`late == 'true'` guards on the dedup/comment/open steps correctly skipped all
-three, which is the intended quiet path for this class (the burst leg's
-comment-on-existing path is the one that stays chatty during an outage). The
-tracker's close condition - "the liveness leg is live on `main` and its first
-scheduled run has completed green" - is therefore met as of 2026-12-08T08:22Z;
-the manual fallback below remains the final backstop for the window where the
-workflow itself stops running entirely.
-
-### The liveness job's outcome record
-
-The liveness job is the only detector for this class, so its run must leave a
-grep-able record on every exit path. Until issue
-[#1281](https://github.com/kubestellar/console-marketplace/issues/1281)'s
-record step landed, the Dec-10 2026-08:28 UTC run
-([48504908823](https://github.com/kubestellar/console-marketplace/actions/runs/48504908823),
-job log verified) ended its "Check scheduled workflows are within cadence"
-step on the single prose line `all scheduled workflows within cadence` - zero
-`*_SUMMARY:` matches in the whole job log, no Summary-tab table - while the
-patrol job in the same workflow file carried two records
-(`STARTUP_FAILURE_PATROL_SUMMARY`, `BURST_TRACKER_CLOSE_AUDIT_SUMMARY`) and
-every other detector workflow in this repo carried one (the SLO
-7/8/9/15/16/17 class). The record step has since landed; every liveness run
-now ends on the `SCHEDULED_LIVENESS_SUMMARY:` line below.
-
-**Script half:** `scripts/startup_failure_patrol.sh liveness-summary`
-(issue #1281's script half) emits the record the job calls:
-
-```text
-SCHEDULED_LIVENESS_SUMMARY: {"level":"info","status":"pass","late_count":"0","action":"none","repository":"kubestellar/console-marketplace"}
-```
-
-| Key | Meaning |
-|---|---|
-| `level` | `info` on pass/late, `error` on query_error |
-| `status` | `pass` (clean window), `late` (one or more late workflows - the detected state, not a job failure), `query_error` (the check step's query failed) |
-| `late_count` | the check step's `late_count` output, or the literal `unknown` after a failed query so the record can never be read as a clean zero |
-| `action` | what the workflow did (`none`/`issue`/`comment`); `unknown` when unset |
-
-Fixed keys only, the same bounding contract every other `*_SUMMARY` record in
-this repo documents. The mode exits 0 on pass and late, 1 on query_error and
-any unexpected value (the record is emitted first, so the failure stays
-grep-able), and appends the bounded Summary-tab table through the shared
-`write_step_summary` rule when `GITHUB_STEP_SUMMARY` is set.
-
-**Workflow half (landed).** The "Write liveness outcome record" step in the
-`liveness` job, placed after the open-issue step, `if: always()`, following
-the patrol job's own outcome-record step's shape (issue #1281's spec; the step
-below is the landed reference, copied from the workflow):
-
-```yaml
-      - name: Write liveness outcome record
-        # The structured outcome record for the liveness job (issue
-        # #1281; the patrol job's own outcome-record step is the
-        # shape): the liveness job is the only detector for the
-        # never-started class, so its run must leave a grep-able
-        # record on every exit path. LIVENESS_STATUS keys on the check
-        # step's *outcome*, not its late_count: the count cannot
-        # distinguish a clean window from a dead query, and keying on
-        # the count is exactly how a failed query reads as clean.
-        if: always()
-        env:
-          REPOSITORY: ${{ github.repository }}
-          LIVENESS_STATUS: ${{ steps.liveness.outcome == 'success' && (steps.liveness.outputs.late == 'true' && 'late' || 'pass') || 'query_error' }}
-          LATE_COUNT: ${{ steps.liveness.outputs.late_count || 'unknown' }}
-          LIVENESS_ACTION: ${{ env.LIVENESS_ACTION || 'unknown' }}
-        run: scripts/startup_failure_patrol.sh liveness-summary
-```
-
-The `env.LIVENESS_ACTION` shape follows the patrol job's `PATROL_ACTION`
-pattern: the comment step sets `LIVENESS_ACTION=comment`, the open step
-`LIVENESS_ACTION=issue`, and the quiet path `LIVENESS_ACTION=none`; the record
-defaults to `unknown`.
-
-### Detecting it manually
-
-```bash
-REPOSITORY=kubestellar/console-marketplace \
-  GH=gh scripts/startup_failure_patrol.sh check-liveness
-```
-
-Late workflows print one line each (`- `Workflow Name` (`file.yml`): newest
-run <ts> is <N>h old (limit ...)`); a clean window prints nothing. The mode
-exits 0 in both cases - late workflows are the output, not a failure - and
-exits 1 only when the API query itself fails, so a dead check never reports a
-false all-clear. To eyeball the raw data the mode reads:
-
-```bash
-for f in stale marketplace-auto-qa console-registry-drift \
-         console-render-smoke startup-failure-patrol fuzz codeql scorecard; do
-  gh api "repos/kubestellar/console-marketplace/actions/workflows/$f.yml/runs?per_page=1" \
-    --jq '(.workflow_runs[0].created_at // "never ran")' | sed "s/^/$f: /"
-done
-```
-
-### Triage
-
-1. Check the workflow's Actions tab first: a manually disabled workflow shows
-   a "This scheduled workflow is disabled because..." banner with a re-enable
-   button (the 60-day inactivity case names the pusher).
-2. If the file still exists and the `schedule:` block is gone or mistyped,
-   that is a refactor regression: restore the block from the last commit that
-   touched the file.
-3. A workflow that is late in **every** `kubestellar/*` repository at once is
-   a GitHub-side scheduled-runs incident, not repo-local: corroborate before
-   changing anything, same as the burst class.
-
-### Recovery
-
-Re-enable the workflow (Actions tab button or `gh workflow enable`), then
-trigger one run via `workflow_dispatch` to confirm it starts, then verify the
-next scheduled slot actually fires - the liveness signal only clears once a
-run lands inside the period-plus-grace window.
-
-## Keeping the three lists honest: the drift gate (issue #1200)
-
-Everything above this section rests on three hand-maintained lists that must
-agree with the workflow tree: the monitor's `workflows:` watch list in
-`workflow-failure-issue.yml`, the `WATCHED_SCHED` table in
-`scripts/startup_failure_patrol.sh`, and this runbook's own enumeration (the
-[Detecting a Failure Today](#detecting-a-failure-today) table plus the
-dedicated sections). Seven landed instances of a workflow arriving without
-its failure-signal wiring ([#573](https://github.com/kubestellar/console-marketplace/issues/573)/[#545](https://github.com/kubestellar/console-marketplace/issues/545),
-[#598](https://github.com/kubestellar/console-marketplace/issues/598),
-[#849](https://github.com/kubestellar/console-marketplace/issues/849),
-[#890](https://github.com/kubestellar/console-marketplace/issues/890),
-[#1086](https://github.com/kubestellar/console-marketplace/issues/1086),
-[#1116](https://github.com/kubestellar/console-marketplace/issues/1116),
-[#1169](https://github.com/kubestellar/console-marketplace/issues/1169))
-were each found only after a red or silent window, because nothing bound the
-lists to the tree or to each other.
-
-The gate that closes the class is
-[`tests/scheduled-workflow-failure-signal-drift.test.mjs`](../tests/scheduled-workflow-failure-signal-drift.test.mjs)
-(landed in [PR #1252](https://github.com/kubestellar/console-marketplace/pull/1252),
-2026-12-09, per the owner ruling on
-[#1200](https://github.com/kubestellar/console-marketplace/issues/1200)):
-it derives the scheduled set from `.github/workflows/*.yml` and checks all
-three lists in both directions, so the eighth unwired landing fails its own
-PR. It runs in the existing `node --test 'tests/**/*.test.mjs'` step of
-Python Unit Tests, so a PR that adds a `schedule:` block with no list edits
-sees the failures on its own checks.
-
-**Current state: warning-only (the grace period).** The owner ruled "do it,
-as a warning-only gate first (one release), then enforce", so the suite's
-`WARNING_ONLY` constant is `true`: a derived mismatch prints a `::warning::`
-workflow annotation and the suite stays green. The annotations are visible
-on the PR's test run (and in its check logs) the moment any list drifts, so
-treat every `scheduled-workflow drift gate (warning-only per #1200)`
-warning as a real finding to fix in the same PR, not a note to ignore.
-
-**Enforcement (the flip, not yet done):** after one green release window on
-`main`, flip `const WARNING_ONLY = true;` to `false` in the test file - that
-one line turns every case into a hard failure with no test-body edits. The
-last test in the suite pins the switch's presence and boolean form so the
-ratchet cannot be silently disarmed. Until that flip lands, this issue stays
-open to track it; the flip itself is tracked on
-[#1200](https://github.com/kubestellar/console-marketplace/issues/1200),
-where the grace period and the one-release condition were ruled.
-
-## Recording the Incident
-
-Use the [Incident Report issue template](../.github/ISSUE_TEMPLATE/incident-report.md)
-(applies `lifecycle/frozen`) to capture the timeline, impact, root cause, and follow-up
-actions for any confirmed crash or missed detection window. The template's front matter
-also names an `incident` label, but that label does not exist in this repository, so
-GitHub silently drops it when the issue is created; add it by hand if a maintainer has
-since created it (see #691).
-
-**When to file:** don't wait for a human/agent to notice on their own. File an Incident
-Report as soon as a failure in this runbook's scope (`fuzz.yml`, `codeql.yml`,
-`scorecard.yml`, or `stale.yml`) has **persisted past that workflow's next scheduled
-run without recovering** — i.e., two or more consecutive scheduled failures, not just
-one. A single red run can be a transient infra flake; a second consecutive failure of
-the same scheduled workflow is a confirmed missed-detection-window incident under this
-runbook's own scope and should get a filed Incident Report, updated as the incident
-continues (see [issue #712](https://github.com/kubestellar/console-marketplace/issues/712)
-for the first incident recorded under this guidance — the `scorecard.yml` outage
-described in [Current Status](#current-status) above went 13.5+ days and 70
-consecutive failed runs before an Incident Report was filed for it, which is the gap
-this threshold is meant to close).
-
-**When a postmortem is also required:** file a postmortem (using
-[`postmortem-template.md`](./postmortem-template.md), saved to
-`runbooks/postmortems/YYYY-MM-DD-<short-title>.md` and linked from the closing
-comment of the Incident Report) once a pipeline/scheduled-scan incident under this
-runbook's scope has been open for **more than 7 days, or has produced 3 or more
-consecutive weekly-schedule failures** (for `fuzz.yml`/`codeql.yml`/`scorecard.yml`)
-**or a comparable multi-day streak of daily failures** (for `stale.yml`) — whichever
-threshold the incident crosses first. This mirrors the existing content-incident
-threshold in [`registry-incident-response.md#postmortem-template`](./registry-incident-response.md#postmortem-template)
-("user-visible for more than a few hours"), scaled to this runbook's weekly/daily
-cadence instead of hours, so a long-running silent-alert-gap incident like the one in
-[#712](https://github.com/kubestellar/console-marketplace/issues/712) (14+ days, 79+
-consecutive failed runs as of this writing) gets the same postmortem treatment a
-content incident of comparable duration would receive, rather than being tracked only
-in an ever-growing Incident Report issue with no closing analysis.
->
-> [#712](https://github.com/kubestellar/console-marketplace/issues/712)'s outage
-> (2026-08-31 to 2026-09-17, ~17 days, 81+ consecutive failed runs) cleared this
-> threshold well before it was closed as resolved, but no postmortem was filed at
-> closing time. That gap is now closed:
-> [`postmortems/2026-09-17-scorecard-gcr-billing-gate-outage.md`](./postmortems/2026-09-17-scorecard-gcr-billing-gate-outage.md).

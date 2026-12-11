@@ -94,7 +94,7 @@ const TRACKER_CONTRACTS = [
     // at 54/54 by") without the present-tense contract sentence, and
     // must stay unprotected so their legitimate closes do not fail CI.
     sites: [
-      'runbooks/scheduled-scan-alert-gap.md',
+      'runbooks/scheduled-scan-alert-gap/incident-class.md',
       'runbooks/SLO.md',
       'README.md',
     ],
@@ -114,7 +114,7 @@ const TRACKER_CONTRACTS = [
     // #1169"), and by its landed tested half ("check-liveness ...
     // issue #1169") on all three sites.
     sites: [
-      'runbooks/scheduled-scan-alert-gap.md',
+      'runbooks/scheduled-scan-alert-gap/detector-classes.md',
       'runbooks/SLO.md',
       'README.md',
     ],

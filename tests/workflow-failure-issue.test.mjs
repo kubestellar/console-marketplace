@@ -7,7 +7,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 
 const workflow = readFileSync(new URL('../.github/workflows/workflow-failure-issue.yml', import.meta.url), 'utf8');
-const runbook = readFileSync(new URL('../runbooks/scheduled-scan-alert-gap.md', import.meta.url), 'utf8');
+const runbook = ['runbook.md', 'incident-class.md', 'detector-classes.md', 'maintenance.md']
+  .map((page) => readFileSync(new URL(`../runbooks/scheduled-scan-alert-gap/${page}`, import.meta.url), 'utf8'))
+  .join('\n');
 const slo = readFileSync(new URL('../runbooks/SLO.md', import.meta.url), 'utf8');
 const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
 
@@ -47,7 +49,7 @@ test('no other workflow triggers on pull_request_target', () => {
 });
 
 test('runbook incident-class section stays linked from SLO.md and README', () => {
-  const anchor = 'scheduled-scan-alert-gap.md#incident-class-correlated-startup_failure-bursts-across-all-pull_request_target-workflows';
+  const anchor = 'scheduled-scan-alert-gap/incident-class.md#incident-class-correlated-startup_failure-bursts-across-all-pull_request_target-workflows';
   assert.ok(
     runbook.includes('## Incident class: correlated `startup_failure` bursts across all `pull_request_target` workflows'),
     'the incident-class section heading was renamed; update the SLO.md and README anchors that point at it',

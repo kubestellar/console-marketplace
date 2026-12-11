@@ -5,7 +5,7 @@
 //
 //   1. workflow-failure-issue.yml's workflow_run watch list
 //   2. WATCHED_SCHED in scripts/startup_failure_patrol.sh (check-liveness)
-//   3. runbooks/scheduled-scan-alert-gap.md's coverage tables/sections
+//   3. runbooks/scheduled-scan-alert-gap/README.md's coverage tables/sections
 //
 // Seven landed instances of the class (#573/#545, #598, #849, #890, #1086,
 // #1116, #1169) were each found only after a red or silent window. This
@@ -40,10 +40,9 @@ const patrolScript = readFileSync(
   new URL('../scripts/startup_failure_patrol.sh', import.meta.url),
   'utf8',
 );
-const runbook = readFileSync(
-  new URL('../runbooks/scheduled-scan-alert-gap.md', import.meta.url),
-  'utf8',
-);
+const runbook = ['runbook.md', 'incident-class.md', 'detector-classes.md', 'maintenance.md']
+  .map((page) => readFileSync(new URL(`../runbooks/scheduled-scan-alert-gap/${page}`, import.meta.url), 'utf8'))
+  .join('\n');
 
 // ── Derivation: the scheduled set from the workflow tree ──
 
@@ -233,10 +232,9 @@ test('the grace-period switch is a pinned boolean, ready to flip', () => {
 // they follow the same record-pinning shape the liveness record used for
 // issue #1169 (tests/scheduled-workflow-liveness-doc-drift.test.mjs).
 
-const gateRunbook = readFileSync(
-  new URL('../runbooks/scheduled-scan-alert-gap.md', import.meta.url),
-  'utf8',
-);
+const gateRunbook = ['runbook.md', 'incident-class.md', 'detector-classes.md', 'maintenance.md']
+  .map((page) => readFileSync(new URL(`../runbooks/scheduled-scan-alert-gap/${page}`, import.meta.url), 'utf8'))
+  .join('\n');
 const gateSlo = readFileSync(
   new URL('../runbooks/SLO.md', import.meta.url),
   'utf8',
@@ -348,7 +346,7 @@ test('the README runbooks table indexes the drift-gate row', () => {
   );
   assert.match(
     row,
-    /scheduled-scan-alert-gap\.md#keeping-the-three-lists-honest-the-drift-gate-issue-1200/,
+    /scheduled-scan-alert-gap\/maintenance\.md#keeping-the-three-lists-honest-the-drift-gate-issue-1200/,
     'the README row must deep-link the drift-gate section anchor',
   );
   assert.match(

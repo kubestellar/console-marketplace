@@ -26,7 +26,7 @@ const readmeIndex = readFileSync(
   'utf8',
 );
 const runbook = readFileSync(
-  new URL('../runbooks/scheduled-scan-alert-gap.md', import.meta.url),
+  new URL('../runbooks/scheduled-scan-alert-gap/incident-class.md', import.meta.url),
   'utf8',
 );
 const template = readFileSync(

@@ -177,4 +177,4 @@ content-incident threshold already defined in
 [`registry-incident-response.md#postmortem-template`](./registry-incident-response.md#postmortem-template)
 ("user-visible for more than a few hours"), scaled to this pipeline's nightly cadence,
 and the equivalent threshold added for scheduled-scan incidents in
-[`scheduled-scan-alert-gap.md`](./scheduled-scan-alert-gap.md#recording-the-incident).
+[`scheduled-scan-alert-gap.md`](./scheduled-scan-alert-gap/maintenance.md#recording-the-incident).

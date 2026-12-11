@@ -8,7 +8,7 @@ name: Open Issue on Workflow Failure
 # python-unit-tests.yml / ts-unit-tests.yml (push-to-main),
 # console-render-smoke.yml, and console-registry-drift.yml had no failure
 # notification of any kind, so a red run was only visible by manually checking
-# the Actions tab. See runbooks/scheduled-scan-alert-gap.md and
+# the Actions tab. See runbooks/scheduled-scan-alert-gap/README.md and
 # runbooks/main-push-ci-failure-gap.md for the triage and recovery procedures
 # this alert links to.
 on:
@@ -184,7 +184,7 @@ jobs:
           esc() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/`/\&#96;/g' -e 's/\[/\&#91;/g' -e 's/\]/\&#93;/g' -e 's/|/\\|/g'; }
           BODY_FILE="$GITHUB_WORKSPACE/workflow-failure-issue.md"
           TITLE="Workflow failure: ${WORKFLOW_NAME}"
-          RUNBOOK="scheduled-scan-alert-gap.md"
+          RUNBOOK="scheduled-scan-alert-gap/README.md"
           if [ "$WORKFLOW_EVENT" = "push" ]; then
             RUNBOOK="main-push-ci-failure-gap.md"
           fi

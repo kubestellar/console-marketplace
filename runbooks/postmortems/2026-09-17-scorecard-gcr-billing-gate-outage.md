@@ -20,7 +20,7 @@ affected; the impact was a dark security-posture signal (no refreshed Scorecard
 score/badge for `main`) for the duration. The incident went undetected by any
 automated alert for its first ~2 weeks — discovered only while triaging an
 unrelated issue — because the alert-gap this repo's own
-[`scheduled-scan-alert-gap.md`](../scheduled-scan-alert-gap.md) documents was
+[`scheduled-scan-alert-gap.md`](../scheduled-scan-alert-gap/README.md) documents was
 itself still open at the time. It was resolved when `kubestellar/infra`'s
 `reusable-scorecard.yml` was repinned (commit `838f6b3`, fixing
 [#737](https://github.com/kubestellar/console-marketplace/issues/737)/PR #751) to
@@ -161,5 +161,5 @@ incident); `scheduled-scan-alert-gap.md`'s triage guidance for `scorecard.yml`
 | Action | Type | Owner | Due | Issue |
 |--------|------|-------|-----|-------|
 | File this postmortem so the outage has a closing analysis, not just an open/close issue pair | process | operations | 2026-09-21 | [#712](https://github.com/kubestellar/console-marketplace/issues/712) |
-| Confirm the weekly `schedule`-triggered `scorecard.yml` run (next due 2026-09-21) is also green, fully closing the loop on both trigger types | detect | operations | 2026-09-21 | [scheduled-scan-alert-gap.md](../scheduled-scan-alert-gap.md#current-status) |
+| Confirm the weekly `schedule`-triggered `scorecard.yml` run (next due 2026-09-21) is also green, fully closing the loop on both trigger types | detect | operations | 2026-09-21 | [scheduled-scan-alert-gap.md](../scheduled-scan-alert-gap/runbook.md#current-status) |
 | Keep the "file a postmortem once a runbook-defined threshold is crossed" step as part of closing any future Incident Report under this scope, rather than an optional follow-up | process | operations | — | — |
