@@ -333,8 +333,8 @@ jobs:
                 repo: context.repo.repo,
                 state: 'closed',
                 labels: 'auto-qa',
-                per_page: 50,
-                sort: 'updated',
+                per_page: 100,
+                sort: 'created',
                 direction: 'desc',
               }),
             ]);
@@ -372,8 +372,13 @@ jobs:
             // placeholder/local-component pattern" branch, keyed on the
             // payload's own `_placeholder: true` marker - the ruling lives
             // in the data, not a hand-maintained list here), and (2) an
-            // issue with the same title pattern exists among ALL closed
-            // auto-qa issues, however old. Any finding the placeholder
+            // issue with the same title pattern exists among the 100 most
+            // recently created closed auto-qa issues (the arm's closed-set
+            // fetch is bounded at per_page: 100 sorted by created, so a
+            // settled disposition cannot age out until 100 newer closed
+            // auto-qa issues exist; the 7-day recently-closed window above
+            // is the ordinary dedup and is not what this arm reads). Any
+            // finding the placeholder
             // branch does not produce (a parse error, a non-placeholder
             // unknown card_type, a fetch failure) makes (1) false and the
             // category still files, so a genuine regression is never

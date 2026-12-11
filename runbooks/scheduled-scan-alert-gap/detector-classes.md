@@ -61,13 +61,17 @@ predictable re-file clock: the window expired 2026-12-16T07:21:37Z and the
 next nightly scan after it (2026-12-17 06:22 UTC) would have re-filed
 `[Auto-QA] installability: 0 error(s), 5 warning(s)` as a fresh issue
 carrying the `ai-fix-requested` label that restarts the #1109
-Copilot-assignment loop. The arm closes that clock permanently: a category
+Copilot-assignment loop. The arm closes that clock within its bounded
+closed-set window: a category
 whose findings are entirely the validator's ruled placeholder warning (the
 "recognized placeholder/local-component pattern" branch of
 check_installability, keyed on the payload's own `_placeholder: true`
 marker) is skipped whenever any closed Auto-QA issue carries the same title
-pattern, however old, so the expiry instant no longer bounds anything. Any
-finding the placeholder branch does not produce (a parse error, a
+pattern among the 100 most recently created closed Auto-QA issues (the arm's
+closed-set fetch is bounded at per_page: 100 sorted by created, so a settled
+disposition cannot age out until 100 newer closed Auto-QA issues exist; the
+expiry instant is bounded by that 100-issue window rather than open-ended).
+Any finding the placeholder branch does not produce (a parse error, a
 non-placeholder unknown card_type, a fetch failure) still files, so a
 genuine regression is never swallowed. From 2026-12-11 the expected run-log
 shape is the skip line `Skipping ruled-stub replay: "..." matches closed

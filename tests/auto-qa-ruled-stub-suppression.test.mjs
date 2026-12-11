@@ -18,8 +18,10 @@
 // ruled placeholder warning (the "recognized placeholder/local-component
 // pattern" branch of check_installability, keyed on the payload's own
 // `_placeholder: true` marker - the ruling lives in the data, not a
-// hand-maintained list in the workflow) is skipped whenever ANY closed
-// auto-qa issue carries the same title pattern, however old. A genuine
+// hand-maintained list in the workflow) is skipped whenever a closed
+// auto-qa issue in the bounded newest-100-by-created fetch carries the
+// same title pattern (issue #1304 - the earlier 50-by-updated window
+// was narrower than the documented closed-set contract). A genuine
 // regression in the same category (a parse error, a non-placeholder
 // unknown card_type, a fetch failure) produces a finding line the
 // placeholder branch does not, so the every-line check fails and the
@@ -37,7 +39,10 @@
 //   6. the ordinary 7-day dedup is unchanged (open + recently closed),
 //      so non-ruled categories keep the exact console-mirror behavior;
 //   7. the validator still emits the marker the arm keys on (the
-//      workflow arm and the python check cannot drift apart silently).
+//      workflow arm and the python check cannot drift apart silently);
+//   8. the closed-set fetch keeps the widened newest-100-by-created shape
+//      issue #1304 landed, so it cannot silently shrink back to the
+//      50-by-updated window the arm's contract outgrew.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -60,6 +65,19 @@ test('the ruled-stub arm matches against all closed issues, not the 7-day window
     workflow,
     /const closedPattern = closedIssues\.find\(i => extractPattern\(i\.title\) === checkPattern\);/,
     'the ruled-stub arm no longer looks up the closed set; it must read closedIssues directly (the 7-day recentlyClosedIssues window is the replay it exists to prevent)',
+  );
+});
+
+test('the closed-set fetch keeps the widened newest-100-by-created window', () => {
+  // Issue #1304: the arm reads `closedIssues`, but that array was only
+  // the first 50 closed issues sorted by updated, so a settled
+  // disposition could age out after 50 newer-updated issues and re-file
+  // as a regression. Pin the widened created-order window (100 newest
+  // by creation) so the fetch cannot silently shrink back.
+  assert.match(
+    workflow,
+    /state: 'closed',\s*\n\s*labels: 'auto-qa',\s*\n\s*per_page: 100,\s*\n\s*sort: 'created',\s*\n\s*direction: 'desc',/,
+    'the closed-set fetch must stay per_page: 100 sorted by created desc (issue #1304); a smaller or updated-order window re-narrows the ruled-stub arm\'s closed-set contract',
   );
 });
 
