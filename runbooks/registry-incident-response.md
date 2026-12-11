@@ -116,8 +116,12 @@ If only `registry.json` needs to change (e.g., a bad `downloadUrl` was added but
 file is fine), a targeted fix in the same PR is acceptable in place of a full revert — but default
 to revert-first when in doubt, then follow up with a corrected re-submission.
 
-Since PR-time checks may not be merge-blocking, ask a maintainer (`@clubanderson` or
-`@caniszczyk`, per `CODEOWNERS`) to merge the rollback PR as soon as it's opened rather than
+The PR-time checks are merge-blocking (`required_status_checks` on `main`, per
+[`branch-protection-policy.md`](../.github/branch-protection-policy.md) and
+[SLO 2](./SLO.md#slis-and-slos)), but they don't slow a content-only rollback down much:
+`Validate JSON` and `Marketplace Quality Gate` complete in well under a minute each on a
+one-file revert. Still ask a maintainer (`@clubanderson` or `@caniszczyk`, per
+`CODEOWNERS`) to merge the rollback PR as soon as its checks go green rather than
 waiting for the normal review cadence.
 
 ---

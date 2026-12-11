@@ -49,13 +49,13 @@ settings below (keep it in sync with this block). Verify the result afterwards w
 `static-validation` and `card-quality-gate` are the job IDs from
 `.github/workflows/marketplace-quality.yml` ("Marketplace Quality Gate"); `validate` is
 the job ID from `.github/workflows/validate-json.yml` ("Validate JSON"). Both workflows
-only trigger on PRs touching `registry.json`, `dashboards/**`, `presets/**`,
-`card-presets/**`, `themes/**` (and, for the quality gate, `scripts/**`), so they will
-not appear as required checks on PRs that don't touch those paths — that's expected
-with `"strict": false`. Before applying, confirm the exact check names GitHub reports on
-a recent PR that touched one of those paths (Settings > Branches > required status
-checks search), since displayed names can differ slightly from job IDs depending on
-workflow/job `name:` fields.
+run on every pull request (the path filters they originally carried were removed in
+[PR #945](https://github.com/kubestellar/console-marketplace/pull/945) so the required
+checks always report and a PR is never left stuck in "Expected"), so all three appear
+as required checks on every PR regardless of which files it touches. Before relying on
+a job ID, confirm the exact check names GitHub reports on a recent PR (Settings >
+Branches > required status checks search), since displayed names can differ slightly
+from job IDs depending on workflow/job `name:` fields.
 
 Previously this repo's policy set `required_status_checks: null`, meaning these gates
 ran but were purely advisory — a PR could merge to `main` while they were still
