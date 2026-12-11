@@ -14,6 +14,15 @@
 // disappear again - the shape that lost the mcp sibling's first two
 // trackers (#1551, #1557, both closed by a closing keyword while the
 // workflow half stayed unlanded).
+//
+// The pin set covers every doc surface that states the class's
+// coverage: the runbook section, runbooks/SLO.md's row 20 and status
+// note, and the root README's runbooks table. Each went stale on its
+// own in this repository's history (the funnel and liveness landings
+// each needed a follow-up to a surface the first PR missed), so all
+// three carry the same both-directions key: while no executed workflow
+// line invokes the mode, every surface must say so; the wiring PR
+// flips all of them in the same change.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -28,6 +37,14 @@ const script = readFileSync(
 );
 const workflow = readFileSync(
   new URL('../.github/workflows/startup-failure-patrol.yml', import.meta.url),
+  'utf8',
+);
+const slo = readFileSync(
+  new URL('../runbooks/SLO.md', import.meta.url),
+  'utf8',
+);
+const readme = readFileSync(
+  new URL('../README.md', import.meta.url),
   'utf8',
 );
 
@@ -155,6 +172,106 @@ test('the wiring key ignores comment-only mentions of the mode', () => {
       section.replace(/\s+/g, ' '),
       /The mode is not yet invoked by any workflow/,
       'a comment-only workflow mention does not wire the mode: the unwired caveat must stay until an executed line invokes stuck-queued-count',
+    );
+  }
+});
+
+// ── The SLO table and the README index carry the same wiring state ──
+// The runbook section is the primary record, but two other doc surfaces
+// state the class's coverage: runbooks/SLO.md's row 20 and the root
+// README's runbooks table. Each was the place a reader landed first in
+// the funnel (#1287) and liveness (#1169) landings, and each went stale
+// on its own in this repository's history, so both get the same
+// both-directions pin the runbook paragraph holds: while the workflow
+// does not invoke the mode, both must say so; the PR that lands the
+// alarm step flips both in the same change (with the runbook pins
+// above), so no surface can claim live coverage that does not exist or
+// hide live coverage that does.
+
+test('SLO 20 tracks the class with the unwired state spelled out', () => {
+  const row = slo.split('\n').find((line) => line.startsWith('| 20 |'));
+  assert.ok(
+    row,
+    'the SLO table must have a row 20 for the stuck-queued class: the run-that-never-starts count is a detection target with its own SLO, the same shape rows 18 (liveness) and 12 (burst) hold for their classes',
+  );
+  assert.match(
+    row,
+    /stuck-queued-count/,
+    'SLO 20 must name the stuck-queued-count mode as the tested half',
+  );
+  if (wiredInWorkflow()) {
+    assert.doesNotMatch(
+      row,
+      /not yet wired/,
+      'startup-failure-patrol.yml now invokes stuck-queued-count but SLO 20 still says the workflow half is not yet wired; flip the row to the wired state in the wiring PR (issue #1308)',
+    );
+  } else {
+    assert.match(
+      row,
+      /not yet wired/,
+      'SLO 20 must state that the workflow half is not yet wired while no executed line of startup-failure-patrol.yml invokes stuck-queued-count: the row would otherwise document live coverage that does not exist',
+    );
+  }
+});
+
+test('the SLO 20 status note matches the wiring state', () => {
+  const note = slo
+    .split('## Reviewing These SLOs', 2)[0]
+    .split('- **SLO 20**', 2)[1];
+  assert.ok(
+    note,
+    'the SLO Status Notes must carry a SLO 20 bullet: the row alone does not record where the workflow remainder lives or why it is unwired',
+  );
+  const noteBody = note.split('- **SLO')[0];
+  assert.match(
+    noteBody,
+    /stuck-queued-count/,
+    'the SLO 20 note must name the stuck-queued-count mode',
+  );
+  if (wiredInWorkflow()) {
+    assert.doesNotMatch(
+      noteBody.replace(/\s+/g, ' '),
+      /cannot push/,
+      'startup-failure-patrol.yml now invokes stuck-queued-count but the SLO 20 note still explains the wiring as unpublishable; rewrite the note for the wired state in the wiring PR (issue #1308)',
+    );
+  } else {
+    assert.match(
+      noteBody.replace(/\s+/g, ' '),
+      /cannot push/,
+      'the SLO 20 note must keep explaining why the workflow half is unwired (the landing lane\'s token cannot push workflow files) while the alarm step is absent, so a reader knows where the remainder lives',
+    );
+  }
+});
+
+test('the README runbooks table indexes the stuck-queued row with its unwired state', () => {
+  const row = readme
+    .split('\n')
+    .find((line) => line.includes('stuck `queued`'));
+  assert.ok(
+    row,
+    'the README runbooks table must have a row for the stuck-queued class (a run created but never starting), pointing at the detector-classes section: the README table is the first place a triager lands',
+  );
+  assert.match(
+    row,
+    /detector-classes\.md#a-run-that-starts-but-never-leaves-queued-stuck-queued-class/,
+    'the README row must deep-link the stuck-queued section anchor',
+  );
+  assert.match(
+    row,
+    /stuck-queued-count/,
+    'the README row must name the stuck-queued-count manual fallback',
+  );
+  if (wiredInWorkflow()) {
+    assert.doesNotMatch(
+      row,
+      /not yet wired/,
+      'startup-failure-patrol.yml now invokes stuck-queued-count but the README row still says the alarm step is not yet wired; flip the row in the wiring PR (issue #1308)',
+    );
+  } else {
+    assert.match(
+      row,
+      /not yet wired/,
+      'the README row must keep stating the alarm step is not yet wired while no executed line of startup-failure-patrol.yml invokes stuck-queued-count',
     );
   }
 });

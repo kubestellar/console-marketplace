@@ -1228,6 +1228,7 @@ code=$?
 assert_exit_code "unknown mode exit" 1 "$code"
 assert_contains "unknown mode message" "unknown mode 'bogus-mode'" "$output"
 assert_contains "unknown mode names check-liveness" "check-liveness" "$output"
+assert_contains "unknown mode names stuck-queued-count" "stuck-queued-count" "$output"
 
 output=$("$SCRIPT" 2>&1)
 code=$?
