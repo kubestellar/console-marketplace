@@ -1,5 +1,6 @@
 // The three-list drift gate (issue #1200, Option A as the owner ruled it:
-// warning-only for one release, then enforced). The failure-signal wiring
+// warning-only for one release, then enforced - enforced since 2026-12-11,
+// when the owner approved the flip). The failure-signal wiring
 // for unattended workflows lives in three hand-maintained places, none
 // derived from the workflow tree and none bound to the others by any test:
 //
@@ -26,10 +27,16 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 
-// Grace-period switch per the owner ruling on #1200. While true, each
-// derived mismatch prints a ::warning:: annotation and the suite stays
-// green; set to false once the ratchet has survived one release window.
-const WARNING_ONLY = true;
+// Grace-period switch per the owner ruling on #1200. The grace period
+// closed 2026-12-11 when the owner approved the flip on #1200
+// ("/hive approve" on the window-state record: 13 consecutive green
+// Python Unit Tests main runs carrying the suite since the #1252
+// landing, the tree flip-clean, and the tap sibling's identical flip
+// already landed as PR 946). While true, each derived mismatch printed
+// a ::warning:: annotation and the suite stayed green; now false, a
+// mismatch fails the suite. The derivation cases are written as hard
+// assertions gated on this constant, so the flip changes no bodies.
+const WARNING_ONLY = false;
 
 const WORKFLOWS_DIR = new URL('../.github/workflows/', import.meta.url);
 const monitorWorkflow = readFileSync(
@@ -102,11 +109,13 @@ function countForms(n) {
   return [String(n), COUNT_WORDS[n]].filter(Boolean);
 }
 
-// A warning-only assertion: while the #1200 grace period is open, a
-// mismatch logs a workflow annotation instead of failing the suite. The
-// message may be a string or a zero-argument function returning one (the
-// lazy form keeps the diagnostic strings unread on the green path), and
-// the check is a zero-argument boolean function.
+// A gated assertion: with the #1200 grace period open (WARNING_ONLY true,
+// 2026-12-09 through 2026-12-11) a mismatch logged a workflow annotation
+// instead of failing the suite; since the owner approved the flip on
+// #1200 the constant is false and a mismatch fails the suite outright.
+// The message may be a string or a zero-argument function returning one
+// (the lazy form keeps the diagnostic strings unread on the green path),
+// and the check is a zero-argument boolean function.
 function enforce(message, check) {
   if (check()) return;
   const text = typeof message === 'function' ? message() : message;
@@ -265,8 +274,8 @@ test('the runbook documents the drift gate with its grace-period state', () => {
   );
   assert.match(
     section,
-    /warning-only|::warning::/,
-    'the section must state the current grace-period state (warning-only), not present the gate as already enforced',
+    /enforced|WARNING_ONLY = false/,
+    'the section must state the current enforced state (the grace period closed 2026-12-11), not present the gate as still warning-only',
   );
   // The responder contract: a warning is a real finding on the causing PR.
   assert.match(
@@ -305,8 +314,8 @@ test('SLO 19 tracks the gate and its partially-met grace-period state', () => {
   );
   assert.match(
     row,
-    /partially met since 2026-12-09/,
-    'SLO 19 must state the partially-met status with its landed date: the gate exists but is warning-only, so the target (fail on the causing PR) is not yet enforced',
+    /Enforced 2026-12-11|met since 2026-12-11/,
+    'SLO 19 must state the enforced status with its flip date: the grace period closed 2026-12-11, so the target (fail on the causing PR) is now enforced',
   );
   assert.match(
     row,
@@ -315,7 +324,7 @@ test('SLO 19 tracks the gate and its partially-met grace-period state', () => {
   );
 });
 
-test('the SLO 19 status note records the open enforcement flip', () => {
+test('the SLO 19 status note records the closed enforcement flip', () => {
   const note = gateSlo
     .split('## Reviewing These SLOs', 2)[0]
     .split('- **SLO 19**', 2)[1];
@@ -327,12 +336,12 @@ test('the SLO 19 status note records the open enforcement flip', () => {
   assert.match(
     bullet,
     /WARNING_ONLY/,
-    'the note must name the WARNING_ONLY switch whose flip is the open remainder',
+    'the note must name the WARNING_ONLY switch whose flip is the recorded remainder (now closed: false since 2026-12-11)',
   );
   assert.match(
     bullet,
-    /one green release window/,
-    'the note must keep the owner-ruled flip condition (after one green release window on main) - dropping it severs the ruling the grace period rests on',
+    /enforced as of 2026-12-11/,
+    'the note must record the flip date and the enforced state, so the grace period cannot be silently re-opened without this note failing',
   );
 });
 
@@ -356,7 +365,7 @@ test('the README runbooks table indexes the drift-gate row', () => {
   );
   assert.match(
     row,
-    /warning-only/,
-    'the README row must state the current warning-only state (the grace period the owner ruled), not present the gate as enforced',
+    /enforced since 2026-12-11/,
+    'the README row must state the enforced state with its flip date, not present the gate as still warning-only',
   );
 });
