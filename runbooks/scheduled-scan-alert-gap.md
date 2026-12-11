@@ -160,7 +160,7 @@ on the alert's watch list at all, rather than being added to it by a later PR.
 | `fuzz.yml` | Mon 03:00 | A real Atheris crash now fails the step and the run (the `\|\| true` swallow is fixed); `workflow-failure-issue.yml` files/updates a `workflow-failure`-labeled issue on a `schedule`/`workflow_dispatch` failure | Issues search: `label:workflow-failure "JSON Fuzzing" in:title`, or Actions → `JSON Fuzzing` → latest run |
 | `codeql.yml` | Mon 04:00 | `workflow-failure-issue.yml` files/updates a `workflow-failure`-labeled issue on a `schedule`/`workflow_dispatch` failure | Issues search: `label:workflow-failure "CodeQL Analysis" in:title`, or Actions → `CodeQL Analysis` → latest run |
 | `scorecard.yml` | Mon 06:00 | `workflow-failure-issue.yml` files/updates a `workflow-failure`-labeled issue on a `schedule`/`workflow_dispatch` failure | Issues search: `label:workflow-failure "OpenSSF Scorecard" in:title`, or Actions → `OpenSSF Scorecard` → latest run |
-| `startup-failure-patrol.yml` | Daily 08:13 UTC | The patrol queries the Actions API for `pull_request_target` runs concluded `startup_failure` over a 26-hour lookback and files/comments a deduplicated `workflow-failure`-labeled issue (the only viable detector: a `workflow_run` arm can never observe a `startup_failure` source run). Its own ordinary failures alert via `workflow-failure-issue.yml`, which watches `Startup Failure Patrol`; a patrol that stops running entirely is the never-started class, covered by the workflow's `liveness` job, which runs the patrol script's `check-liveness` mode on the same cron and files a `workflow-failure`-labeled liveness issue (see [the liveness section](#scheduled-workflow-liveness-never-started-class)). The title dedup in both this workflow and `workflow-failure-issue.yml` reduces a multi-match to the oldest open issue and logs a `::warning::` on the pair (the 2026-12-08 #1192/#1238 coexistence window: a re-filing during a tracker flap must never break the comment step's single-issue assumption); the dedup selection lives once, in the patrol script's regression-tested `select-tracker` mode (issue #1245: the four inline copies of the block drifted between the two commits of #1244; the rewiring replaced every copy with a mode invocation, and the `check_workflow_inline_drift.py` gate plus the `tests/issue-dedup-single-select.test.mjs` copy-identity suite now block their return). The patrol also carries its own resolution and observability legs (the port of console-kb's specs 8/9, from the #1238 folded finding): a clean window posts the `clean-window-body` all-clear on the open tracker (see [Closing the loop](#closing-the-loop-the-trackers-close-condition)), every run leaves a `STARTUP_FAILURE_PATROL_SUMMARY` record, and the `audit-tracker-closes` mode re-derives the tracker's close contract post-hoc (a closed burst tracker with no clean-window all-clear on its timeline is a reported violation) | Issues search: `label:workflow-failure "pull_request_target startup_failure burst" in:title`, or Actions → `Startup Failure Patrol` → latest run |
+| `startup-failure-patrol.yml` | Daily 08:13 UTC | The patrol queries the Actions API for `pull_request_target` runs concluded `startup_failure` over a 26-hour lookback and files/comments a deduplicated `workflow-failure`-labeled issue (the only viable detector: a `workflow_run` arm can never observe a `startup_failure` source run). Its own ordinary failures alert via `workflow-failure-issue.yml`, which watches `Startup Failure Patrol`; a patrol that stops running entirely is the never-started class, covered by the workflow's `liveness` job, which runs the patrol script's `check-liveness` mode on the same cron and files a `workflow-failure`-labeled liveness issue (see [the liveness section](#scheduled-workflow-liveness-never-started-class)); the workflow's `funnel` job (issue #1287's workflow half) runs the patrol script's `check-issue-urls` mode on the same cron for the Contribute-funnel stale-tracker class (see [the Contribute-funnel section](#marketplace-contribute-funnel-stale-tracker-links-help-wanted-class)). The title dedup in both this workflow and `workflow-failure-issue.yml` reduces a multi-match to the oldest open issue and logs a `::warning::` on the pair (the 2026-12-08 #1192/#1238 coexistence window: a re-filing during a tracker flap must never break the comment step's single-issue assumption); the dedup selection lives once, in the patrol script's regression-tested `select-tracker` mode (issue #1245: the four inline copies of the block drifted between the two commits of #1244; the rewiring replaced every copy with a mode invocation, and the `check_workflow_inline_drift.py` gate plus the `tests/issue-dedup-single-select.test.mjs` copy-identity suite now block their return). The patrol also carries its own resolution and observability legs (the port of console-kb's specs 8/9, from the #1238 folded finding): a clean window posts the `clean-window-body` all-clear on the open tracker (see [Closing the loop](#closing-the-loop-the-trackers-close-condition)), every run leaves a `STARTUP_FAILURE_PATROL_SUMMARY` record, and the `audit-tracker-closes` mode re-derives the tracker's close contract post-hoc (a closed burst tracker with no clean-window all-clear on its timeline is a reported violation) | Issues search: `label:workflow-failure "pull_request_target startup_failure burst" in:title`, or Actions → `Startup Failure Patrol` → latest run |
 
 `workflow-failure-issue.yml` only fires on `schedule`/`workflow_dispatch` runs (not on
 `push`/`pull_request` runs of `codeql.yml`/`scorecard.yml`), and only files/comments once
@@ -1254,17 +1254,17 @@ a months-old completed tracker. The class has been hand-fixed twice (#1121:
 repointed at fresh trackers #1195-#1198), and the `check-issue-urls` mode is
 the guard holding those fixes.
 
-**Status:** script half landed (mode + 21-assertion regression section in
-`scripts/test_startup_failure_patrol.sh`); the workflow wiring - a job in the
-daily patrol running the mode and filing an issue on findings - was specified
-in #1202, which closed on the script half alone (PR #1209's closing keyword
-left the wiring unlanded) and is now specified in
+**Status:** both halves have landed. The script half (mode + 21-assertion
+regression section in `scripts/test_startup_failure_patrol.sh`) landed with
+PR #1209 under #1202, whose closing keyword left the wiring unlanded until
 [#1287](https://github.com/kubestellar/console-marketplace/issues/1287)
-(exact job YAML inside; needs a workflows-capable lane, this lane's token
-cannot push workflow files). Until the wiring lands, the manual check below
-is the detector - a state the funnel-wiring drift pins
-(`tests/funnel-guard-wiring-drift.test.mjs`) hold to this paragraph in both
-directions, so the caveat cannot silently disappear before the job does.
+re-filed it; the `funnel` job now runs in `startup-failure-patrol.yml`
+riding the patrol's daily 08:13 UTC cron (check, dedup via `select-tracker`,
+comment/open steps, and the outcome record). The manual check below remains
+the fallback between nightly runs, not the only detector - the funnel-wiring
+drift pins (`tests/funnel-guard-wiring-drift.test.mjs`) hold this paragraph
+to the wired state in both directions, so the job cannot silently disappear
+without this paragraph flipping back.
 
 **Current state: all five help-wanted entries report stale by owner ruling
 (2026-12-08), not by regression.** The #1194 fix's replacement trackers
@@ -1295,6 +1295,10 @@ entries promise live work.
 
 ### Detecting it manually
 
+The `funnel` job runs this check nightly (the same mode, the same output);
+this block is the between-runs fallback and the triage path for the job's
+filed tracker.
+
 ```bash
 REPOSITORY=kubestellar/console-marketplace   GH=gh scripts/startup_failure_patrol.sh check-issue-urls
 ```
@@ -1310,18 +1314,17 @@ exits 1 only when the registry cannot be parsed, an `issueUrl` is off the
 pinned shape, or the API query itself fails, so a dead check never reports a
 false all-clear.
 
-### The funnel job's outcome record (script half landed, wiring pending)
+### The funnel job's outcome record
 
-The funnel job this section's wiring half specifies will be the only
-scheduled detector for the closed-tracker class, so its runs must leave a
-grep-able record on every exit path - the same contract the patrol job's
-`STARTUP_FAILURE_PATROL_SUMMARY` and the liveness job's
-`SCHEDULED_LIVENESS_SUMMARY` records hold for their classes. The script
-half has landed: `scripts/startup_failure_patrol.sh funnel-summary`
-(issue #1287's script half, the `liveness-summary` shape) emits the
-record, keyed on `FUNNEL_STATUS` (`pass`/`stale`/`query_error`) rather
-than the stale count alone, because the count cannot distinguish a clean
-window from a dead query:
+The funnel job is the only scheduled detector for the closed-tracker
+class, so its runs must leave a grep-able record on every exit path - the
+same contract the patrol job's `STARTUP_FAILURE_PATROL_SUMMARY` and the
+liveness job's `SCHEDULED_LIVENESS_SUMMARY` records hold for their
+classes. `scripts/startup_failure_patrol.sh funnel-summary` (issue
+#1287's script half, the `liveness-summary` shape) emits the record,
+keyed on `FUNNEL_STATUS` (`pass`/`stale`/`query_error`) rather than the
+stale count alone, because the count cannot distinguish a clean window
+from a dead query:
 
 ```text
 FUNNEL_SUMMARY: {"level":"info","status":"stale","stale_count":"5","action":"issue","repository":"kubestellar/console-marketplace"}
@@ -1337,14 +1340,36 @@ FUNNEL_SUMMARY: {"level":"info","status":"stale","stale_count":"5","action":"iss
 The mode exits 0 on pass and stale, 1 on query_error and any unexpected
 value (the record is emitted first, so the failure stays grep-able), and
 appends the bounded Summary-tab table through the shared
-`write_step_summary` rule when `GITHUB_STEP_SUMMARY` is set. Until the
-`funnel` job lands in `startup-failure-patrol.yml` (the wiring half,
-specced with exact YAML in [issue #1287](https://github.com/kubestellar/console-marketplace/issues/1287)
-- a workflows-capable lane must land it, this lane's token cannot push
-workflow files), no workflow invokes the mode, so no `FUNNEL_SUMMARY:`
-line appears in any run's log; the drift pins below hold this paragraph
-to that state in both directions, and the wiring PR drops the pending
-wording in the same change.
+`write_step_summary` rule when `GITHUB_STEP_SUMMARY` is set. The `funnel`
+job in `startup-failure-patrol.yml` (issue #1287's workflow half, landed)
+invokes the mode on its "Write funnel outcome record" step, `if:
+always()`, so every funnel run ends on the `FUNNEL_SUMMARY:` line above;
+the drift pins below hold the subsection to the wired state in both
+directions, so the job cannot silently disappear without this subsection
+flipping back to the unwired caveat.
+
+**Workflow half (landed).** The "Write funnel outcome record" step in the
+`funnel` job (issue #1287's spec; the step below is the landed reference,
+copied from the workflow):
+
+```yaml
+      - name: Write funnel outcome record
+        # The outcome record (the liveness job's #1281 shape): the funnel job
+        # is the only scheduled detector for its class, so its run must leave
+        # a grep-able record on every exit path.
+        if: always()
+        env:
+          REPOSITORY: ${{ github.repository }}
+          FUNNEL_STATUS: ${{ steps.funnel.outcome == 'success' && (steps.funnel.outputs.stale == 'true' && 'stale' || 'pass') || 'query_error' }}
+          STALE_COUNT: ${{ steps.funnel.outputs.stale_count || 'unknown' }}
+          FUNNEL_ACTION: ${{ env.FUNNEL_ACTION || 'unknown' }}
+        run: scripts/startup_failure_patrol.sh funnel-summary
+```
+
+The `env.FUNNEL_ACTION` shape follows the patrol job's `PATROL_ACTION`
+pattern: the comment step sets `FUNNEL_ACTION=comment`, the open step
+`FUNNEL_ACTION=issue`, and the quiet path leaves it unset so the record
+defaults to `unknown`.
 
 ## Scheduled workflow liveness (never-started class)
 

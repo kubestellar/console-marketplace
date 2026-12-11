@@ -87,23 +87,23 @@ test('the funnel section carries the manual fallback command', () => {
 
 // ── The wiring state stays honest (the #1287 both-directions core) ──
 
-test('the unwired state stays documented: the manual command is named as the only detector', () => {
-  // While the funnel job is absent from startup-failure-patrol.yml, the
-  // runbook's Status paragraph must keep saying so: "Until the wiring
-  // lands, the manual check below is the detector." Dropping the caveat
-  // while the job is still absent is how a reader assumes a nightly guard
-  // exists (the exact reader dead-end the funnel guard exists to prevent).
+test('the wired state stays documented: the funnel job is named as the detector', () => {
+  // The funnel job has landed in startup-failure-patrol.yml (issue
+  // #1287's workflow half), so the runbook's Status paragraph must say
+  // so: "both halves have landed." Claiming the manual check is still
+  // the only detector after the job lands is the mirror reader
+  // dead-end: a responder skips the Actions tab and greps nothing.
   const section = funnelSection();
   assert.ok(section, 'the funnel section must exist');
   assert.match(
     section.replace(/\s+/g, ' '),
-    /Until the wiring lands, the manual check below is the detector/,
-    'the funnel Status paragraph must keep the wiring caveat: no workflow runs check-issue-urls today (issue #1287 tracks the job spec), so the manual command is the only detector and the runbook must not imply otherwise',
+    /both halves have landed/,
+    'the funnel Status paragraph must state the wired state: the funnel job now runs check-issue-urls nightly (issue #1287 landed), so the manual check is the between-runs fallback, not the only detector',
   );
   assert.match(
     section,
     /#1287/,
-    'the Status paragraph must cite the wiring half\'s live tracker (#1287): the pre-#1287 text pointed only at #1202, which closed on the script half and left the wiring remainder with no home',
+    'the Status paragraph must keep citing the tracker that carried the workflow half (#1287): the pre-#1287 text pointed only at #1202, which closed on the script half and left the workflow remainder with no home',
   );
 });
 
@@ -129,18 +129,27 @@ test('the wiring state cannot lie in the other direction either: no unwired runb
   }
 });
 
-test('the funnel job spec stays named for the workflows lane that lands it', () => {
-  // #1287 carries the exact YAML; the runbook points at it so an applying
-  // lane or maintainer has one home. The patrol workflow itself must NOT
-  // run the mode until that spec lands (that is the unwired state pinned
-  // above); this pin just keeps the workflow honest about which jobs it
-  // carries - a funnel job appearing here without the runbook flip fails
-  // the previous test, and the runbook citing a spec that no longer
-  // matches the workflow fails this one.
-  assert.doesNotMatch(
+test('the landed funnel job keeps its tested contract in the workflow', () => {
+  // The workflow half has landed (issue #1287); these pins hold the
+  // landed shape so it cannot slide back: the job must invoke the
+  // tested check-issue-urls mode, dedup through the tested
+  // select-tracker mode, and record its outcome through the tested
+  // funnel-summary mode - the same single-tested-place rule every other
+  // patrol job follows.
+  assert.match(
     workflow,
     /check-issue-urls/,
-    'startup-failure-patrol.yml runs check-issue-urls but the runbook still documents the unwired state: land the job and flip the funnel Status paragraph together (issue #1287)',
+    'startup-failure-patrol.yml must keep running check-issue-urls in the funnel job: unwiring the mode without flipping the runbook Status paragraph back fails the wired-state pin above (issue #1287)',
+  );
+  assert.match(
+    workflow,
+    /funnel-summary/,
+    'the funnel job must keep its outcome-record step invoking the tested funnel-summary mode (the #1281 shape): a run of the only detector for the class must leave a grep-able record on every exit path',
+  );
+  assert.match(
+    workflow,
+    /select-tracker/,
+    'the funnel job must keep deduplicating through the tested select-tracker mode (issue #1245), the same single-tested-place rule the burst and liveness jobs follow',
   );
 });
 
@@ -184,12 +193,12 @@ test('the patrol script ships the funnel-summary mode the record needs', () => {
   );
 });
 
-test('the runbook documents the funnel job\'s outcome record and its pending wiring', () => {
+test('the runbook documents the funnel job\'s outcome record and its landed workflow half', () => {
   // The outcome-record subsection must exist and stay honest about the
-  // wiring state: while no workflow invokes funnel-summary, the record
-  // cannot appear in any run's log, so the subsection must say the
-  // wiring is pending and name the spec home (#1287, whose exact job
-  // YAML names the mode).
+  // wired state: the funnel job invokes funnel-summary, so the record
+  // appears in every run's log; the subsection must say so and carry
+  // the landed workflow-half reference (the step copied from the
+  // workflow, the #1281 landed-reference shape).
   const section = funnelSection();
   assert.ok(section, 'the funnel section must exist');
   assert.match(
@@ -204,8 +213,8 @@ test('the runbook documents the funnel job\'s outcome record and its pending wir
   );
   assert.match(
     section.replace(/\s+/g, ' '),
-    /until the `funnel` job lands|no `FUNNEL_SUMMARY:` line appears/i,
-    'while the funnel job is unwired, the outcome-record subsection must keep saying the record does not appear in any run log: a reader who greps a run and finds nothing must be told why',
+    /every funnel run ends on the `FUNNEL_SUMMARY:` line|`FUNNEL_SUMMARY:` line appears in every funnel run/i,
+    'with the funnel job landed, the outcome-record subsection must say the record appears in every funnel run: a responder grepping a run must be told what to find, and the landed workflow-half reference below is the copy of record',
   );
 });
 
