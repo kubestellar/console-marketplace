@@ -90,8 +90,8 @@ class SyntheticRepoTests(unittest.TestCase):
         write_workflow(self.root, "b.yml", RUN_BLOCK.format(step="B", body=body_b))
         violations = gate.check_all(self.root)
         self.assertEqual(len(violations), 1, violations)
-        self.assertIn("a.yml: A", violations[0])
-        self.assertIn("b.yml: B", violations[0])
+        self.assertIn("a.yml: build/A", violations[0])
+        self.assertIn("b.yml: build/B", violations[0])
 
     def test_variable_name_differences_are_not_drift(self):
         # #1244's four sites bound the same block to EXISTING at two
@@ -186,14 +186,14 @@ class SyntheticRepoTests(unittest.TestCase):
         body_b = body_a.replace('"in:title x"', '"in:title y"')
         write_workflow(self.root, "a.yml", RUN_BLOCK.format(step="A", body=body_a))
         write_workflow(self.root, "b.yml", RUN_BLOCK.format(step="B", body=body_b))
-        gate.KNOWN_DIVERGENCES.add(("a.yml: A", "b.yml: B"))
+        gate.KNOWN_DIVERGENCES.add(("a.yml: build/A", "b.yml: build/B"))
         try:
             self.assertEqual(gate.check_all(self.root), [])
             # fix lands: the divergent copy disappears -> stale entry
             write_workflow(self.root, "b.yml", RUN_BLOCK.format(step="B", body=body_a))
             self.assertEqual(gate.check_all(self.root), [])
         finally:
-            gate.KNOWN_DIVERGENCES.discard(("a.yml: A", "b.yml: B"))
+            gate.KNOWN_DIVERGENCES.discard(("a.yml: build/A", "b.yml: build/B"))
         # a pair outside the set fails
         write_workflow(self.root, "b.yml", RUN_BLOCK.format(step="B", body=body_b))
         self.assertEqual(len(gate.check_all(self.root)), 1)
@@ -442,6 +442,84 @@ class SiteAttributionTests(unittest.TestCase):
         )
         self.assertEqual(gate.check_all(self.root), [])
 
+    def test_same_named_steps_in_different_jobs_do_drift_report(self):
+        # The #1295 finding (the console review's fourth defect, fixed
+        # there as commit 6afcca90): the sibling skip compared SITE
+        # LABELS (file + step name), and a step name repeated across
+        # jobs made two DIFFERENT run blocks look like one, so the
+        # skip suppressed their drift pair. This repository's real
+        # same-name shapes live in marketplace-quality.yml
+        # (card-quality-gate/static-validation both carry "Checkout
+        # marketplace" and "Fail on errors") and ts-unit-tests.yml
+        # (typecheck/vitest share three step names) - the synthetic
+        # case below reproduces the shape: two jobs each carry an
+        # identically-named step whose run body is a drifted copy.
+        # The skip must compare run-block identity, and the violation
+        # must name the job each repeated step name lives in (a bare
+        # "Checkout marketplace and Checkout marketplace" violation is
+        # unfindable and reads as a self-pair). This gate is the
+        # ENFORCING instance (no WARNING_ONLY window), so a suppressed
+        # pair is invisible forever, not for a warning window.
+        workflow = """name: W
+on: [push]
+jobs:
+  card-quality-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout marketplace
+        run: |
+          gh issue create --repo "$REPOSITORY" --title "card quality gate finding $(date +%Y-%m-%d)" --body "body long enough to clear the token floor here" --label "quality"
+  static-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout marketplace
+        run: |
+          gh issue create --repo "$REPOSITORY" --title "static validation finding $(date +%Y-%m-%d)" --body "body long enough to clear the token floor here" --label "quality"
+"""
+        write_workflow(self.root, "marketplace-quality.yml", workflow)
+        violations = gate.check_all(self.root)
+        self.assertEqual(
+            len(violations), 1,
+            "a drifted copy pair across two same-named steps in "
+            "different jobs must be reported, not suppressed by the "
+            "same-block sibling skip",
+        )
+        self.assertIn("card-quality-gate/Checkout marketplace", violations[0])
+        self.assertIn("static-validation/Checkout marketplace", violations[0])
+
+    def test_real_tree_same_named_step_pairs_are_not_suppressed(self):
+        # The #1295 measured import for THIS tree: the walker's site
+        # labels must be job-qualified everywhere, so the gate's
+        # violations can never carry two identical labels. A label
+        # without the job component is exactly how the pre-fix skip
+        # hid cross-job pairs: it compared the labels it emitted.
+        from tests.repo_paths import REPO_ROOT
+
+        for name in ("marketplace-quality.yml", "ts-unit-tests.yml"):
+            text = (REPO_ROOT / ".github" / "workflows" / name).read_text(
+                encoding="utf-8"
+            )
+            self.assertIn(
+                "jobs:", text,
+                f"{name} lost its jobs: section - the test's premise "
+                "(repeated step names across jobs) no longer holds",
+            )
+        # collect_copies on the real tree: no site label may repeat
+        # with two different run-block identities under the SAME
+        # label string, and every label parsed inside jobs must carry
+        # the job component.
+        copies = gate.collect_copies(REPO_ROOT)
+        seen_labels: dict[str, set] = {}
+        for _key, sites in copies.items():
+            for site, _block_id, _text in sites:
+                seen_labels.setdefault(site, set())
+        for label in seen_labels:
+            self.assertRegex(
+                label,
+                r"\.yml: (?:[a-zA-Z_][\w-]*/)?(?:.+|run #\d+)$",
+                f"site label lost its step component: {label}",
+            )
+
     def test_compiled_lock_files_are_out_of_scope(self):
         # *.lock.yml files are gh-aw compiler output ("DO NOT EDIT"):
         # a divergence between two locks is a compiler-version or
@@ -471,11 +549,14 @@ class SiteAttributionTests(unittest.TestCase):
         # describes (the deliberate lifecycle/frozen label-set
         # difference), never the "Check for existing open issue" /
         # "List startup_failure runs" names the pre-fix walker's
-        # terminator-line skip produced.
+        # terminator-line skip produced. Since #1295 the pin is also
+        # JOB-QUALIFIED: the walker's site labels carry the job
+        # component, so a job-less pin tuple silently stops matching
+        # and the enforcing gate goes red on the accepted divergence.
         self.assertIn(
             (
-                "workflow-failure-issue.yml: Open new issue",
-                "startup-failure-patrol.yml: Open new issue",
+                "workflow-failure-issue.yml: open-issue/Open new issue",
+                "startup-failure-patrol.yml: patrol/Open new issue",
             ),
             gate.KNOWN_DIVERGENCES,
         )
@@ -486,6 +567,14 @@ class SiteAttributionTests(unittest.TestCase):
                     f"the pin names a misattributed site ({site}): the "
                     "walker's terminator-line skip is back, or the pin "
                     "regressed to the pre-#1290 names",
+                )
+                self.assertRegex(
+                    site,
+                    r"\.yml: [a-zA-Z_][\w-]*/",
+                    f"the pin names a job-less site ({site}): the walker's "
+                    "site labels carry the job component (#1295), so a "
+                    "job-less pin tuple silently stops matching and the "
+                    "enforcing gate fails on the accepted divergence",
                 )
 
 
