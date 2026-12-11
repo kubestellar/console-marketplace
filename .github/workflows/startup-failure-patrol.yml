@@ -361,3 +361,98 @@ jobs:
           LATE_COUNT: ${{ steps.liveness.outputs.late_count || 'unknown' }}
           LIVENESS_ACTION: ${{ env.LIVENESS_ACTION || 'unknown' }}
         run: scripts/startup_failure_patrol.sh liveness-summary
+
+  # The Contribute-funnel leg (issue #1287's wiring half, re-filed after
+  # #1202's closing-keyword close left it unlanded): a help-wanted registry
+  # entry whose issueUrl target is closed dead-ends every Contribute button
+  # the console Marketplace UI renders. The class is twice hand-fixed (#1121,
+  # #1194); the guard mode (check-issue-urls) is landed and tested, but until
+  # this job landed nothing invoked it - the manual command in the runbook was
+  # the only detector.
+  funnel:
+    permissions:
+      issues: write   # file / comment the funnel tracker
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check help-wanted tracker liveness
+        id: funnel
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          OUTPUT="$(scripts/startup_failure_patrol.sh check-issue-urls)"
+          STALE_COUNT="$(printf '%s\n' "$OUTPUT" | grep -c '^- registry entry' || true)"
+          printf 'stale_count=%s\n' "$STALE_COUNT" >> "$GITHUB_OUTPUT"
+          if [ "$STALE_COUNT" -gt 0 ]; then
+            printf 'stale=true\n' >> "$GITHUB_OUTPUT"
+            printf '%s\n' "$OUTPUT"
+          else
+            printf 'stale=false\n' >> "$GITHUB_OUTPUT"
+            printf 'all help-wanted trackers open\n'
+          fi
+
+      - name: Check for existing open funnel tracker
+        if: steps.funnel.outputs.stale == 'true'
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          export SEARCH_TITLE="Marketplace Contribute funnel: stale tracker links"
+          EXISTING="$(scripts/startup_failure_patrol.sh select-tracker)"
+          if [ -n "$EXISTING" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "issue_number=$EXISTING" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Comment on existing funnel tracker
+        if: steps.funnel.outputs.stale == 'true' && steps.check.outputs.exists == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ steps.check.outputs.issue_number }}
+          PATROL_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          BODY_FILE="$GITHUB_WORKSPACE/funnel-comment.md"
+          PATROL_RUN_URL="$PATROL_RUN_URL" scripts/startup_failure_patrol.sh check-issue-urls > "$BODY_FILE"
+          printf '\nStill stale as of this run; see the [Contribute-funnel section of the Scheduled Scan Alert Gap runbook](https://github.com/%s/blob/main/runbooks/scheduled-scan-alert-gap/detector-classes.md#marketplace-contribute-funnel-stale-tracker-links-help-wanted-class) for the owner-ruling context before treating these lines as a regression.\n' \
+            "$REPOSITORY" >> "$BODY_FILE"
+          gh issue comment "$ISSUE_NUMBER" --repo "$REPOSITORY" --body-file "$BODY_FILE"
+          printf 'FUNNEL_ACTION=comment\n' >> "$GITHUB_ENV"
+
+      - name: Open new funnel tracker
+        if: steps.funnel.outputs.stale == 'true' && steps.check.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          BODY_FILE="$GITHUB_WORKSPACE/funnel-issue.md"
+          TITLE="Marketplace Contribute funnel: stale tracker links"
+          scripts/startup_failure_patrol.sh check-issue-urls > "$BODY_FILE"
+          printf '\n**Read the runbook first:** the current stale lines may be the owner-ruled accepted stub state (2026-12-08), not a regression. See the [Contribute-funnel section](https://github.com/%s/blob/main/runbooks/scheduled-scan-alert-gap/detector-classes.md#marketplace-contribute-funnel-stale-tracker-links-help-wanted-class) before re-pointing any issueUrl.\n' "$REPOSITORY" >> "$BODY_FILE"
+          gh issue create \
+            --repo "$REPOSITORY" \
+            --title "$TITLE" \
+            --label "workflow-failure,bug,lifecycle/frozen" \
+            --body-file "$BODY_FILE"
+          rm -f "$BODY_FILE"
+          printf 'FUNNEL_ACTION=issue\n' >> "$GITHUB_ENV"
+
+      - name: Write funnel outcome record
+        # The outcome record (the liveness job's #1281 shape): the funnel job
+        # is the only scheduled detector for its class, so its run must leave
+        # a grep-able record on every exit path.
+        if: always()
+        env:
+          REPOSITORY: ${{ github.repository }}
+          FUNNEL_STATUS: ${{ steps.funnel.outcome == 'success' && (steps.funnel.outputs.stale == 'true' && 'stale' || 'pass') || 'query_error' }}
+          STALE_COUNT: ${{ steps.funnel.outputs.stale_count || 'unknown' }}
+          FUNNEL_ACTION: ${{ env.FUNNEL_ACTION || 'unknown' }}
+        run: scripts/startup_failure_patrol.sh funnel-summary

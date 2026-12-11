@@ -1626,6 +1626,97 @@ code=$?
 assert_exit_code "unknown mode exit (liveness-summary present)" 1 "$code"
 assert_contains "unknown mode names liveness-summary" "liveness-summary" "$output"
 
+# --- funnel-summary (issue #1287's script half, the funnel job's outcome record) ---
+# The structured outcome record every funnel-job run leaves behind:
+# the one-line FUNNEL_SUMMARY JSON record on stdout plus the
+# $GITHUB_STEP_SUMMARY table when that variable is set. FUNNEL_STATUS
+# keys the record; a query_error exits 1 AFTER the record is emitted,
+# so a dead query can never read as a clean window. The contract
+# mirrors patrol-summary's (the patrol job's own record) and
+# liveness-summary's (the liveness job's) with stale playing burst's
+# and late's role: the detected state, not a job failure.
+
+# The pass record: level info, the stale count echoed, and the table
+# written to $GITHUB_STEP_SUMMARY (not stdout).
+fs_summary_file="$work_dir/funnel-summary.md"
+rm -f "$fs_summary_file"
+output=$(REPOSITORY="kubestellar/console-marketplace" FUNNEL_STATUS="pass" \
+  STALE_COUNT="0" FUNNEL_ACTION="none" GITHUB_STEP_SUMMARY="$fs_summary_file" \
+  "$SCRIPT" funnel-summary 2>&1)
+code=$?
+assert_exit_code "funnel-summary pass exit" 0 "$code"
+assert_contains "funnel-summary pass record" 'FUNNEL_SUMMARY: {"level":"info","status":"pass","stale_count":"0","action":"none","repository":"kubestellar/console-marketplace"}' "$output"
+assert_not_contains "funnel-summary pass table not on stdout" "## Marketplace Contribute Funnel" "$output"
+assert_contains "funnel-summary table written to step summary" "## Marketplace Contribute Funnel" "$(cat "$fs_summary_file")"
+assert_contains "funnel-summary table status row" "| Status | pass |" "$(cat "$fs_summary_file")"
+assert_contains "funnel-summary table stale row" "| Stale trackers | 0 |" "$(cat "$fs_summary_file")"
+assert_contains "funnel-summary table action row" "| Action | none |" "$(cat "$fs_summary_file")"
+
+# The stale record: level info, status stale, exit 0 (a stale
+# help-wanted tracker is the mode's detected state - the alarm branch
+# belongs to the workflow's issue/comment steps, the same distinction
+# patrol-summary draws for burst and liveness-summary for late - not a
+# funnel-job failure). The count is the live five-line owner-ruled
+# state's shape (runbook's Current state note, 2026-12-08 ruling).
+output=$(REPOSITORY="kubestellar/console-marketplace" FUNNEL_STATUS="stale" \
+  STALE_COUNT="5" FUNNEL_ACTION="comment" "$SCRIPT" funnel-summary 2>&1)
+code=$?
+assert_exit_code "funnel-summary stale exit" 0 "$code"
+assert_contains "funnel-summary stale record" '"status":"stale"' "$output"
+assert_contains "funnel-summary stale count" '"stale_count":"5"' "$output"
+assert_contains "funnel-summary stale action" '"action":"comment"' "$output"
+
+# Without GITHUB_STEP_SUMMARY the table falls back to stdout (the
+# step_summary_io.py write_step_summary rule; the Actions runner sets
+# the variable for every step, so the test unsets it explicitly).
+output=$(env -u GITHUB_STEP_SUMMARY REPOSITORY="kubestellar/console-marketplace" \
+  FUNNEL_STATUS="stale" STALE_COUNT="1" FUNNEL_ACTION="issue" "$SCRIPT" funnel-summary 2>&1)
+code=$?
+assert_exit_code "funnel-summary no-step-summary exit" 0 "$code"
+assert_contains "funnel-summary table on stdout without env" "## Marketplace Contribute Funnel" "$output"
+
+# The query_error record: emitted first, then exit 1, with the literal
+# unknown stale count so the record can never be read as a clean zero.
+output=$(REPOSITORY="kubestellar/console-marketplace" FUNNEL_STATUS="query_error" \
+  STALE_COUNT="unknown" "$SCRIPT" funnel-summary 2>&1)
+code=$?
+assert_exit_code "funnel-summary query_error exit" 1 "$code"
+assert_contains "funnel-summary query_error record" '"level":"error","status":"query_error"' "$output"
+assert_contains "funnel-summary query_error unknown count" '"stale_count":"unknown"' "$output"
+
+# An unexpected status value is treated as query_error, never as pass.
+output=$(REPOSITORY="kubestellar/console-marketplace" FUNNEL_STATUS="weird" \
+  STALE_COUNT="3" "$SCRIPT" funnel-summary 2>&1)
+code=$?
+assert_exit_code "funnel-summary bad status exit" 1 "$code"
+assert_contains "funnel-summary bad status reads as query_error" '"status":"query_error"' "$output"
+
+# FUNNEL_ACTION defaults to unknown.
+output=$(REPOSITORY="kubestellar/console-marketplace" FUNNEL_STATUS="pass" \
+  STALE_COUNT="0" "$SCRIPT" funnel-summary 2>&1)
+code=$?
+assert_exit_code "funnel-summary default action exit" 0 "$code"
+assert_contains "funnel-summary default action" '"action":"unknown"' "$output"
+
+# Missing required env vars exit 1 with the required-env-var message.
+output=$(REPOSITORY="kubestellar/console-marketplace" STALE_COUNT="0" \
+  "$SCRIPT" funnel-summary 2>&1)
+code=$?
+assert_exit_code "funnel-summary missing status exit" 1 "$code"
+assert_contains "funnel-summary missing status message" "missing required env var FUNNEL_STATUS" "$output"
+output=$(REPOSITORY="kubestellar/console-marketplace" FUNNEL_STATUS="pass" \
+  "$SCRIPT" funnel-summary 2>&1)
+code=$?
+assert_exit_code "funnel-summary missing count exit" 1 "$code"
+assert_contains "funnel-summary missing count message" "missing required env var STALE_COUNT" "$output"
+
+# The unknown-mode list names the funnel mode too (a caller typoing
+# the mode name must be told it exists).
+output=$("$SCRIPT" bogus-mode 2>&1)
+code=$?
+assert_exit_code "unknown mode exit (funnel-summary present)" 1 "$code"
+assert_contains "unknown mode names funnel-summary" "funnel-summary" "$output"
+
 # --- audit-tracker-closes (the #1238 folded finding, console-kb spec 9 port) ---
 # The post-hoc observer of the tracker's close contract: a closed
 # burst-tracking issue is compliant only when its comment timeline
