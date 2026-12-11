@@ -42,6 +42,11 @@
 #         post-policy runs - the 2026-12-10 re-filing (fresh tracker
 #         #1276 over pre-policy runs, ruled detector replay by the
 #         owner) was pre-policy history counted as current failure;
+#         The scenario's stub policy instant is distinct from the
+#         recorded default and a run sits between the two, so the
+#         assertion discriminates a LIVE primary arm from a fallback
+#         that merely agrees with it (the PR #1285 review finding:
+#         a dead policy arm passed every original assertion);
 #     4c. (issue #1284) a window holding ONLY pre-policy runs reads as
 #         a clean window (empty stdout, exit 0) - the exact live shape
 #         of the re-filing;
@@ -251,10 +256,16 @@ assert_not_contains "list-runs lookback-0 drops old" "branch-old" "$output"
 # --- filed fresh tracker #1276 over 20 runs created 06:41-11:29Z     ---
 # --- Dec-9, before policy 28093 existed at 15:38Z, and the owner     ---
 # --- closed it as detector replay with the "ignore runs older than   ---
-# --- the policy's activation" ruling. The stub answers the policies  ---
-# --- endpoints with one active policy created 2026-12-09T15:27:20Z   ---
-# --- (the recorded activation instant), so a 15:01Z run is settled   ---
-# --- history and a 16:00Z run is current evidence.                   ---
+# --- the policy's activation" ruling.                                ---
+# --- The stub's policy created_at (15:00:00Z) is deliberately        ---
+# --- DISTINCT from the recorded default fallback instant             ---
+# --- (2026-12-09T15:27:20Z), and run 112 (15:10Z) sits between the   ---
+# --- two: it survives only when the cutoff actually resolves from    ---
+# --- the policy API (the primary arm). When the primary arm is dead  ---
+# --- (the PR #1285 review finding: a jq projection that does not     ---
+# --- compile, its error swallowed by 2>/dev/null || true), the       ---
+# --- fallback instant drops run 112 too, so the keeps-112 assertion  ---
+# --- fails red - the arm is discriminated, not just reached.         ---
 make_policy_stub_gh() {
   # make_policy_stub_gh <dir> <runs_tsv> <policy_created> <allow_event>
   # Serves the policies list and detail endpoints from fixed JSON and
@@ -263,22 +274,56 @@ make_policy_stub_gh() {
   # restrict_action_events rule whose allowed_events names
   # <allow_event>; passing a different event name yields a policy that
   # does not enable pull_request_target (the 4d arm).
+  # The stub EVALUATES the --jq argument the way real `gh` does (pipe
+  # the fixed JSON through `jq -r <expr>`) rather than printing it
+  # verbatim: a projection that does not compile must fail the stub
+  # (exit non-zero, empty stdout), never silently pass the raw JSON
+  # through, because the patrol parses the projection's TSV fields.
+  # This is the gap the 2026-12-11 review of PR #1285 found in the
+  # first cut: the script's detail projection had 7 opening parens
+  # against 6 closing (jq compile error, swallowed by 2>/dev/null ||
+  # true in the script), every 4b-4d assertion still passed because
+  # the stub printed raw JSON and the fallback arms carried the
+  # window - a jq regression could not turn the suite red. Every
+  # assertion below that names "the policy API" now holds only if the
+  # projection actually runs.
   local dir="$1" runs_tsv="$2" policy_created="$3" allow_event="$4"
   mkdir -p "$dir"
   cat > "$dir/gh" <<STUB
 #!/usr/bin/env bash
 url=""
+jqexpr=""
+prev=""
 for a in "\$@"; do
   case "\$a" in
     repos/*) url="\$a" ;;
   esac
+  if [ "\$prev" = "--jq" ]; then jqexpr="\$a"; fi
+  prev="\$a"
 done
+if [ "\$1" != "api" ]; then
+  echo "unexpected gh invocation: \$*" >&2
+  exit 99
+fi
+run_jq() {
+  # run_jq <json> - apply the captured --jq expression to <json> the
+  # way real gh does (jq -r over the response body). A compile error
+  # is the stub's failure, not a silent passthrough.
+  if [ -z "\$jqexpr" ]; then
+    printf '%s' "\$1"
+    return 0
+  fi
+  if ! printf '%s' "\$1" | jq -r "\$jqexpr"; then
+    echo "stub gh: --jq expression failed to compile: \$jqexpr" >&2
+    exit 98
+  fi
+}
 case "\$url" in
   repos/kubestellar/console-marketplace/actions/policies)
-    printf '%s' '{"total_count":1,"policies":[{"id":28093,"created_at":"$policy_created","enforcement":"active"}]}'
+    run_jq '{"total_count":1,"policies":[{"id":28093,"created_at":"$policy_created","enforcement":"active"}]}'
     exit 0 ;;
   repos/kubestellar/console-marketplace/actions/policies/28093)
-    printf '%s' '{"id":28093,"created_at":"$policy_created","enforcement":"active","rules":[{"type":"restrict_action_events","parameters":{"allowed_events":["issues","$allow_event","workflow_dispatch"]}}]}'
+    run_jq '{"id":28093,"created_at":"$policy_created","enforcement":"active","rules":[{"type":"restrict_action_events","parameters":{"allowed_events":["issues","$allow_event","workflow_dispatch"]}}]}'
     exit 0 ;;
   *"actions/runs"*)
     printf '%s' "$runs_tsv"
@@ -292,19 +337,27 @@ STUB
 
 stub_cutoff="$work_dir/stub_cutoff"
 make_policy_stub_gh "$stub_cutoff" \
-"# window_total 2
-# page_runs 2
-111	PR Verifier	2026-12-09T15:01:24Z	br-old
-222	Greetings	2026-12-09T16:00:00Z	br-new
-" "2026-12-09T15:27:20Z" "pull_request_target"
+"# window_total 3
+# page_runs 3
+111	PR Verifier	2026-12-09T14:55:24Z	br-old
+112	Greetings	2026-12-09T15:10:00Z	br-mid
+222	Copilot PR Automation	2026-12-09T16:00:00Z	br-new
+" "2026-12-09T15:00:00Z" "pull_request_target"
 output=$(GH="$stub_cutoff/gh" REPOSITORY="kubestellar/console-marketplace" \
   LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
 code=$?
 assert_exit_code "list-runs cutoff exit" 0 "$code"
 assert_not_contains "list-runs cutoff drops pre-policy run" \
-  $'111\tPR Verifier\t2026-12-09T15:01:24Z\tbr-old' "$output"
+  $'111\tPR Verifier\t2026-12-09T14:55:24Z\tbr-old' "$output"
+# The between-the-instants run is the primary-arm discriminator: the
+# policy API's 15:00:00Z cutoff keeps it, the recorded-default
+# fallback (15:27:20Z) drops it. A dead primary arm fails here.
+assert_contains "list-runs cutoff keeps policy-instant run (primary arm)" \
+  $'112\tGreetings\t2026-12-09T15:10:00Z\tbr-mid' "$output"
+assert_not_contains "list-runs cutoff primary arm is silent (no fallback line)" \
+  "no active policy allows pull_request_target" "$output"
 assert_contains "list-runs cutoff keeps post-policy run" \
-  $'222\tGreetings\t2026-12-09T16:00:00Z\tbr-new' "$output"
+  $'222\tCopilot PR Automation\t2026-12-09T16:00:00Z\tbr-new' "$output"
 
 # --- 4c. a window holding ONLY pre-policy runs reads as clean (the ---
 # --- re-filing bug's exact live shape: the 2026-12-10 patrol filed  ---
