@@ -292,6 +292,10 @@ jobs:
               checks.push({
                 title: `${prefix} ${name}: ${counts.errors} error(s), ${counts.warnings} warning(s)`,
                 body: buildBody(name, output, fixes, isError),
+                // The raw category findings, exposed for the dedup arms
+                // below (the ruled-stub replay check reads the finding
+                // lines themselves, not the rendered issue body).
+                output,
                 labels: [
                   isError ? 'bug' : 'enhancement',
                   'ai-fix-requested', 'help wanted', 'auto-qa', 'triage/accepted',
@@ -353,6 +357,34 @@ jobs:
                 .trim();
             };
 
+            // ── Permanent ruled-stub disposition arm (issue #1297) ──
+            // The 7-day recently-closed window above is the ordinary dedup:
+            // a closed issue older than 7 days no longer suppresses its
+            // category, so a finding whose state is an owner-ruled accepted
+            // stub re-files as a fresh "regression" once the window expires
+            // (the predicted 2026-12-17 re-file of the five installability
+            // stubs ruled accepted on 2026-12-08, #1251/#1253/#1108). The
+            // same detector-replay class the owner ruled on in #1277.
+            //
+            // This arm suppresses that replay, and ONLY that replay: it
+            // fires when (1) the category's findings are ENTIRELY the ruled
+            // placeholder warning (the validator's "recognized
+            // placeholder/local-component pattern" branch, keyed on the
+            // payload's own `_placeholder: true` marker - the ruling lives
+            // in the data, not a hand-maintained list here), and (2) an
+            // issue with the same title pattern exists among ALL closed
+            // auto-qa issues, however old. Any finding the placeholder
+            // branch does not produce (a parse error, a non-placeholder
+            // unknown card_type, a fetch failure) makes (1) false and the
+            // category still files, so a genuine regression is never
+            // swallowed by this arm.
+            const RULED_STUB_MARKER = 'recognized placeholder/local-component pattern; installs as an empty card until implemented';
+            const isRuledStubOnly = (check) => {
+              const output = typeof check.output === 'string' ? check.output : '';
+              const lines = output.split('\n').map((l) => l.trim()).filter((l) => l.length > 0);
+              return lines.length > 0 && lines.every((l) => l.includes(RULED_STUB_MARKER));
+            };
+
             // ── Create issues (rate-limited, same as console) ──
 
             let created = 0;
@@ -369,6 +401,16 @@ jobs:
                 const existingPattern = extractPattern(i.title);
                 return existingPattern === checkPattern;
               });
+
+              // Ruled-stub replay: same pattern already disposed in a closed
+              // issue and every current finding is the ruled placeholder
+              // warning. Logged with its own prefix so the disposition is
+              // greppable in the run log (issue #1297's evidence trail).
+              const closedPattern = closedIssues.find(i => extractPattern(i.title) === checkPattern);
+              if (!duplicate && closedPattern && isRuledStubOnly(check)) {
+                core.info(`Skipping ruled-stub replay: "${check.title}" matches closed #${closedPattern.number} (owner-ruled placeholder state; issue #1297)`);
+                continue;
+              }
 
               if (duplicate) {
                 const status = duplicate.state === 'open' ? 'still open' : `closed ${new Date(duplicate.closed_at).toLocaleDateString()}`;
