@@ -11,10 +11,9 @@ import test from 'node:test';
 // entirely (no workflow_run event at all) - and nothing documented the class
 // or its manual detection. These tests pin the corrected state so it cannot
 // slide back.
-const runbook = readFileSync(
-  new URL('../runbooks/scheduled-scan-alert-gap.md', import.meta.url),
-  'utf8',
-);
+const runbook = ['runbook.md', 'incident-class.md', 'detector-classes.md', 'maintenance.md']
+  .map((page) => readFileSync(new URL(`../runbooks/scheduled-scan-alert-gap/${page}`, import.meta.url), 'utf8'))
+  .join('\n');
 const slo = readFileSync(
   new URL('../runbooks/SLO.md', import.meta.url),
   'utf8',
@@ -150,7 +149,7 @@ test('the README indexes the liveness row with its wired state', () => {
   );
   assert.match(
     row,
-    /scheduled-scan-alert-gap\.md#scheduled-workflow-liveness-never-started-class/,
+    /scheduled-scan-alert-gap\/detector-classes\.md#scheduled-workflow-liveness-never-started-class/,
     'the README row must deep-link the liveness section anchor',
   );
   assert.match(

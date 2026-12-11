@@ -9,7 +9,7 @@
 
 This runbook covers the **missing structured pass/fail summary** in `fuzz.yml`'s
 `fuzz-json` job — a CI-log-observability gap distinct from the two gaps already
-tracked in [`scheduled-scan-alert-gap.md`](./scheduled-scan-alert-gap.md) (the
+tracked in [`scheduled-scan-alert-gap/README.md`](./scheduled-scan-alert-gap/README.md) (the
 `|| true` exit-code masking, and the missing `workflow_run` failure alert). Even
 once those two are fixed, `fuzz.yml` still has no leveled, bounded, machine-readable
 record of what it actually did each run — the "Run fuzzing tests" and "Test edge

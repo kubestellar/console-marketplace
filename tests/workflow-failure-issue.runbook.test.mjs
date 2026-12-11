@@ -1,6 +1,6 @@
 // Split from tests/workflow-failure-issue.test.mjs (issue #1236): the
 // runbook-records half keeps the incident-class and closing-keyword record
-// pins - the runbook/scheduled-scan-alert-gap.md and README.md history rows
+// pins - the runbook/scheduled-scan-alert-gap/ pages and README.md history rows
 // these tests keep honest. Mechanical split, no behaviour change; every
 // test runs in the same node --test glob as before.
 import assert from 'node:assert/strict';
@@ -8,7 +8,9 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 const workflow = readFileSync(new URL('../.github/workflows/workflow-failure-issue.yml', import.meta.url), 'utf8');
-const runbook = readFileSync(new URL('../runbooks/scheduled-scan-alert-gap.md', import.meta.url), 'utf8');
+const runbook = ['runbook.md', 'incident-class.md', 'detector-classes.md', 'maintenance.md']
+  .map((page) => readFileSync(new URL(`../runbooks/scheduled-scan-alert-gap/${page}`, import.meta.url), 'utf8'))
+  .join('\n');
 const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
 
 
@@ -604,10 +606,9 @@ test('the main-push runbook documents the manual recovery-close procedure (issue
 });
 
 test('the scheduled-scan runbook hands the recovery close to the main-push procedure', () => {
-  const scanRunbook = readFileSync(
-    new URL('../runbooks/scheduled-scan-alert-gap.md', import.meta.url),
-    'utf8',
-  );
+  const scanRunbook = ['runbook.md', 'incident-class.md', 'detector-classes.md', 'maintenance.md']
+  .map((page) => readFileSync(new URL(`../runbooks/scheduled-scan-alert-gap/${page}`, import.meta.url), 'utf8'))
+  .join('\n');
   assert.ok(
     /closes itself once\s*the workflow recovers/.test(scanRunbook),
     'scheduled-scan-alert-gap.md no longer states that the monitor-filed issue closes itself on recovery; the Verifying Recovery step must keep the landed close-on-recovery job visible (issues #1210/#1222)',

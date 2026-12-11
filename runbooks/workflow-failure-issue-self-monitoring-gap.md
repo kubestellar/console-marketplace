@@ -8,7 +8,7 @@
 ## Scope Note
 
 This runbook covers a gap in the alerting mechanism itself, not in any of the
-workflows it watches. See [`scheduled-scan-alert-gap.md`](./scheduled-scan-alert-gap.md)
+workflows it watches. See [`scheduled-scan-alert-gap.md`](./scheduled-scan-alert-gap/README.md)
 and [`main-push-ci-failure-gap.md`](./main-push-ci-failure-gap.md) for the
 original gaps `workflow-failure-issue.yml` was built to close.
 

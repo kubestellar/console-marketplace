@@ -134,7 +134,7 @@ test('SLO 17 tracks the registry-drift summary record and states its not-met sta
   );
   assert.match(
     row,
-    /scheduled-scan-alert-gap\.md/,
+    /scheduled-scan-alert-gap\/incident-class\.md/,
     'SLO 17 must link a runbook (the daily-cross-repo-checks section)',
   );
   if (!wired) {

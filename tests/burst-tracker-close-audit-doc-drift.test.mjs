@@ -17,7 +17,7 @@ import test from 'node:test';
 // same shape tests/scheduled-workflow-liveness-doc-drift.test.mjs
 // holds for the liveness job.
 const runbook = readFileSync(
-  new URL('../runbooks/scheduled-scan-alert-gap.md', import.meta.url),
+  new URL('../runbooks/scheduled-scan-alert-gap/incident-class.md', import.meta.url),
   'utf8',
 );
 const workflow = readFileSync(

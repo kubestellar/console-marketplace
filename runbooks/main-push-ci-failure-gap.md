@@ -11,7 +11,7 @@
 
 This runbook covers CI workflows that run on `push` to `main` (i.e. after a PR has
 already merged) and are now covered by an automated failure alert — distinct from
-[`scheduled-scan-alert-gap.md`](./scheduled-scan-alert-gap.md), which covers the same
+[`scheduled-scan-alert-gap.md`](./scheduled-scan-alert-gap/README.md), which covers the same
 workflows' `schedule`/`workflow_dispatch` legs, and already-alerted via
 `.github/workflows/workflow-failure-issue.yml`.
 
@@ -185,7 +185,7 @@ remove text on a live PR body - but this firing is the proof it converts a
 collateral close into an actionable red with the recovery command in the
 failure message itself. The full close-and-reopen history of the chain is
 carried in the burst runbook's
-[incident-class section](./scheduled-scan-alert-gap.md#incident-class-correlated-startup_failure-bursts-across-all-pull_request_target-workflows).
+[incident-class section](./scheduled-scan-alert-gap/incident-class.md#incident-class-correlated-startup_failure-bursts-across-all-pull_request_target-workflows).
 
 **Triage.** If the failing test is `the wiring tracker named by the docs is
 still open` (or the suite-level collision guard in

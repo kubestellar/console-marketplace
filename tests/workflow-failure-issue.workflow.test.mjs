@@ -9,7 +9,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 
 const workflow = readFileSync(new URL('../.github/workflows/workflow-failure-issue.yml', import.meta.url), 'utf8');
-const runbook = readFileSync(new URL('../runbooks/scheduled-scan-alert-gap.md', import.meta.url), 'utf8');
+const runbook = ['runbook.md', 'incident-class.md', 'detector-classes.md', 'maintenance.md']
+  .map((page) => readFileSync(new URL(`../runbooks/scheduled-scan-alert-gap/${page}`, import.meta.url), 'utf8'))
+  .join('\n');
 const slo = readFileSync(new URL('../runbooks/SLO.md', import.meta.url), 'utf8');
 const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
 
@@ -57,7 +59,7 @@ test('the daily-cross-repo-checks section exists with the heading SLO.md and REA
   );
   for (const [doc, label] of [[slo, 'SLO.md'], [readme, 'README.md']]) {
     assert.ok(
-      doc.includes(`scheduled-scan-alert-gap.md#${UNWATCHED_SECTION_ANCHOR}`),
+      doc.includes(`scheduled-scan-alert-gap/incident-class.md#${UNWATCHED_SECTION_ANCHOR}`),
       `${label} no longer links the daily-cross-repo-checks anchor`,
     );
   }
