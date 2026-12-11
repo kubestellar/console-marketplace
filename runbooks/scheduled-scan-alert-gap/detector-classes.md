@@ -49,6 +49,37 @@ ruling's shape) requires that status for any preset carrying
 `_placeholder: true` - resolving the remainder means either new open
 trackers, a funnel shape for ruled stubs, or a deliberate invariant change.
 
+**The Auto-QA twin of this state cannot re-file it: the ruled-stub replay
+arm landed (issue #1297, option (b), PR
+[#1298](https://github.com/kubestellar/console-marketplace/pull/1298)).**
+The nightly scan's duplicate suppression only skips findings whose matching
+issue closed within the last seven days, so the installability finding over
+these same five entries (its finding issue,
+[#1251](https://github.com/kubestellar/console-marketplace/issues/1251),
+closed 2026-12-09T07:21:37Z with the placeholder classification) had a
+predictable re-file clock: the window expired 2026-12-16T07:21:37Z and the
+next nightly scan after it (2026-12-17 06:22 UTC) would have re-filed
+`[Auto-QA] installability: 0 error(s), 5 warning(s)` as a fresh issue
+carrying the `ai-fix-requested` label that restarts the #1109
+Copilot-assignment loop. The arm closes that clock permanently: a category
+whose findings are entirely the validator's ruled placeholder warning (the
+"recognized placeholder/local-component pattern" branch of
+check_installability, keyed on the payload's own `_placeholder: true`
+marker) is skipped whenever any closed Auto-QA issue carries the same title
+pattern, however old, so the expiry instant no longer bounds anything. Any
+finding the placeholder branch does not produce (a parse error, a
+non-placeholder unknown card_type, a fetch failure) still files, so a
+genuine regression is never swallowed. From 2026-12-11 the expected run-log
+shape is the skip line `Skipping ruled-stub replay: "..." matches closed
+#<n> (owner-ruled placeholder state; issue #1297)` in the nightly scan
+log; a fresh installability issue after that date is either a non-placeholder
+finding or the arm failing - investigate before re-litigating the stub
+ruling. The pin on this record in
+`tests/funnel-guard-wiring-drift.test.mjs` holds the flipped state in both
+directions; the recorded open remainder is still option (c), the funnel
+ruling's data fix (whether a ruled stub should keep rendering a Contribute
+button to a closed tracker).
+
 **Scope note:** the 33 `status: "available"` entries that still carry closed
 `issueUrls` are deliberately out of scope - that is #1121's documented
 history decision (the links record where each card's implementation was
