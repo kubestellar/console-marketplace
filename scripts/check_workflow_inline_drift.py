@@ -85,10 +85,24 @@ _DROP_RE = re.compile(
     re.VERBOSE,
 )
 
-# The step-site label a violation names: file + step name when the
-# enclosing `- name:` is parseable, else file + run-block ordinal.
+# The step-site label a violation names: file + job + step name when
+# the enclosing ``- name:`` is parseable, else file + run-block
+# ordinal. The JOB component is load-bearing, not decoration: step
+# names repeat across jobs in this tree (``marketplace-quality.yml``
+# repeats ``Checkout marketplace`` and ``Fail on errors`` across jobs
+# ``card-quality-gate``/``static-validation``; ``ts-unit-tests.yml``
+# repeats ``Checkout marketplace``, ``Setup Node.js``, ``Install
+# dependencies`` across jobs ``typecheck``/``vitest``), and a label
+# without the job made the cross-job sibling-skip able to suppress
+# real drift pairs (the #1295 finding, fixed in console as 6afcca90)
+# and would make every warning naming two same-named steps read as
+# the unfindable "X and X".
 _NAME_LINE_RE = re.compile(r"^\s*-\s*name:\s*(.+?)\s*$")
 _RUN_LINE_RE = re.compile(r"^\s*run:\s*[|>]?\s*$")
+# A job key under ``jobs:``: two-space indented ``name:`` (jobs nest
+# at exactly two spaces; deeper two-space-looking keys like a job's
+# ``defaults:`` are past the run-block walker's concerns).
+_JOB_LINE_RE = re.compile(r"^  ([A-Za-z_][\w-]*):\s*(?:#.*)?$")
 
 
 def _split_statements(block: str) -> list[str]:
@@ -155,13 +169,35 @@ def _normalize(statement: str) -> str | None:
 
 
 def _iter_run_blocks(workflow: Path):
-    """Yield ``(site_label, run_body)`` for every run: block."""
+    """Yield ``(site_label, block_id, run_body)`` for every run: block.
+
+    ``block_id`` is the run block's identity for the sibling skip: the
+    pair ``(file name, run ordinal)``, unique per run block in the
+    tree. It is NOT the site label - labels carry the step name for
+    the human and repeat when a step name repeats across jobs, which
+    is exactly why the skip must compare identity, not labels (the
+    pre-identity skip compared labels and could suppress real
+    cross-job drift pairs, the #1295 finding fixed in console as
+    commit 6afcca90).
+    """
     lines = workflow.read_text(encoding="utf-8").splitlines()
     step_name = ""
+    job_name = ""
     run_index = 0
+    in_jobs = False
     i = 0
     while i < len(lines):
         line = lines[i]
+        if line.strip() and not line[0].isspace():
+            # A top-level key: track only whether jobs: began, so a
+            # 2-space key under some OTHER top-level section (env:,
+            # defaults:) is never mistaken for a job.
+            if not line.startswith("#"):
+                in_jobs = line.split("#", 1)[0].rstrip() == "jobs:"
+        else:
+            job_match = _JOB_LINE_RE.match(line)
+            if in_jobs and job_match:
+                job_name = job_match.group(1)
         name_match = _NAME_LINE_RE.match(line)
         if name_match:
             step_name = name_match.group(1)
@@ -181,16 +217,31 @@ def _iter_run_blocks(workflow: Path):
                     i += 1
                     continue
                 break
-            site = f"{workflow.name}: {step_name or f'run #{run_index}'}"
-            yield site, "\n".join(body)
+            step = step_name or f"run #{run_index}"
+            # The job component disambiguates repeated step names
+            # across jobs (the #1295 finding); a run block parsed
+            # before any job key keeps the job-less form rather than
+            # mislabeling.
+            site = (
+                f"{workflow.name}: {job_name}/{step}"
+                if job_name
+                else f"{workflow.name}: {step}"
+            )
+            yield site, (workflow.name, run_index), "\n".join(body)
             continue
         i += 1
 
 
-def collect_copies(root: Path) -> dict[str, list[tuple[str, str]]]:
-    """Map each fingerprint to its ``[(site, normalized_text)]`` sites."""
+def collect_copies(root: Path) -> dict[str, list[tuple[str, tuple[str, int], str]]]:
+    """Map each fingerprint to its ``[(site, block_id, normalized_text)]``.
+
+    ``block_id`` rides along so the sibling skip in :func:`check_all`
+    can compare run-block identity (file + run ordinal) - never the
+    site label, which repeats when a step name repeats across jobs
+    (#1295).
+    """
     workflow_dir = root / WORKFLOW_DIR
-    copies: dict[str, list[tuple[str, str]]] = defaultdict(list)
+    copies: dict[str, list[tuple[str, tuple[str, int], str]]] = defaultdict(list)
     if not workflow_dir.is_dir():
         return copies
     # ``*.lock.yml`` files are gh-aw COMPILED artifacts ("DO NOT
@@ -201,7 +252,7 @@ def collect_copies(root: Path) -> dict[str, list[tuple[str, str]]]:
     for workflow in sorted(
         p for p in workflow_dir.glob("*.yml") if not p.name.endswith(".lock.yml")
     ):
-        for site, body in _iter_run_blocks(workflow):
+        for site, block_id, body in _iter_run_blocks(workflow):
             for statement in _split_statements(body):
                 normalized = _normalize(statement)
                 if normalized is None:
@@ -211,7 +262,7 @@ def collect_copies(root: Path) -> dict[str, list[tuple[str, str]]]:
                 # equal, and a divergence is the pair of differing
                 # texts sharing a prefix-identity key (below).
                 key = _identity_key(normalized)
-                copies[key].append((site, normalized))
+                copies[key].append((site, block_id, normalized))
     return copies
 
 
@@ -258,8 +309,8 @@ def _identity_key(normalized: str) -> str:
 # skip, no self-pairs, no compiled lock files in scope).
 KNOWN_DIVERGENCES: set[tuple[str, str]] = {
     (
-        "workflow-failure-issue.yml: Open new issue",
-        "startup-failure-patrol.yml: Open new issue",
+        "workflow-failure-issue.yml: open-issue/Open new issue",
+        "startup-failure-patrol.yml: patrol/Open new issue",
     ),
 }
 
@@ -271,26 +322,33 @@ def check_all(root: Path) -> list[str]:
     for key, sites in sorted(copies.items()):
         if len(sites) < 2:
             continue
-        texts: dict[str, list[str]] = defaultdict(list)
-        for site, text in sites:
-            texts[text].append(site)
+        texts: dict[str, list[tuple[str, tuple[str, int]]]] = defaultdict(list)
+        for site, block_id, text in sites:
+            texts[text].append((site, block_id))
         if len(texts) < 2:
             continue
         variants = sorted(texts.items())
         first_text, first_sites = variants[0]
         for other_text, other_sites in variants[1:]:
-            # A step cannot drift against itself: two same-shaped
+            # A run block cannot drift against itself: two same-shaped
             # statements inside ONE run block are sibling commands of
             # one step, not copies at two sites (docs #7892's audited
             # shape: a step's own label-create pair reported as a
-            # drifted copy of the step with itself).
-            if first_sites[0] == other_sites[0]:
+            # drifted copy of the step with itself). The comparison
+            # is run-block IDENTITY (file + run ordinal), never the
+            # site label: labels repeat when a step name repeats
+            # across jobs, and comparing them could suppress a real
+            # cross-job drift pair - the founding class - silently
+            # forever, because this gate is the enforcing instance
+            # (no WARNING_ONLY window here; the #1295 finding, fixed
+            # in console as commit 6afcca90).
+            if first_sites[0][1] == other_sites[0][1]:
                 continue
-            pair = (first_sites[0], other_sites[0])
+            pair = (first_sites[0][0], other_sites[0][0])
             if pair in KNOWN_DIVERGENCES:
                 continue
             violations.append(
-                f"drifted inline copy: {first_sites[0]} and {other_sites[0]} "
+                f"drifted inline copy: {first_sites[0][0]} and {other_sites[0][0]} "
                 f"carry the same block with divergent text:\n"
                 f"  A: {first_text}\n"
                 f"  B: {other_text}\n"
