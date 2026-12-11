@@ -1236,10 +1236,15 @@ the guard holding those fixes.
 
 **Status:** script half landed (mode + 21-assertion regression section in
 `scripts/test_startup_failure_patrol.sh`); the workflow wiring - a job in the
-daily patrol running the mode and filing an issue on findings - is specified
-in #1202 and needs a workflows-capable lane (this lane's token cannot push
-workflow files). Until the wiring lands, the manual check below is the
-detector.
+daily patrol running the mode and filing an issue on findings - was specified
+in #1202, which closed on the script half alone (PR #1209's closing keyword
+left the wiring unlanded) and is now specified in
+[#1287](https://github.com/kubestellar/console-marketplace/issues/1287)
+(exact job YAML inside; needs a workflows-capable lane, this lane's token
+cannot push workflow files). Until the wiring lands, the manual check below
+is the detector - a state the funnel-wiring drift pins
+(`tests/funnel-guard-wiring-drift.test.mjs`) hold to this paragraph in both
+directions, so the caveat cannot silently disappear before the job does.
 
 **Current state: all five help-wanted entries report stale by owner ruling
 (2026-12-08), not by regression.** The #1194 fix's replacement trackers
