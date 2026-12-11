@@ -1310,6 +1310,42 @@ exits 1 only when the registry cannot be parsed, an `issueUrl` is off the
 pinned shape, or the API query itself fails, so a dead check never reports a
 false all-clear.
 
+### The funnel job's outcome record (script half landed, wiring pending)
+
+The funnel job this section's wiring half specifies will be the only
+scheduled detector for the closed-tracker class, so its runs must leave a
+grep-able record on every exit path - the same contract the patrol job's
+`STARTUP_FAILURE_PATROL_SUMMARY` and the liveness job's
+`SCHEDULED_LIVENESS_SUMMARY` records hold for their classes. The script
+half has landed: `scripts/startup_failure_patrol.sh funnel-summary`
+(issue #1287's script half, the `liveness-summary` shape) emits the
+record, keyed on `FUNNEL_STATUS` (`pass`/`stale`/`query_error`) rather
+than the stale count alone, because the count cannot distinguish a clean
+window from a dead query:
+
+```text
+FUNNEL_SUMMARY: {"level":"info","status":"stale","stale_count":"5","action":"issue","repository":"kubestellar/console-marketplace"}
+```
+
+| Key | Meaning |
+|---|---|
+| `level` | `info` on pass/stale, `error` on query_error |
+| `status` | `pass` (clean window), `stale` (one or more help-wanted entries point at closed trackers - the detected state, not a job failure), `query_error` (the check step's query failed) |
+| `stale_count` | the check step's `stale_count` output, or the literal `unknown` after a failed query so the record can never be read as a clean zero |
+| `action` | what the workflow did (`none`/`issue`/`comment`); `unknown` when unset |
+
+The mode exits 0 on pass and stale, 1 on query_error and any unexpected
+value (the record is emitted first, so the failure stays grep-able), and
+appends the bounded Summary-tab table through the shared
+`write_step_summary` rule when `GITHUB_STEP_SUMMARY` is set. Until the
+`funnel` job lands in `startup-failure-patrol.yml` (the wiring half,
+specced with exact YAML in [issue #1287](https://github.com/kubestellar/console-marketplace/issues/1287)
+- a workflows-capable lane must land it, this lane's token cannot push
+workflow files), no workflow invokes the mode, so no `FUNNEL_SUMMARY:`
+line appears in any run's log; the drift pins below hold this paragraph
+to that state in both directions, and the wiring PR drops the pending
+wording in the same change.
+
 ## Scheduled workflow liveness (never-started class)
 
 Every alerting layer this repository has is event-driven:

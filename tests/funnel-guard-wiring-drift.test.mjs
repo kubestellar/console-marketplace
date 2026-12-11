@@ -164,3 +164,73 @@ test('the owner-ruling state note stays scoped to the ruled entries', () => {
     'the note must keep naming the ruled entries: the manual check prints exactly these five lines on every run, and the note is what tells a reader they are expected',
   );
 });
+
+// ── The outcome record (issue #1287's script half) ──
+
+test('the patrol script ships the funnel-summary mode the record needs', () => {
+  // The funnel job's outcome record is emitted by a mode, not inline
+  // workflow logic (the same single-tested-place rule every other
+  // patrol mode follows), so the mode must stay shipped and keep the
+  // record prefix the runbook documents.
+  assert.match(
+    script,
+    /funnel-summary\)/,
+    'the patrol script must keep the funnel-summary mode; the runbook\'s outcome-record subsection and the #1287 wiring spec both name it',
+  );
+  assert.match(
+    script,
+    /FUNNEL_SUMMARY:/,
+    'the mode must keep emitting the FUNNEL_SUMMARY record (the grep-able outcome contract, the patrol-summary and liveness-summary shape)',
+  );
+});
+
+test('the runbook documents the funnel job\'s outcome record and its pending wiring', () => {
+  // The outcome-record subsection must exist and stay honest about the
+  // wiring state: while no workflow invokes funnel-summary, the record
+  // cannot appear in any run's log, so the subsection must say the
+  // wiring is pending and name the spec home (#1287, whose exact job
+  // YAML names the mode).
+  const section = funnelSection();
+  assert.ok(section, 'the funnel section must exist');
+  assert.match(
+    section,
+    /funnel-summary/,
+    'the funnel section must document the funnel-summary mode the wiring spec names (issue #1287)',
+  );
+  assert.match(
+    section,
+    /FUNNEL_SUMMARY/,
+    'the outcome-record subsection must show the FUNNEL_SUMMARY record line so a responder grepping job logs knows the shape to look for',
+  );
+  assert.match(
+    section.replace(/\s+/g, ' '),
+    /until the `funnel` job lands|no `FUNNEL_SUMMARY:` line appears/i,
+    'while the funnel job is unwired, the outcome-record subsection must keep saying the record does not appear in any run log: a reader who greps a run and finds nothing must be told why',
+  );
+});
+
+test('the outcome-record wiring state cannot lie in either direction', () => {
+  // The both-directions core (the #1281 liveness-record flip shape):
+  // while the workflow does not invoke funnel-summary, the pending
+  // wording stays; once the funnel job lands, the same pins fail until
+  // the subsection drops the pending wording in the same change. This
+  // is what makes the wiring PR and the runbook flip one reviewable
+  // unit instead of a silent doc lie in either direction.
+  const wired = /funnel-summary/.test(workflow);
+  const pendingPresent = /wiring half|pending/i.test(
+    runbook
+      .split('### The funnel job\'s outcome record', 2)[1]
+      ?.split('\n## ', 1)[0] ?? '',
+  );
+  if (wired) {
+    assert.ok(
+      !pendingPresent,
+      'startup-failure-patrol.yml invokes funnel-summary but the runbook\'s outcome-record subsection still describes the wiring as pending: flip the subsection to the wired state in the same change that lands the funnel job (issue #1287)',
+    );
+  } else {
+    assert.ok(
+      pendingPresent,
+      'startup-failure-patrol.yml no longer invokes funnel-summary but the runbook\'s outcome-record subsection does not describe the wiring as pending: restore the pending wording or the funnel job, together (issue #1287)',
+    );
+  }
+});

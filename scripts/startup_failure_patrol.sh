@@ -176,6 +176,24 @@
 #     (recorded facts, not gate regressions - the tap's #897 ruling,
 #     kept identical); only a failed query exits 1, so a dead query
 #     can never read as a clean audit.
+#   startup_failure_patrol.sh funnel-summary
+#     The structured outcome record for the funnel job's runs (issue
+#     #1287's script half; the same contract patrol-summary holds for
+#     the patrol job and liveness-summary for the liveness job): a
+#     single-line FUNNEL_SUMMARY: {json} record with fixed keys
+#     (level, status, stale_count, action) on stdout plus the bounded
+#     $GITHUB_STEP_SUMMARY table when that variable is set, via the
+#     same write_step_summary helper. The funnel job is the only
+#     scheduled detector for the closed-tracker funnel class (issue
+#     #1202's wiring half; the class is twice hand-fixed #1121/#1194),
+#     so its own outcome record is the one place a silently skipped or
+#     failing funnel run would otherwise leave nothing grep-able
+#     behind. Reads FUNNEL_STATUS (pass|stale|query_error - stale is
+#     the detected state, not a funnel-job failure, the same
+#     distinction patrol-summary draws for burst and liveness-summary
+#     for late) and STALE_COUNT (the check step's stale_count output,
+#     or the literal "unknown" after a failed query so the record can
+#     never be read as a clean zero) and the optional FUNNEL_ACTION.
 #   startup_failure_patrol.sh select-tracker
 #     The dedup-selection leg (issue #1245): the four alerting sites
 #     (this workflow's burst job and liveness job, and
@@ -250,10 +268,23 @@
 #   LIVENESS_ACTION   - liveness-summary only: what the workflow did
 #                       about the window ("none", "issue", "comment");
 #                       defaults to "unknown"
+#   FUNNEL_STATUS     - funnel-summary only: "pass" (the check
+#                       succeeded, zero stale trackers), "stale" (the
+#                       check succeeded, one or more help-wanted
+#                       entries point at closed trackers - the
+#                       detected state, not a funnel-job failure) or
+#                       "query_error" (the check step's query failed)
+#   STALE_COUNT       - funnel-summary only: the check step's
+#                       stale_count output, or the literal "unknown"
+#                       after a failed query so the record can never be
+#                       read as a clean zero
+#   FUNNEL_ACTION     - funnel-summary only: what the workflow did
+#                       about the window ("none", "issue", "comment");
+#                       defaults to "unknown"
 #   GITHUB_STEP_SUMMARY - set by the Actions runner; patrol-summary,
-#                       liveness-summary and audit-tracker-closes
-#                       append their tables to this file when it is
-#                       set
+#                       liveness-summary, funnel-summary and
+#                       audit-tracker-closes append their tables to
+#                       this file when it is set
 #
 # list-runs exit status: 0 on a successful query whether or not any runs
 # were found (an empty window is a clean window, not a failure), 1 on a
@@ -290,6 +321,11 @@
 # first so the failure stays grep-able, then the exit status carries it
 # to the job conclusion for an if: always() step - the same contract
 # patrol-summary holds).
+# funnel-summary exit status: 0 when FUNNEL_STATUS is "pass" or
+# "stale", 1 on "query_error" or any other value (the record is emitted
+# first so the failure stays grep-able, then the exit status carries it
+# to the job conclusion for an if: always() step - the same contract
+# patrol-summary and liveness-summary hold).
 # audit-tracker-closes exit status: 0 on a successful audit (clean or
 # with historical violations), 1 on a failed query (a dead query must
 # never read as a clean audit) or a possibly-truncated comment page
@@ -1044,6 +1080,45 @@ EOF4
       exit 1
     fi
     ;;
+  funnel-summary)
+    # The structured outcome record for the funnel job (issue #1287's
+    # script half, the liveness-summary shape), keyed on FUNNEL_STATUS
+    # not the stale count alone: the count cannot distinguish a clean
+    # window from a dead query, and keying on the count is exactly how
+    # a failed query reads as clean. The record is emitted first (so a
+    # failure is still grep-able), then the exit status carries it to
+    # the job conclusion for an if: always() step - the same contract
+    # patrol-summary holds for the patrol job and liveness-summary for
+    # the liveness job. "stale" exits 0: a stale help-wanted tracker is
+    # the mode's detected state (the alarm branch belongs to the
+    # workflow's issue/comment steps, the same distinction
+    # patrol-summary draws for burst and liveness-summary for late),
+    # not a funnel-job failure.
+    require REPOSITORY
+    require FUNNEL_STATUS
+    require STALE_COUNT
+    status="${FUNNEL_STATUS}"
+    case "$status" in
+      pass|stale) level='info' ;;
+      query_error) level='error' ;;
+      *) level='error'; status='query_error' ;;
+    esac
+    action="${FUNNEL_ACTION:-unknown}"
+    printf 'FUNNEL_SUMMARY: {"level":"%s","status":"%s","stale_count":"%s","action":"%s","repository":"%s"}\n' \
+      "$level" "$status" "$(json_escape "$STALE_COUNT")" \
+      "$(json_escape "$action")" "$(json_escape "$REPOSITORY")"
+    summary_table="## Marketplace Contribute Funnel
+
+| Metric | Value |
+|--------|-------|
+| Status | ${status} |
+| Stale trackers | ${STALE_COUNT} |
+| Action | ${action} |"
+    write_step_summary "$summary_table"
+    if [ "$status" != "pass" ] && [ "$status" != "stale" ]; then
+      exit 1
+    fi
+    ;;
   audit-tracker-closes)
     # The post-hoc observer of the tracker's close contract (the
     # console-kb spec 9 port): a closed burst-tracking issue is
@@ -1211,7 +1286,7 @@ EOF5
     write_step_summary "$audit_table"
     ;;
   *)
-    echo "startup_failure_patrol.sh: unknown mode '$mode' (expected list-runs|patrol-body|check-liveness|check-issue-urls|select-tracker|clean-window-body|patrol-summary|liveness-summary|audit-tracker-closes)" >&2
+    echo "startup_failure_patrol.sh: unknown mode '$mode' (expected list-runs|patrol-body|check-liveness|check-issue-urls|select-tracker|clean-window-body|patrol-summary|liveness-summary|funnel-summary|audit-tracker-closes)" >&2
     exit 1
     ;;
 esac
