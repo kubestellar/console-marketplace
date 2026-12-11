@@ -33,22 +33,30 @@ PR. It runs in the existing `node --test 'tests/**/*.test.mjs'` step of
 Python Unit Tests, so a PR that adds a `schedule:` block with no list edits
 sees the failures on its own checks.
 
-**Current state: warning-only (the grace period).** The owner ruled "do it,
-as a warning-only gate first (one release), then enforce", so the suite's
-`WARNING_ONLY` constant is `true`: a derived mismatch prints a `::warning::`
-workflow annotation and the suite stays green. The annotations are visible
-on the PR's test run (and in its check logs) the moment any list drifts, so
-treat every `scheduled-workflow drift gate (warning-only per #1200)`
-warning as a real finding to fix in the same PR, not a note to ignore.
+**Current state: enforced (the grace period has closed).** The owner ruled
+"do it, as a warning-only gate first (one release), then enforce"; the
+grace-period window closed 2026-12-11 when the owner approved the flip on
+[#1200](https://github.com/kubestellar/console-marketplace/issues/1200)
+(`/hive approve` on the window-state record: 13 consecutive green Python
+Unit Tests main runs carrying the suite since the #1252 landing, spanning
+two days; the tree verified flip-clean with zero present mismatches; and
+the tap sibling's identical flip already landed as
+[kubestellar/homebrew-tap#946](https://github.com/kubestellar/homebrew-tap/pull/946)
+under the same ruling). The suite's `WARNING_ONLY` constant is `false`: a
+derived mismatch now fails the check that carries it, on the PR that causes
+it. A `::warning::` annotation named `scheduled-workflow drift gate
+(warning-only per #1200)` can no longer appear on a current run; if one
+shows in an old log it is history, not a live signal.
 
-**Enforcement (the flip, not yet done):** after one green release window on
-`main`, flip `const WARNING_ONLY = true;` to `false` in the test file - that
-one line turns every case into a hard failure with no test-body edits. The
-last test in the suite pins the switch's presence and boolean form so the
-ratchet cannot be silently disarmed. Until that flip lands, this issue stays
-open to track it; the flip itself is tracked on
-[#1200](https://github.com/kubestellar/console-marketplace/issues/1200),
-where the grace period and the one-release condition were ruled.
+The responder contract is unchanged by the flip: a mismatch was a finding
+to fix in the same PR when it was a warning, and it still is now that it
+is red - not a note to ignore.
+
+**Enforcement (landed).** The flip was the ruled one line - `const
+WARNING_ONLY = true;` to `false` in the test file - which turns every
+derived case into a hard failure with no test-body edits. The last test in
+the suite pins the switch's presence and boolean form so the ratchet cannot
+be silently disarmed, in either direction.
 
 ## Recording the Incident
 
