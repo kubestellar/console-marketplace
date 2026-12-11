@@ -183,6 +183,7 @@ def _iter_run_blocks(workflow: Path):
                 break
             site = f"{workflow.name}: {step_name or f'run #{run_index}'}"
             yield site, "\n".join(body)
+            continue
         i += 1
 
 
@@ -192,7 +193,14 @@ def collect_copies(root: Path) -> dict[str, list[tuple[str, str]]]:
     copies: dict[str, list[tuple[str, str]]] = defaultdict(list)
     if not workflow_dir.is_dir():
         return copies
-    for workflow in sorted(workflow_dir.glob("*.yml")):
+    # ``*.lock.yml`` files are gh-aw COMPILED artifacts ("DO NOT
+    # EDIT", regenerated from their sources): a divergence between
+    # two locks is a compiler-version or source difference, never
+    # hand drift (docs #7892's exclusion; this tree carries none
+    # today, the filter keeps it that way).
+    for workflow in sorted(
+        p for p in workflow_dir.glob("*.yml") if not p.name.endswith(".lock.yml")
+    ):
         for site, body in _iter_run_blocks(workflow):
             for statement in _split_statements(body):
                 normalized = _normalize(statement)
@@ -231,17 +239,27 @@ def _identity_key(normalized: str) -> str:
 # The workflows-lane rewiring (the second half of Option A, this PR)
 # replaced the four dedup sites with select-tracker invocations and
 # emptied the dedup-selection pair. One accepted divergence remains,
-# pinned here: the gh-issue-create label sets, where the patrol's two
-# create steps add ``lifecycle/frozen`` to the shared
+# pinned here: the gh-issue-create label sets, where the patrol's
+# create step adds ``lifecycle/frozen`` to the shared
 # ``workflow-failure,bug`` base (a frozen tracker's flap history is the
 # patrol's own 2026-12-07/08 class, #1171 -> #1185 -> #1192 -> #1238)
 # while the monitor's create step deliberately does not (its issues
 # close themselves on recovery). The pair is the accepted state, not a
 # regression: the same-key shapes differ only in that label literal.
+#
+# Site-name correction (issue #1290, the docs #7892 lineage): the pin
+# below previously read ("Check for existing open issue", "List
+# startup_failure runs in the lookback window") - names produced by
+# the walker's terminator-line skip, which attributed every statement
+# past a workflow's first run block to that first block's step name.
+# The pair it was suppressing is the two CREATE steps the rationale
+# above describes; the pin now names them, and the walker now
+# attributes sites correctly (the docs #7892 fix: no terminator-line
+# skip, no self-pairs, no compiled lock files in scope).
 KNOWN_DIVERGENCES: set[tuple[str, str]] = {
     (
-        "workflow-failure-issue.yml: Check for existing open issue",
-        "startup-failure-patrol.yml: List startup_failure runs in the lookback window",
+        "workflow-failure-issue.yml: Open new issue",
+        "startup-failure-patrol.yml: Open new issue",
     ),
 }
 
@@ -261,6 +279,13 @@ def check_all(root: Path) -> list[str]:
         variants = sorted(texts.items())
         first_text, first_sites = variants[0]
         for other_text, other_sites in variants[1:]:
+            # A step cannot drift against itself: two same-shaped
+            # statements inside ONE run block are sibling commands of
+            # one step, not copies at two sites (docs #7892's audited
+            # shape: a step's own label-create pair reported as a
+            # drifted copy of the step with itself).
+            if first_sites[0] == other_sites[0]:
+                continue
             pair = (first_sites[0], other_sites[0])
             if pair in KNOWN_DIVERGENCES:
                 continue
