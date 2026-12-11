@@ -243,3 +243,60 @@ test('the outcome-record wiring state cannot lie in either direction', () => {
     );
   }
 });
+test('the ruled-stub replay arm stays recorded with its landed state (issue #1297)', () => {
+  // The Auto-QA re-file clock on #1251's seven-day suppression expired
+  // 2026-12-16T07:21:37Z; option (b) (PR #1298) landed the permanent
+  // ruled-stub disposition arm on 2026-12-11, before the first scan past
+  // the expiry, so the predicted re-file NEVER fires and the record must
+  // say so: a reader triaging a fresh installability issue must be told
+  // the expected shape (the skip line) and that a filing means a
+  // non-placeholder finding or a failing arm, not the ruled stub state.
+  // The both-directions shape (the #1299 flip lesson): the runbook
+  // paragraph and this pin flip together - the prediction-era record
+  // ("re-files predictably") must not survive the landed arm.
+  const section = funnelSection();
+  assert.ok(section, 'the funnel section must exist');
+  assert.match(
+    section.replace(/\s+/g, ' '),
+    /cannot re-file it: the ruled-stub replay arm landed/,
+    'the Current-state note must record the landed arm, not the pre-#1298 prediction: the re-file clock is closed and the record that says otherwise is stale',
+  );
+  assert.doesNotMatch(
+    section.replace(/\s+/g, ' '),
+    /re-files predictably/,
+    'the pre-#1298 prediction wording must be gone: PR #1298 landed before the window expired, so the re-file never fires and the prediction-era record is a doc lie',
+  );
+  assert.match(
+    section,
+    /2026-12-16T07:21:37Z/,
+    'the record must keep the suppression-expiry instant: it is the boundary the arm makes moot, and the audit trail for why the arm landed when it did',
+  );
+  assert.match(
+    section,
+    /#1298/,
+    'the record must cite PR #1298, the change that landed the arm (option (b) of issue #1297)',
+  );
+  // The workflow-side contract: the arm's skip line is the greppable
+  // evidence trail, and the marker string is the data-side key. Both
+  // must stay present for the runbook's expected-shape text to be true.
+  // The Auto-QA workflow, not the patrol workflow: the dedup lives in
+  // marketplace-auto-qa.yml (the patrol workflow has no issue-creation
+  // path), so read it here rather than reuse the suite's `workflow`
+  // constant.
+  const autoQaWorkflow = readFileSync(
+    new URL('../.github/workflows/marketplace-auto-qa.yml', import.meta.url),
+    'utf8',
+  );
+  assert.match(
+    autoQaWorkflow,
+    /Skipping ruled-stub replay/,
+    'the Auto-QA workflow must keep the skip line the runbook names as the expected run-log shape',
+  );
+  // The disposition path for a filing that DOES appear: investigate
+  // before re-litigating the stub ruling.
+  assert.match(
+    section.replace(/\s+/g, ' '),
+    /investigate before re-litigating the stub ruling/,
+    'the record must carry the fresh-filing disposition: a post-2026-12-11 installability issue is a non-placeholder finding or a failing arm, and the reader must be told to investigate it rather than re-close it as the ruled stub state',
+  );
+});
