@@ -381,7 +381,7 @@ policy_cutoff_epoch_ms() {
       [ -n "$policy_id" ] || continue
       detail_tsv="$("$gh_bin" api \
         "repos/${repository}/actions/policies/${policy_id}" \
-        --jq "[.created_at, .enforcement, ([(.rules // []) | map(select(.type == \"restrict_action_events\") | (.parameters.allowed_events // []) | .[] | .[] | select(. == \"${PATROL_EVENT}\")] | join(\"\"))] | @tsv" 2>/dev/null || true)"
+        --jq "[.created_at, .enforcement, ([(.rules // []) | map(select(.type == \"restrict_action_events\") | (.parameters.allowed_events // []) | .[]) | .[] | select(. == \"${PATROL_EVENT}\")] | join(\"\"))] | @tsv" 2>/dev/null || true)"
       if [ -n "$detail_tsv" ]; then
         local pol_created pol_enforcement allows
         pol_created="$(printf '%s' "$detail_tsv" | cut -f1)"
