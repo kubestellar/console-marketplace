@@ -570,7 +570,7 @@ jobs:
 
     def test_node_test_runner_reads_suite_source_pins(self):
         # Regression test for the issue #1270 instance shape: a workflow
-        # whose run: body invokes `node --test` over tests/*.test.mjs
+        # whose run: body invokes `node --test` over tests/**/*.test.mjs
         # depends on every source path those suites read as drift pins -
         # the workflow YAML, runbooks and README literals in their
         # readFileSync/new URL calls. A filter that lists only scripts/
@@ -615,6 +615,64 @@ jobs:
         )
         (self.root / ".github/workflows/demo.yml").write_text(
             WORKFLOW.format(push_paths=_paths(*full), pr_paths=_paths(*full)).replace(
+                "      - run: bash scripts/run_it.sh\n",
+                "      - run: node --test 'tests/**/*.test.mjs'\n",
+            )
+        )
+        self.assertEqual(gate.check_all(self.root), [])
+
+    def test_nested_node_suite_reads_are_derived(self):
+        # Regression test for issue #1279: the runner's invocation names
+        # ``tests/**/*.test.mjs``, and Node's globstar collects suites
+        # nested under a tests/ subdirectory, so the gate must derive
+        # their source reads too. NODE_TEST_GLOB previously carried the
+        # single-star form (``tests/*.test.mjs``), which scanned
+        # top-level files only: a nested suite ran in CI (the runner
+        # globstar selects it) while the gate stayed green on the very
+        # filter omissions that suite's reads should have flagged - the
+        # gate modeling a narrower runner than the one that runs.
+        (self.root / "tests/sub").mkdir(parents=True)
+        (self.root / "tests/sub/nested.test.mjs").write_text(
+            "import { readFileSync } from 'node:fs';\n"
+            "const rb = readFileSync("
+            "new URL('../../runbooks/hidden-gap.md', import.meta.url), 'utf8');\n"
+        )
+        (self.root / "runbooks").mkdir()
+        (self.root / "runbooks/hidden-gap.md").write_text("# gap\n")
+        (self.root / ".github/workflows/demo.yml").write_text(
+            WORKFLOW.format(
+                push_paths=_paths("scripts/**", "tests/**", ".github/workflows/demo.yml"),
+                pr_paths=_paths("scripts/**", "tests/**", ".github/workflows/demo.yml"),
+            ).replace(
+                "      - run: bash scripts/run_it.sh\n",
+                "      - run: node --test 'tests/**/*.test.mjs'\n",
+            )
+        )
+        missing = {v.split("does not cover ")[1] for v in gate.check_all(self.root)}
+        self.assertIn("runbooks/hidden-gap.md", missing)
+        # The same workflow passes once the read source is named (the
+        # full set the WORKFLOW template's own steps reference).
+        (self.root / ".github/workflows/demo.yml").write_text(
+            WORKFLOW.format(
+                push_paths=_paths(
+                    "scripts/**",
+                    "tests/**",
+                    "runbooks/**",
+                    ".toolrc",
+                    "requirements-dev.txt",
+                    ".github/actions/local-thing/**",
+                    ".github/workflows/demo.yml",
+                ),
+                pr_paths=_paths(
+                    "scripts/**",
+                    "tests/**",
+                    "runbooks/**",
+                    ".toolrc",
+                    "requirements-dev.txt",
+                    ".github/actions/local-thing/**",
+                    ".github/workflows/demo.yml",
+                ),
+            ).replace(
                 "      - run: bash scripts/run_it.sh\n",
                 "      - run: node --test 'tests/**/*.test.mjs'\n",
             )
