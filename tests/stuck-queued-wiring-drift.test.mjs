@@ -275,3 +275,146 @@ test('the README runbooks table indexes the stuck-queued row with its unwired st
     );
   }
 });
+
+// ── The outcome record carries the stuck window (issue #1317) ──
+// One patrol run measures TWO windows - the burst window (list-runs) and
+// the run-that-never-starts window (the "Check for stuck queued runs"
+// step this suite pins above) - and the patrol job's
+// STARTUP_FAILURE_PATROL_SUMMARY record must carry both, or a detected
+// stuck window reads as a passing patrol in the one grep-able line a log
+// pipeline or incident timeline can find (the console sibling's #25736
+// finding, closed by #25737; the same class landed here with the #1313
+// wiring). The record half (the mode's stuck legs) is script-side and
+// landed; the env bindings that feed it are workflow-side, so this
+// constant records the wiring state the same way the suite's other
+// both-directions pins do: while the summary step binds no STUCK_ env,
+// the constant is false and the pins below hold the record-half state
+// only; the wiring PR (the exact env lines specced on #1317) flips it
+// to true in the same change it lands the bindings, and the
+// bindings-present pin then fails if either half ever drifts alone
+// (the #25697 convention the console sibling used for its own flip).
+const SUMMARY_STEP_BINDS_STUCK_LEGS = false;
+
+const runbookIncidentClass = readFileSync(
+  new URL('../runbooks/scheduled-scan-alert-gap/incident-class.md', import.meta.url),
+  'utf8',
+);
+
+const patrolJobSummaryStep = () =>
+  workflow
+    .split('- name: Write patrol outcome record', 2)[1]
+    ?.split('\n      - name: ', 1)[0] ?? '';
+
+test('the patrol-summary mode ships the stuck legs the record documents', () => {
+  // The record half (issue #1317's script half): the mode must emit the
+  // stuck_status/stuck_run_count keys, default them to the literal
+  // unknown when unbound (never clean/0), and exit 1 on a stuck
+  // query_error. The shell regression suite (the patrol-summary section
+  // of scripts/test_startup_failure_patrol.sh) holds the full contract;
+  // these pins hold only that the legs exist in the mode the runbook
+  // paragraph now describes, so the doc cannot claim legs the record
+  // does not carry.
+  assert.match(
+    script,
+    /stuck_status/,
+    'the patrol-summary mode must carry the stuck_status leg (issue #1317): the runbook\'s outcome-record paragraph describes a two-window record',
+  );
+  assert.match(
+    script,
+    /STUCK_RUN_COUNT:-unknown/,
+    'the stuck_run_count leg must default to the literal unknown, never 0: an absent measurement cannot read as a clean stuck window (the same polarity rule RUN_COUNT\'s unknown carries)',
+  );
+});
+
+test('the runbook\'s outcome-record paragraph describes the two-window record', () => {
+  // The incident-class page's "The patrol run leaves a record" paragraph
+  // is the how-to-read surface for the record; it must say the record
+  // carries both windows and name the stuck legs' vocabulary, or a
+  // responder grepping a run log cannot interpret a stuck_status value.
+  const paragraph = runbookIncidentClass
+    .split('**The patrol run leaves a record.**', 2)[1]
+    ?.split('\n\n**', 1)[0] ?? '';
+  assert.match(
+    paragraph.replace(/\s+/g, ' '),
+    /carries both windows/,
+    'the outcome-record paragraph must say the record carries both windows (issue #1317): a one-window description is the doc half of the gap the stuck legs close',
+  );
+  assert.match(
+    paragraph.replace(/\s+/g, ' '),
+    /stuck_status/,
+    'the paragraph must name the stuck_status leg so a reader grepping a run log knows the vocabulary',
+  );
+  assert.match(
+    paragraph.replace(/\s+/g, ' '),
+    /never a clean window/,
+    'the paragraph must keep the absent-measurement rule: an unknown stuck leg is never a clean window, the polarity a log pipeline depends on',
+  );
+});
+
+test('the stuck-queued section records the two-window record alongside its wiring paragraph', () => {
+  // The detector-classes page's stuck-queued section is the class's own
+  // record; the outcome-record sentence names where the stuck window's
+  // measurement goes (the patrol summary record), so a reader of the
+  // section knows the measurement does not die in the step log.
+  const section = stuckSection();
+  assert.ok(section, 'the stuck-queued section must exist');
+  assert.match(
+    section.replace(/\s+/g, ' '),
+    /outcome record carries this window too/,
+    'the stuck-queued section must record that the patrol outcome record carries this window (issue #1317), the same both-directions shape the workflow-half paragraph carries',
+  );
+});
+
+test('SLO 20\'s status note names the two-window record', () => {
+  const note = slo
+    .split('## Reviewing These SLOs', 2)[0]
+    .split('- **SLO 20**', 2)[1];
+  assert.ok(
+    note,
+    'the SLO Status Notes must keep the SLO 20 bullet the record clause rides',
+  );
+  const noteBody = note.split('- **SLO')[0];
+  assert.match(
+    noteBody.replace(/\s+/g, ' '),
+    /STARTUP_FAILURE_PATROL_SUMMARY.*carries this window alongside the burst window/,
+    'the SLO 20 note must record that the patrol summary carries the stuck window alongside the burst window (issue #1317)',
+  );
+});
+
+test('the summary step binds the stuck legs when the wiring lands (the #25697 flip shape)', () => {
+  // The both-directions core of the workflow half: while
+  // SUMMARY_STEP_BINDS_STUCK_LEGS is false, the summary step must NOT
+  // bind the stuck env (a binding over an unflipped constant is a
+  // half-landed state the flip must land as one unit); once the wiring
+  // PR flips the constant to true, the same pin demands both bindings
+  // plus the stuck step's outputs write, so neither half can drift
+  // alone. The exact replacement lines are specced on the issue.
+  const step = patrolJobSummaryStep();
+  const bindsStatus = /STUCK_STATUS:\s*\$\{\{ steps\.stuck\.outputs\.status \|\| 'unknown' \}\}/.test(step);
+  const bindsCount = /STUCK_RUN_COUNT:\s*\$\{\{ steps\.stuck\.outputs\.count \|\| 'unknown' \}\}/.test(step);
+  if (SUMMARY_STEP_BINDS_STUCK_LEGS) {
+    assert.ok(
+      bindsStatus,
+      'SUMMARY_STEP_BINDS_STUCK_LEGS is true but the summary step does not bind STUCK_STATUS from the stuck step\'s outputs; land the binding or flip the constant back, together (issue #1317)',
+    );
+    assert.ok(
+      bindsCount,
+      'SUMMARY_STEP_BINDS_STUCK_LEGS is true but the summary step does not bind STUCK_RUN_COUNT from the stuck step\'s outputs; land the binding or flip the constant back, together (issue #1317)',
+    );
+    assert.match(
+      workflow,
+      /id: stuck/,
+      'SUMMARY_STEP_BINDS_STUCK_LEGS is true but the stuck step has no id: stuck, so the bindings cannot read its outputs (issue #1317)',
+    );
+    assert.match(
+      workflow.split('Check for stuck queued runs', 2)[1]?.split('\n      - name: ', 1)[0] ?? '',
+      />> "\$GITHUB_OUTPUT"/,
+      'SUMMARY_STEP_BINDS_STUCK_LEGS is true but the stuck step does not write its outputs to $GITHUB_OUTPUT before its alarm branch (issue #1317)',
+    );
+  } else {
+    assert.ok(
+      !bindsStatus && !bindsCount,
+      'startup-failure-patrol.yml\'s summary step binds STUCK_STATUS/STUCK_RUN_COUNT but SUMMARY_STEP_BINDS_STUCK_LEGS is false: flip the constant to true in the same change (the #25697 convention; issue #1317)',
+    );
+  }
+});

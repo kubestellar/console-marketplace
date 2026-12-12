@@ -120,10 +120,11 @@
 #     The structured outcome record for every patrol run (the port of
 #     console-kb's spec 8 patrol-summary mode): a single-line
 #     STARTUP_FAILURE_PATROL_SUMMARY: {json} record with fixed keys
-#     (level, status, run_count, lookback_hours, action) on stdout
-#     plus the bounded $GITHUB_STEP_SUMMARY table when that variable
-#     is set - the same record/table split the repo's other CI summary
-#     scripts (fuzz_summary.py, validate_json_summary.py,
+#     (level, status, run_count, stuck_status, stuck_run_count,
+#     lookback_hours, action) on stdout plus the bounded
+#     $GITHUB_STEP_SUMMARY table when that variable is set - the same
+#     record/table split the repo's other CI summary scripts
+#     (fuzz_summary.py, validate_json_summary.py,
 #     registry_drift_summary.py) follow, via scripts/step_summary_io.py.
 #     Meant for the workflow's final if: always() step so the record
 #     appears on every exit path: the patrol is the only detector for
@@ -132,7 +133,20 @@
 #     grep-able behind. Reads PATROL_STATUS (pass|burst|query_error)
 #     and RUN_COUNT (the list step's count, or the literal "unknown"
 #     after a failed query so the record can never be read as a clean
-#     zero) and the optional PATROL_ACTION.
+#     zero) and the optional PATROL_ACTION. The record carries TWO
+#     windows, because one patrol run measures two: the burst window
+#     above and the run-that-never-starts window (the stuck step,
+#     issue #1317, the port of console #25736/#25737). The stuck legs
+#     read the optional STUCK_STATUS (clean|stuck|query_error) and
+#     STUCK_RUN_COUNT; an absent measurement stays the literal
+#     "unknown" on both - never "clean"/"0", the same polarity rule
+#     RUN_COUNT's "unknown" carries - so a future workflow edit that
+#     drops the bindings cannot read every patrol as an all-clear for
+#     the stuck class. A stuck detection is an info-level incident
+#     marker (exit 0: the alarm exit belongs to the stuck step that
+#     filed the tracker); a stuck query_error sets the level to
+#     "error" and exits 1 so the if: always() summary step cannot wash
+#     the stuck step's own red out.
 #   startup_failure_patrol.sh liveness-summary
 #     The structured outcome record for the liveness job's runs (issue
 #     #1281; the same contract patrol-summary holds for the patrol
@@ -1060,6 +1074,19 @@ EOF4
     # count is exactly how a failed query reads as clean. The record is
     # emitted first (so a failure is still grep-able), then the exit
     # status carries it to the job conclusion for an if: always() step.
+    #
+    # The record carries TWO windows, because one patrol run measures
+    # two: the startup_failure burst window (list-runs, the
+    # status/run_count legs) and the run-that-never-starts window
+    # (stuck-queued-count, the "Check for stuck queued runs" step,
+    # issue #1317 - the port of console #25736/#25737's stuck legs).
+    # The stuck legs are optional and additive: a caller that binds no
+    # STUCK_STATUS/STUCK_RUN_COUNT (a by-hand run, the mode's own
+    # tests, a sibling port that has not wired them yet) gets its
+    # exact previous field set plus stuck legs defaulting to the
+    # literal "unknown" - never "clean"/"0" - so an absent measurement
+    # can never read as a measured clean window, the same polarity
+    # rule RUN_COUNT's "unknown" carries for the burst leg.
     require REPOSITORY
     require PATROL_STATUS
     require RUN_COUNT
@@ -1069,9 +1096,26 @@ EOF4
       query_error) level='error' ;;
       *) level='error'; status='query_error' ;;
     esac
+    # The stuck window's legs (issue #1317): STUCK_STATUS vocabulary
+    # clean|stuck|query_error mirrors PATROL_STATUS's
+    # pass|burst|query_error with clean playing pass's role and stuck
+    # playing burst's (the detected state, an info-level incident
+    # marker, not a summary-step failure - the alarm exit belongs to
+    # the stuck step that filed the tracker). An unexpected value is
+    # treated as query_error, the same coercion PATROL_STATUS applies,
+    # so a typo in the workflow's env wiring can never read as clean.
+    stuck_status="${STUCK_STATUS:-unknown}"
+    case "$stuck_status" in
+      clean|stuck) ;;
+      query_error) level='error' ;;
+      unknown) ;;
+      *) level='error'; stuck_status='query_error' ;;
+    esac
+    stuck_run_count="${STUCK_RUN_COUNT:-unknown}"
     action="${PATROL_ACTION:-unknown}"
-    printf 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"%s","status":"%s","run_count":"%s","lookback_hours":"%s","action":"%s","repository":"%s"}\n' \
+    printf 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"%s","status":"%s","run_count":"%s","stuck_status":"%s","stuck_run_count":"%s","lookback_hours":"%s","action":"%s","repository":"%s"}\n' \
       "$level" "$status" "$(json_escape "$RUN_COUNT")" \
+      "$(json_escape "$stuck_status")" "$(json_escape "$stuck_run_count")" \
       "$(json_escape "$lookback_hours")" "$(json_escape "$action")" \
       "$(json_escape "$REPOSITORY")"
     summary_table="## Startup Failure Patrol
@@ -1080,10 +1124,22 @@ EOF4
 |--------|-------|
 | Status | ${status} |
 | Runs in window | ${RUN_COUNT} |
+| Stuck-queued status | ${stuck_status} |
+| Runs stuck queued | ${stuck_run_count} |
 | Lookback (h) | ${lookback_hours} |
 | Action | ${action} |"
     write_step_summary "$summary_table"
     if [ "$status" != "pass" ] && [ "$status" != "burst" ]; then
+      exit 1
+    fi
+    # A dead stuck query must red this step too: the summary step runs
+    # if: always() and could otherwise wash the stuck step's own red
+    # out by exiting 0 over a record whose stuck_status is query_error
+    # - the same reason PATROL_STATUS=query_error returns 1 above. A
+    # detected stuck window (stuck_status: stuck) exits 0 here: the
+    # stuck step already exited 1 after filing or commenting the
+    # tracker, and the record is the marker, not a second alarm.
+    if [ "$stuck_status" = "query_error" ]; then
       exit 1
     fi
     ;;

@@ -1003,5 +1003,24 @@ the Summary-tab table on every exit path - clean window, burst, or dead
 query - because the patrol is the only detector for its class and a
 silently skipped or failing run would otherwise leave nothing grep-able
 behind. `PATROL_STATUS` keys on the list step's outcome rather than its
-count, so a failed query can never read as a clean window.
+count, so a failed query can never read as a clean window. **The record
+carries both windows** (issue
+[#1317](https://github.com/kubestellar/console-marketplace/issues/1317),
+the port of console #25736/#25737): one patrol run measures the burst
+window above AND the run-that-never-starts window (the [stuck-queued
+section](detector-classes.md#a-run-that-starts-but-never-leaves-queued-stuck-queued-class)'s
+`Check for stuck queued runs` step), so the record reads
+`{"status":"<burst>","run_count":"<burst>","stuck_status":"<clean|stuck|query_error|unknown>","stuck_run_count":"<N|unknown>",...}`:
+`stuck_status: stuck` with a non-zero `stuck_run_count` marks the detected
+incident (level `info`, the same encoding a detected burst carries - the
+tracker the stuck step filed or commented on is the alarm); `stuck_status:
+query_error` sets the record's level to `error` and exits the summary step
+1 (the dead-query polarity: the stuck step already red its own exit, and
+the `if: always()` summary step must not wash that red out); `unknown` on
+either stuck leg means no stuck measurement was bound in that run's wiring
+- never a clean window, the same absent-measurement polarity
+`run_count`'s literal `unknown` carries. Reading the record: a green patrol
+job with `stuck_status: stuck` is the patrol working; a red one is either
+a dead query on either window (`status: query_error` or `stuck_status:
+query_error`) or the stuck step's own alarm exit after filing.
 

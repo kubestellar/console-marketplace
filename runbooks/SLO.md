@@ -327,7 +327,14 @@ aspirational, already-healthy state:
   coverage), and the `tests/stuck-queued-wiring-drift.test.mjs`
   both-directions pins hold this note, the row above and the runbook
   paragraph to the wired state, so the unwired caveat can never
-  silently return.
+  silently return. The patrol's `STARTUP_FAILURE_PATROL_SUMMARY`
+  record carries this window alongside the burst window (issue
+  [#1317](https://github.com/kubestellar/console-marketplace/issues/1317),
+  the port of console #25736/#25737): `stuck_status`/`stuck_run_count`
+  ride the record, `stuck_status: stuck` marks a detected incident at
+  level `info`, a stuck `query_error` reds the summary step, and an
+  unbound leg stays the literal `unknown` - never `clean` - so the
+  measurement the stuck step takes cannot die in its step log.
 
 ## Reviewing These SLOs
 

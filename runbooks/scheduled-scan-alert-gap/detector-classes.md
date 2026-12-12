@@ -379,6 +379,20 @@ zombie reds the patrol job instead of dying in the step log.
 the wired state in both directions, the same shape it held the
 unwired state with.
 
+**The patrol's outcome record carries this window too (issue
+[#1317](https://github.com/kubestellar/console-marketplace/issues/1317)).**
+The patrol job's `STARTUP_FAILURE_PATROL_SUMMARY` record describes two
+windows, not one: the burst window (`status`/`run_count`) and this stuck
+window (`stuck_status`/`stuck_run_count`, the script half of #1317 - the
+port of console #25736/#25737). The stuck step writes its measurement to
+`$GITHUB_OUTPUT` before its alarm branch (workflow half, specced on
+#1317 for a workflows-capable lane), and the summary step's env binds
+`STUCK_STATUS`/`STUCK_RUN_COUNT` from those outputs, so a detected zombie
+run records `stuck_status: stuck` with the non-zero count instead of a
+passing patrol. Both legs default to the literal `unknown` when unbound -
+never `clean`/`0` - so a workflow edit that drops the bindings cannot
+read every patrol as an all-clear for this class.
+
 ### Detecting it manually
 
 ```bash
