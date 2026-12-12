@@ -379,6 +379,19 @@ zombie reds the patrol job instead of dying in the step log.
 the wired state in both directions, the same shape it held the
 unwired state with.
 
+**The outcome record carries both legs (issue #1317).** The patrol's
+`STARTUP_FAILURE_PATROL_SUMMARY` line now describes both windows a run
+measures, not just the burst one: `stuck_status`
+(`clean`/`stuck`/`query_error`) and `stuck_run_count` sit beside the
+burst window's `status`/`run_count`. Read `status: pass` with
+`stuck_status: stuck` as a detected zombie window, never as an
+all-clear; read `unknown` on either stuck leg as "not measured", never
+as `clean`/`0`; and read `stuck_status: query_error` as the dead-query
+state that exits the summary step non-zero. The workflow publishes these
+legs from the stuck step's `count=`/`status=` outputs before its alarm
+branch, so a detected zombie is recorded even though the step's own
+exit 1 already reds the job.
+
 ### Detecting it manually
 
 ```bash

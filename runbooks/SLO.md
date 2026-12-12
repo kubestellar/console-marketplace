@@ -327,7 +327,13 @@ aspirational, already-healthy state:
   coverage), and the `tests/stuck-queued-wiring-drift.test.mjs`
   both-directions pins hold this note, the row above and the runbook
   paragraph to the wired state, so the unwired caveat can never
-  silently return.
+  silently return. The patrol's outcome record carries both legs now
+  (`stuck_status`/`stuck_run_count` beside the burst
+  `status`/`run_count`; issue
+  [#1317](https://github.com/kubestellar/console-marketplace/issues/1317)),
+  so a detected stuck window can no longer record a passing patrol: read
+  `stuck_status: stuck` as a detection, `unknown` as not measured (never
+  as an all-clear) and `query_error` as the dead-query state.
 
 ## Reviewing These SLOs
 

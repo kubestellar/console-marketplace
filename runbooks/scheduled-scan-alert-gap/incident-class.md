@@ -1005,3 +1005,17 @@ silently skipped or failing run would otherwise leave nothing grep-able
 behind. `PATROL_STATUS` keys on the list step's outcome rather than its
 count, so a failed query can never read as a clean window.
 
+**The outcome record carries both legs.** One patrol run measures two
+windows now: the `pull_request_target` `startup_failure` burst window
+(`status`, `run_count`) and the run-that-never-starts window the stuck
+step counts (`stuck_status`: `clean`/`stuck`/`query_error`, and
+`stuck_run_count`). Read both legs together. A `status: pass` with
+`stuck_status: stuck` is a detected zombie run, not an all-clear: the
+stuck step reds the job and files or comments the tracker, and the record
+marks the detection at info level (the alarm exit belongs to the step
+that filed the tracker, the same polarity a detected burst carries). An
+unbound leg reads the literal `unknown`, never `clean`/`0`, so a record
+that omits the stuck window can never be read as an all-clear for it;
+`stuck_status: query_error` is the dead-query state, sets the record
+level to error and exits the summary step non-zero.
+

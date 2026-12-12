@@ -132,7 +132,13 @@
 #     grep-able behind. Reads PATROL_STATUS (pass|burst|query_error)
 #     and RUN_COUNT (the list step's count, or the literal "unknown"
 #     after a failed query so the record can never be read as a clean
-#     zero) and the optional PATROL_ACTION.
+#     zero) and the optional PATROL_ACTION. The record also carries the
+#     second window a patrol run measures - the run-that-never-starts
+#     window the stuck step counts (issue #1317, the console #25736
+#     class) - as the stuck_status/stuck_run_count legs read from the
+#     optional STUCK_STATUS/STUCK_RUN_COUNT: absent means the literal
+#     "unknown", never "clean"/"0", so a dropped binding can never turn
+#     every patrol run into an all-clear for the stuck class.
 #   startup_failure_patrol.sh liveness-summary
 #     The structured outcome record for the liveness job's runs (issue
 #     #1281; the same contract patrol-summary holds for the patrol
@@ -300,6 +306,17 @@
 #   PATROL_ACTION     - patrol-summary only: what the workflow did
 #                       about the window ("none", "issue", "comment",
 #                       "clean_window"); defaults to "unknown"
+#   STUCK_STATUS      - patrol-summary only: the stuck step's outcome
+#                       ("clean", "stuck" - the detected state, not a
+#                       patrol failure - or "query_error"); optional,
+#                       and absent means the record carries the literal
+#                       "unknown", never "clean". A value outside the
+#                       vocabulary is treated as "query_error", never as
+#                       pass.
+#   STUCK_RUN_COUNT   - patrol-summary only: the stuck step's count
+#                       output; optional, and absent means the literal
+#                       "unknown" so the record can never be read as a
+#                       clean zero
 #   LIVENESS_STATUS   - liveness-summary only: "pass" (the check
 #                       succeeded, zero late workflows), "late" (the
 #                       check succeeded, one or more workflows late -
@@ -360,7 +377,13 @@
 # patrol-summary exit status: 0 when PATROL_STATUS is "pass" or "burst",
 # 1 on "query_error" or any other value (the record is emitted first so
 # the failure stays grep-able, then the exit status carries it to the
-# job conclusion for an if: always() step).
+# job conclusion for an if: always() step). The stuck legs follow the
+# same polarity: STUCK_STATUS "stuck" is an info-level incident marker
+# that exits 0 (the alarm exit belongs to the stuck step that filed the
+# tracker, the same way a detected burst carries it), while
+# STUCK_STATUS "query_error" - or any value outside the vocabulary -
+# sets the record level to error and exits 1, so the summary step never
+# washes the stuck step's own red out.
 # liveness-summary exit status: 0 when LIVENESS_STATUS is "pass" or
 # "late", 1 on "query_error" or any other value (the record is emitted
 # first so the failure stays grep-able, then the exit status carries it
@@ -1069,9 +1092,29 @@ EOF4
       query_error) level='error' ;;
       *) level='error'; status='query_error' ;;
     esac
+    # The stuck window's legs (issue #1317, the console #25736 class):
+    # one patrol run measures TWO windows, so the record must describe
+    # both. Absent means the literal "unknown", never "clean"/"0": a
+    # future workflow edit that drops the stuck env bindings must not
+    # silently convert every patrol run into an all-clear for the stuck
+    # class (the absent-measurement rule the console sibling landed).
+    # A bound value outside the vocabulary is query_error, never pass -
+    # the same arm the burst status takes above.
+    stuck_status="${STUCK_STATUS:-unknown}"
+    case "$stuck_status" in
+      clean|stuck) ;;
+      query_error) level='error' ;;
+      unknown) ;;
+      *) stuck_status='query_error'; level='error' ;;
+    esac
+    if [ "$stuck_status" = "query_error" ]; then
+      level='error'
+    fi
+    stuck_run_count="${STUCK_RUN_COUNT:-unknown}"
     action="${PATROL_ACTION:-unknown}"
-    printf 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"%s","status":"%s","run_count":"%s","lookback_hours":"%s","action":"%s","repository":"%s"}\n' \
+    printf 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"%s","status":"%s","run_count":"%s","stuck_status":"%s","stuck_run_count":"%s","lookback_hours":"%s","action":"%s","repository":"%s"}\n' \
       "$level" "$status" "$(json_escape "$RUN_COUNT")" \
+      "$(json_escape "$stuck_status")" "$(json_escape "$stuck_run_count")" \
       "$(json_escape "$lookback_hours")" "$(json_escape "$action")" \
       "$(json_escape "$REPOSITORY")"
     summary_table="## Startup Failure Patrol
@@ -1080,10 +1123,15 @@ EOF4
 |--------|-------|
 | Status | ${status} |
 | Runs in window | ${RUN_COUNT} |
+| Stuck-queued status | ${stuck_status} |
+| Runs stuck queued | ${stuck_run_count} |
 | Lookback (h) | ${lookback_hours} |
 | Action | ${action} |"
     write_step_summary "$summary_table"
     if [ "$status" != "pass" ] && [ "$status" != "burst" ]; then
+      exit 1
+    fi
+    if [ "$stuck_status" = "query_error" ]; then
       exit 1
     fi
     ;;
