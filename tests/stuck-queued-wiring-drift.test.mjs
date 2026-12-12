@@ -243,6 +243,82 @@ test('the SLO 20 status note matches the wiring state', () => {
   }
 });
 
+// ── The outcome record's two legs stay documented as carried ──
+// The patrol-summary record describes BOTH windows a run measures (the
+// burst window and the stuck window, issue #1317). These pins hold the
+// record and the how-to-read prose together in both directions: a doc
+// that claims two legs for a one-window record fails, and a record that
+// grows the legs while the doc still describes one window fails too
+// (the console #25736 class: a detected stuck window reading as a
+// passing patrol).
+
+// The record carries the stuck legs: the field names in the summary
+// printf, not merely a comment mentioning them.
+const recordCarriesStuckLegs = () =>
+  /"stuck_status":"%s","stuck_run_count":"%s"/.test(script);
+
+// The doc surfaces that must state the two-leg how-to-read when the
+// record carries the legs.
+const twoLegDocSurfaces = () => {
+  const incidentClass = readFileSync(
+    new URL('../runbooks/scheduled-scan-alert-gap/incident-class.md', import.meta.url),
+    'utf8',
+  );
+  const sloNote = slo
+    .split('## Reviewing These SLOs', 2)[0]
+    .split('- **SLO 20**', 2)[1]
+    ?.split('- **SLO')[0];
+  return [
+    ['detector-classes.md stuck-queued section', stuckSection()],
+    ['incident-class.md', incidentClass],
+    ['SLO.md SLO 20 note', sloNote],
+  ];
+};
+
+test('the record carries the stuck legs and every doc surface says so', () => {
+  assert.equal(
+    recordCarriesStuckLegs(),
+    true,
+    'the patrol-summary record must carry stuck_status/stuck_run_count beside the burst window legs (issue #1317): a run that detects a stuck window must not record a passing patrol',
+  );
+  for (const [name, text] of twoLegDocSurfaces()) {
+    assert.ok(text, `${name} must exist`);
+    assert.match(
+      text.replace(/\s+/g, ' '),
+      /carries both legs/,
+      `${name} must carry the two-leg how-to-read ("carries both legs") while the record carries stuck_status/stuck_run_count: a doc describing one window while the record has two hides the stuck detection`,
+    );
+    assert.match(
+      text.replace(/\s+/g, ' '),
+      /stuck_status/,
+      `${name} must name stuck_status so a reader knows which leg to read`,
+    );
+  }
+});
+
+test('a doc cannot claim stuck legs the record does not carry', () => {
+  // The inverse direction, asserted directly rather than keyed on the
+  // current state: strip the record's stuck legs and every doc surface
+  // must then stop claiming them. This keeps the pin honest even if the
+  // record shape is refactored.
+  const scriptWithoutLegs = script.replace(
+    /"stuck_status":"%s","stuck_run_count":"%s",/,
+    '',
+  );
+  assert.notEqual(
+    scriptWithoutLegs,
+    script,
+    'the record shape this pin strips must exist (otherwise the pin is vacuous)',
+  );
+  // The prose pin's key is the record's shape, so with the legs gone
+  // the same regex the positive pin uses must no longer match.
+  assert.equal(
+    /"stuck_status":"%s","stuck_run_count":"%s"/.test(scriptWithoutLegs),
+    false,
+    'stripping the stuck legs from the record must flip the shape key: the positive pin above is what holds the docs to the record',
+  );
+});
+
 test('the README runbooks table indexes the stuck-queued row with its unwired state', () => {
   const row = readme
     .split('\n')

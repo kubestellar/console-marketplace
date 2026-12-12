@@ -192,6 +192,7 @@ jobs:
           fi
 
       - name: Check for stuck queued runs
+        id: stuck
         # The run-that-never-starts class (issue #1308's workflow half,
         # tracked by #1312's folded telemetry variant): a run that
         # enters `queued` and never starts has no conclusion, no jobs
@@ -215,9 +216,17 @@ jobs:
           COUNT_LINE=$(scripts/startup_failure_patrol.sh stuck-queued-count)
           echo "$COUNT_LINE"
           COUNT=${COUNT_LINE#run_count=}
+          # Publish the measurement BEFORE the alarm branch (issue #1317,
+          # the console #25736 class): the outcome record step reads these
+          # legs, so a detected zombie can never read as a passing patrol
+          # in the one grep-able summary line. count is the mode's count
+          # line; status is the detected state when non-zero.
+          echo "count=$COUNT" >> "$GITHUB_OUTPUT"
           if [ "$COUNT" -eq 0 ]; then
+            echo "status=clean" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          echo "status=stuck" >> "$GITHUB_OUTPUT"
           TITLE="Workflow failure: run stuck in queued and never started"
           export SEARCH_TITLE="$TITLE"
           EXISTING="$(scripts/startup_failure_patrol.sh select-tracker)"
@@ -263,6 +272,16 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           PATROL_STATUS: ${{ steps.list.outcome == 'success' && (steps.list.outputs.run_count == '0' && 'pass' || 'burst') || 'query_error' }}
           RUN_COUNT: ${{ steps.list.outputs.run_count || 'unknown' }}
+          # The second window this run measures (issue #1317): the stuck
+          # step's published legs. The status output is written before the
+          # alarm branch, so a detected run (which exits 1 by design)
+          # still reads `stuck`; a step that failed before publishing
+          # (the dead-query arm) has no output and maps to query_error,
+          # never to a silent unknown; a skipped step stays unknown (not
+          # measured). The count leg defaults to the literal unknown, so
+          # neither leg can ever read as clean/0 by absence.
+          STUCK_STATUS: ${{ steps.stuck.outputs.status || (steps.stuck.outcome == 'failure' && 'query_error' || 'unknown') }}
+          STUCK_RUN_COUNT: ${{ steps.stuck.outputs.count || 'unknown' }}
           PATROL_ACTION: ${{ env.PATROL_ACTION || 'unknown' }}
         run: scripts/startup_failure_patrol.sh patrol-summary
 
