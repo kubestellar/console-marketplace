@@ -18,7 +18,46 @@ vi.mock('../ui/Skeleton', () => mockSkeletonModule('notary-skeleton'))
 
 vi.mock('../../../lib/ui/ClusterBadge', () => mockClusterBadgeModule())
 
-vi.mock('../../../lib/cards/CardComponents', () => mockCardComponents('notary'))
+vi.mock('../../../lib/cards/CardComponents', () => ({
+  ...mockCardComponents('notary'),
+  // The #1079 controls-parity adoption renders ResourceControlsHeader, whose
+  // inner CardControlsHeader carries the sort/limit controls; assert on them
+  // with a richer stub the way the kubeflow suite does.
+  CardControlsHeader: ({
+    selectedClusterCount,
+    totalClusterCount,
+    cardControls,
+  }: {
+    selectedClusterCount?: number
+    totalClusterCount?: number
+    cardControls?: {
+      sortBy: string
+      sortDirection: 'asc' | 'desc'
+      sortOptions: Array<{ value: string; label: string }>
+      onSortChange: (value: string) => void
+      onSortDirectionChange: (direction: 'asc' | 'desc') => void
+    }
+  }) => (
+    <div>
+      {selectedClusterCount !== undefined && selectedClusterCount > 0 && (
+        <span>{selectedClusterCount}/{totalClusterCount}</span>
+      )}
+      {cardControls && (
+        <select
+          data-testid="notary-sort"
+          value={cardControls.sortBy}
+          onChange={event => cardControls.onSortChange(event.target.value)}
+        >
+          {cardControls.sortOptions.map(option => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      )}
+    </div>
+  ),
+}))
 
 vi.mock('../../../lib/cards/cardHooks', () => ({
   useCardData: (rows: unknown) => mockUseCardData(rows),
@@ -66,8 +105,24 @@ function createCardDataResult(rows: DisplayRow[]) {
     currentPage: 1,
     totalPages: 1,
     itemsPerPage: 5,
+    setItemsPerPage: vi.fn(),
     goToPage: vi.fn(),
     needsPagination: false,
+    filters: {
+      localClusterFilter: [],
+      toggleClusterFilter: vi.fn(),
+      clearClusterFilter: vi.fn(),
+      availableClusters: [...new Set(rows.map(row => row.cluster))],
+      showClusterFilter: false,
+      setShowClusterFilter: vi.fn(),
+      clusterFilterRef: { current: null },
+    },
+    sorting: {
+      sortBy: 'cluster',
+      setSortBy: vi.fn(),
+      sortDirection: 'asc',
+      setSortDirection: vi.fn(),
+    },
     containerRef: { current: null },
     containerStyle: {},
   }
@@ -108,8 +163,24 @@ function useInteractiveCardData<T extends DisplayRow>(
     currentPage: safePage,
     totalPages,
     itemsPerPage,
+    setItemsPerPage: vi.fn(),
     goToPage: (page: number) => setCurrentPage(Math.min(Math.max(page, 1), totalPages)),
     needsPagination: visibleItems.length > itemsPerPage,
+    filters: {
+      localClusterFilter: [],
+      toggleClusterFilter: vi.fn(),
+      clearClusterFilter: vi.fn(),
+      availableClusters: [...new Set(items.map(item => item.cluster))],
+      showClusterFilter: false,
+      setShowClusterFilter: vi.fn(),
+      clusterFilterRef: { current: null },
+    },
+    sorting: {
+      sortBy: options.sort?.defaultField ?? 'cluster',
+      setSortBy: vi.fn(),
+      sortDirection,
+      setSortDirection: vi.fn(),
+    },
     containerRef: { current: null },
     containerStyle: {},
   }
@@ -133,6 +204,44 @@ describe('NotaryStatus', () => {
     expect(mockUseCardLoadingState).toHaveBeenCalled()
     expect(screen.getByText('eks-prod-us-east-1')).toBeTruthy()
     expect(screen.getByTestId('notary-pagination')).toBeTruthy()
+  })
+
+  it('renders the shared controls header wired to the card hook state', () => {
+    // The #1079 controls-parity adoption: the card must render the shared
+    // ResourceControlsHeader (which renders the mocked CardControlsHeader)
+    // with the hook's cluster-filter and sort state. Without the adoption
+    // the mocked CardControlsHeader never renders, so these queries fail.
+    const setSortBy = vi.fn()
+    mockUseCardData.mockImplementation((rows: DisplayRow[]) => ({
+      ...createCardDataResult(rows),
+      setItemsPerPage: vi.fn(),
+      filters: {
+        localClusterFilter: ['eks-prod-us-east-1'],
+        toggleClusterFilter: vi.fn(),
+        clearClusterFilter: vi.fn(),
+        availableClusters: ['eks-prod-us-east-1', 'gke-staging', 'aks-dev-eu'],
+        showClusterFilter: false,
+        setShowClusterFilter: vi.fn(),
+        clusterFilterRef: { current: null },
+      },
+      sorting: {
+        sortBy: 'cluster',
+        setSortBy,
+        sortDirection: 'asc',
+        setSortDirection: vi.fn(),
+      },
+    }))
+
+    render(<NotaryStatus />)
+
+    // The cluster-count chip renders when a local cluster filter is active.
+    expect(screen.getByText('1/3')).toBeTruthy()
+
+    // The sort options the card declares reach the shared header's select.
+    const sortSelect = screen.getByTestId('notary-sort')
+    expect(sortSelect).toBeTruthy()
+    fireEvent.change(sortSelect, { target: { value: 'cluster' } })
+    expect(setSortBy).toHaveBeenCalledWith('cluster')
   })
 
   it('filters cluster rows before pagination when a global cluster is selected', () => {

@@ -12,6 +12,8 @@ import { ClusterBadge } from '../../../lib/ui/ClusterBadge'
 import {
   CardPaginationFooter,
 } from '../../../lib/cards/CardComponents'
+import { ResourceControlsHeader } from '../shared/ResourceControlsHeader'
+import { useResourceControls } from '../shared/useResourceControls'
 import { useCardShell } from '../../../lib/cards/useCardShell'
 import {
   type NotaryDemoData,
@@ -19,9 +21,11 @@ import {
   type NotaryDemoTrustPolicy,
 } from './demoData'
 import { useNotaryStatus } from './useNotaryStatus'
+import { SORT_OPTIONS_KEYS, type SortByOption } from './types'
 
 // Re-export types so tree-shaking keeps them
 export type { NotaryDemoData, NotaryDemoClusterStatus, NotaryDemoTrustPolicy }
+export type { SortByOption as NotarySortByOption }
 
 interface NotaryStatusProps {
   config?: {
@@ -59,22 +63,28 @@ export function NotaryStatus({ config: _config }: NotaryStatusProps) {
     showSkeleton,
     showEmptyState,
     rows: globalFiltered,
-    card: {
-      items: displayRows,
-      totalItems,
-      currentPage,
-      totalPages,
-      itemsPerPage,
-      goToPage,
-      needsPagination,
-      containerRef,
-      containerStyle,
-    },
-  } = useCardShell<NotaryDemoData, NotaryDisplayRow, 'cluster'>({
+    card,
+  } = useCardShell<NotaryDemoData, NotaryDisplayRow, SortByOption>({
     useStatus: useNotaryStatus,
     toRows: toDisplayRows,
     hasAnyData,
+    cardOptions: {
+      sort: { defaultField: 'cluster', defaultDirection: 'asc' },
+    },
   })
+
+  const controls = useResourceControls(card, SORT_OPTIONS_KEYS, t)
+  const {
+    items: displayRows,
+    totalItems,
+    currentPage,
+    totalPages,
+    itemsPerPage,
+    goToPage,
+    needsPagination,
+    containerRef,
+    containerStyle,
+  } = card
 
   // Summary totals (computed across the global-filtered set, before pagination)
   const totalSigned   = globalFiltered.reduce((s: number, r: NotaryDisplayRow) => s + r.signedImages,          0)
@@ -130,6 +140,9 @@ export function NotaryStatus({ config: _config }: NotaryStatusProps) {
   // --- Main render ---------------------------------------------------
   return (
     <div className="h-full flex flex-col min-h-card content-loaded overflow-hidden">
+
+      {/* Controls row */}
+      <ResourceControlsHeader {...controls} />
 
       {/* Summary badges */}
       <div className="flex gap-2 mb-4">

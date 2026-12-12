@@ -18,7 +18,46 @@ vi.mock('../ui/Skeleton', () => mockSkeletonModule('coredns-skeleton'))
 
 vi.mock('../../../lib/ui/ClusterBadge', () => mockClusterBadgeModule())
 
-vi.mock('../../../lib/cards/CardComponents', () => mockCardComponents('coredns'))
+vi.mock('../../../lib/cards/CardComponents', () => ({
+  ...mockCardComponents('coredns'),
+  // The #1079 controls-parity adoption renders ResourceControlsHeader, whose
+  // inner CardControlsHeader carries the sort/limit controls; assert on them
+  // with a richer stub the way the kubeflow suite does.
+  CardControlsHeader: ({
+    selectedClusterCount,
+    totalClusterCount,
+    cardControls,
+  }: {
+    selectedClusterCount?: number
+    totalClusterCount?: number
+    cardControls?: {
+      sortBy: string
+      sortDirection: 'asc' | 'desc'
+      sortOptions: Array<{ value: string; label: string }>
+      onSortChange: (value: string) => void
+      onSortDirectionChange: (direction: 'asc' | 'desc') => void
+    }
+  }) => (
+    <div>
+      {selectedClusterCount !== undefined && selectedClusterCount > 0 && (
+        <span>{selectedClusterCount}/{totalClusterCount}</span>
+      )}
+      {cardControls && (
+        <select
+          data-testid="coredns-sort"
+          value={cardControls.sortBy}
+          onChange={event => cardControls.onSortChange(event.target.value)}
+        >
+          {cardControls.sortOptions.map(option => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      )}
+    </div>
+  ),
+}))
 
 vi.mock('../../../lib/cards/cardHooks', () => ({
   useCardData: (items: unknown) => mockUseCardData(items),
@@ -178,6 +217,38 @@ describe('CoreDNSStatus', () => {
     expect(mockUseCardLoadingState).toHaveBeenCalled()
     expect(screen.getByText('coredns-7d8f9b6c4-xk2p9')).toBeTruthy()
     expect(screen.getByTestId('coredns-pagination')).toBeTruthy()
+  })
+
+  it('renders the shared controls header wired to the card hook state', () => {
+    // The #1079 controls-parity adoption: the card must render the shared
+    // ResourceControlsHeader (which renders the mocked CardControlsHeader)
+    // with the hook's cluster-filter and sort state. Without the adoption
+    // the mocked CardControlsHeader never renders, so these queries fail.
+    const setSortBy = vi.fn()
+    mockUseCardData.mockImplementation((items: CoreDNSServer[]) => ({
+      ...createCardDataResult(items),
+      filters: {
+        ...createCardDataResult(items).filters,
+        localClusterFilter: ['eks-prod-us-east-1'],
+      },
+      sorting: {
+        sortBy: 'status',
+        setSortBy,
+        sortDirection: 'asc',
+        setSortDirection: vi.fn(),
+      },
+    }))
+
+    render(<CoreDNSStatus />)
+
+    // The cluster-count chip renders when a local cluster filter is active.
+    expect(screen.getByText('1/3')).toBeTruthy()
+
+    // The sort options the card declares reach the shared header's select.
+    const sortSelect = screen.getByTestId('coredns-sort')
+    expect(sortSelect).toBeTruthy()
+    fireEvent.change(sortSelect, { target: { value: 'name' } })
+    expect(setSortBy).toHaveBeenCalledWith('name')
   })
 
   it('filters servers by global cluster selection', () => {

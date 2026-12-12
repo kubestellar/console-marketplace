@@ -1,13 +1,18 @@
 import { Radio } from 'lucide-react'
 import { Skeleton } from '../ui/Skeleton'
 import { ClusterBadge } from '../../../lib/ui/ClusterBadge'
-import { CardSearchInput, CardPaginationFooter } from '../../../lib/cards/CardComponents'
+import { CardSearchInput } from '../../../lib/cards/CardComponents'
 import { useCardShell } from '../../../lib/cards/useCardShell'
 import { ICON_COLOR_CLASS } from '../shared/colorClasses'
+import { ResourceControlsHeader } from '../shared/ResourceControlsHeader'
+import { ResourceListWithPagination } from '../shared/ResourceListWithPagination'
+import { useResourceControls } from '../shared/useResourceControls'
 import { type CoreDNSDemoServer, type CoreDNSDemoData } from './demoData'
 import { useCoreDNSStatus } from './useCoreDNSStatus'
+import { SORT_OPTIONS_KEYS, type SortByOption } from './types'
 
 export type { CoreDNSDemoServer }
+export type { SortByOption as CoreDNSSortByOption }
 
 interface CoreDNSDisplayRow extends CoreDNSDemoServer {
   id: string
@@ -36,22 +41,11 @@ const hasAnyData = (raw: CoreDNSDemoData) => raw.servers.length > 0 || raw.zones
 export function CoreDNSStatus() {
   const {
     t,
-    raw: rawData,
     showSkeleton,
     showEmptyState,
-    card: {
-      items: displayRows,
-      totalItems,
-      currentPage,
-      totalPages,
-      itemsPerPage,
-      goToPage,
-      needsPagination,
-      filters,
-      containerRef,
-      containerStyle,
-    },
-  } = useCardShell<CoreDNSDemoData, CoreDNSDisplayRow>({
+    raw: rawData,
+    card,
+  } = useCardShell<CoreDNSDemoData, CoreDNSDisplayRow, SortByOption>({
     useStatus: useCoreDNSStatus,
     toRows: toDisplayRows,
     hasAnyData,
@@ -60,6 +54,20 @@ export function CoreDNSStatus() {
       sort: { defaultField: 'status', defaultDirection: 'asc' },
     },
   })
+
+  const controls = useResourceControls(card, SORT_OPTIONS_KEYS, t)
+  const {
+    items: displayRows,
+    totalItems,
+    currentPage,
+    totalPages,
+    itemsPerPage,
+    goToPage,
+    needsPagination,
+    filters: { search, setSearch },
+    containerRef,
+    containerStyle,
+  } = card
 
   if (showSkeleton) {
     return (
@@ -100,20 +108,21 @@ export function CoreDNSStatus() {
         </div>
       </div>
 
+      <ResourceControlsHeader {...controls} />
+
       <div className="mb-3">
         <CardSearchInput
-          value={filters.search}
-          onChange={filters.setSearch}
+          value={search}
+          onChange={setSearch}
           placeholder={t('corednsStatus.searchPlaceholder')}
         />
       </div>
 
-      <div
-        ref={containerRef}
-        className="flex-1 space-y-2 overflow-y-auto"
-        style={containerStyle}
-      >
-        {displayRows.map(row => (
+      <ResourceListWithPagination
+        containerRef={containerRef}
+        containerStyle={containerStyle}
+        items={displayRows}
+        renderItem={row => (
           <div
             key={row.id}
             className="p-3 rounded-lg bg-secondary/30 hover:bg-secondary/50 transition-colors"
@@ -133,16 +142,13 @@ export function CoreDNSStatus() {
               <span>{Math.round(row.queriesPerSecond)} qps</span>
             </div>
           </div>
-        ))}
-      </div>
-
-      <CardPaginationFooter
+        )}
         currentPage={currentPage}
         totalPages={totalPages}
         totalItems={totalItems}
-        itemsPerPage={typeof itemsPerPage === 'number' ? itemsPerPage : 10}
-        onPageChange={goToPage}
-        needsPagination={needsPagination && itemsPerPage !== 'unlimited'}
+        itemsPerPage={itemsPerPage}
+        goToPage={goToPage}
+        needsPagination={needsPagination}
       />
     </div>
   )

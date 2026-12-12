@@ -56,30 +56,15 @@ CONFORMANCE_SYMBOLS = (
 # the skip has an owner and an expiry path — an entry without one would be
 # a silent waiver, which is exactly what the #1091 review banned.
 UNIFIED_CONTROLS_SKIP = {
-    "buildpacks-status": (
-        "#1079",
-        "renders only CardSearchInput + CardPaginationFooter; lacks the "
-        "cluster-filter/sort/page-size header — ResourceControlsHeader "
-        "adoption tracked in the epic checklist",
-    ),
-    "coredns_status": (
-        "#1079",
-        "renders only CardSearchInput + CardPaginationFooter; lacks the "
-        "cluster-filter/sort/page-size header — ResourceControlsHeader "
-        "adoption tracked in the epic checklist",
-    ),
-    "notary_status": (
-        "#1079",
-        "renders only CardPaginationFooter; single-cluster card with no "
-        "cluster-filter, search, or sort affordance yet — header adoption "
-        "tracked in the epic checklist",
-    ),
-    "openyurt_status": (
-        "#1079",
-        "renders only CardSearchInput over stats tiles + node-pool rows; "
-        "no pagination or cluster-filter affordance yet — header adoption "
-        "tracked in the epic checklist",
-    ),
+    # All six local card families now render a shared controls header
+    # (kubeflow_status/openkruise_status via ResourceControlsHeader since
+    # the original extraction; buildpacks-status, coredns_status and
+    # notary_status adopted it in the #1079 checklist's final item;
+    # openyurt_status, a single-cluster card with no multi-cluster filter
+    # or pagination, renders the shared CardControlsRow the same item
+    # wired its search input into). The skip-list is intentionally empty:
+    # keep it that way unless a genuinely non-conforming family lands,
+    # in which case it needs an entry naming a tracking issue.
 }
 
 # Source-file extensions scanned per family.

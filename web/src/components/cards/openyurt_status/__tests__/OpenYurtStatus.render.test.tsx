@@ -243,6 +243,18 @@ describe('OpenYurtStatus', () => {
     expect(screen.queryByText('cloud-pool')).toBeNull()
   })
 
+  it('renders the search input inside the shared CardControlsRow', () => {
+    // The #1079 controls-parity adoption: the single-cluster card wires its
+    // search input through the shared CardControlsRow rather than rendering
+    // the input bare. The mocked module's CardControlsRow stub wraps its
+    // children in a div carrying this test id, so the input must be a
+    // descendant of it.
+    render(<OpenYurtStatus />)
+
+    const row = screen.getByTestId('openyurt-controls-row')
+    expect(row.querySelector('[data-testid="card-search"]')).not.toBeNull()
+  })
+
   it('falls back to the first global cluster when config.cluster is not provided', () => {
     mockUseGlobalFilters.mockReturnValue({ selectedClusters: ['edge-global-cluster'] })
 
