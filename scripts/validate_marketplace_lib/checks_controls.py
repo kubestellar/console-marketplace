@@ -15,12 +15,14 @@ shared *header* symbol. The list half (``ResourceListWithPagination``,
 ``CardPaginationFooter``) and ``CardSearchInput`` are shared components
 too, but they do not carry the cluster-filter/sort/page-size
 affordances whose fragmentation requirement 3 exists to stop — which is
-why the four families that render only those are the tracked gap in the
-acceptance doc and live on the skip-list below. Whether the shared
-controls are *wired* correctly is the TS test suite's job (the
-per-family vitest files and console's ``cardWiringInvariants.test.ts``);
-this arm only enforces which component renders them, which is
-statically decidable.
+why rendering only those never satisfies this arm. All six local card
+families render a shared controls header today and the skip-list below
+is intentionally empty; a family that regresses or a new family that
+ships without a header needs a skip-list entry naming a tracking issue.
+Whether the shared controls are *wired* correctly is the TS test
+suite's job (the per-family vitest files and console's
+``cardWiringInvariants.test.ts``); this arm only enforces which
+component renders them, which is statically decidable.
 
 Skip-list convention (requirement 3's definition of done): a family that
 cannot use the shared controls yet carries an entry in
