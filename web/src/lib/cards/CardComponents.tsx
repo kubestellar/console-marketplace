@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import type { MutableRefObject, ReactNode, Ref } from 'react'
 import { ChevronLeft, ChevronRight, Filter, Server } from 'lucide-react'
 import { ClusterBadge } from '../ui/ClusterBadge'
+import type { CardTFunction } from './useCardShell'
 
 /**
  * Minimal controlled search input primitive. Wire `value` / `onChange` to
@@ -238,7 +239,7 @@ export function CardControlsHeader({
 
 export interface CardScopeBadgeProps {
   selectedClusters: string[]
-  t: (key: string, options?: Record<string, unknown>) => string
+  t: CardTFunction
 }
 
 /**
