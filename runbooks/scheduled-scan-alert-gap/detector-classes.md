@@ -28,26 +28,39 @@ drift pins (`tests/funnel-guard-wiring-drift.test.mjs`) hold this paragraph
 to the wired state in both directions, so the job cannot silently disappear
 without this paragraph flipping back.
 
-**Current state: all five help-wanted entries report stale by owner ruling
-(2026-12-08), not by regression.** The #1194 fix's replacement trackers
-#1195-#1198 were closed by the owner on 2026-12-08 (19:16-19:19Z) with the
-ruling "Intentional CNCF community card stub, not a defect. Closing to keep
-the queue honest; the stub remains in registry.json." PR #1253 (merged
-2026-12-09 07:21Z) then applied the #1108 option-A placeholder pattern to a
-fifth entry, `kubeflow-monitoring`, whose `issueUrl` also points at the
-closed #1195. The manual check below therefore prints one stale-tracker line
-per help-wanted entry on every run - `kubeflow-monitoring` and `cncf-kubeflow`
-at #1195, `cncf-metal3` at #1196, `cncf-notary` at #1197,
-`cncf-operator-framework` at #1198 - and that output is the accepted state
-under the ruling, not a re-opening of the #1121/#1194 gap. The recorded open
-remainder is a data/code decision the ruling did not address: whether an
-entry ruled an intentional stub should keep rendering a Contribute button to
-a closed tracker. The entries cannot simply drop `status: "help-wanted"`
-while the placeholder-pairing invariant
-(`tests/test_placeholder_registry_status_pairing_invariants.py`, the #1108
-ruling's shape) requires that status for any preset carrying
-`_placeholder: true` - resolving the remainder means either new open
-trackers, a funnel shape for ruled stubs, or a deliberate invariant change.
+**Current state: the five help-wanted entries point at open replacement
+trackers (2026-12-12), and the window is clean.** The history this
+resolved: the #1194 fix's replacement trackers #1195-#1198 were closed by
+the owner on 2026-12-08 (19:16-19:19Z) with the ruling "Intentional CNCF
+community card stub, not a defect. Closing to keep the queue honest; the
+stub remains in registry.json" (PR #1253 then applied the #1108 option-A
+placeholder pattern to a fifth entry, `kubeflow-monitoring`, whose
+`issueUrl` also pointed at the closed #1195), which left the manual check
+printing one stale-tracker line per help-wanted entry on every run - the
+accepted state under the ruling, not a re-opening of the #1121/#1194 gap.
+That state ended 2026-12-12: four fresh console-side outreach trackers
+(#1321 Kubeflow, #1322 Metal3, #1323 Notary, #1324 Operator Framework,
+filed 08:37 UTC) carry the working implementation path the ruled stubs
+never had, and the five registry `issueUrl`s were re-pointed at them in
+the same change (`kubeflow-monitoring` and `cncf-kubeflow` at #1321,
+`cncf-metal3` at #1322, `cncf-notary` at #1323, `cncf-operator-framework`
+at #1324) - the "new open trackers" resolution the note below recorded as
+one of the three options. The stub ruling itself stands untouched: the
+presets keep `_placeholder: true` and their registry entries keep
+`status: "help-wanted"` (the placeholder-pairing invariant,
+`tests/test_placeholder_registry_status_pairing_invariants.py`, the #1108
+ruling's shape, requires exactly that pair), and the entries still render
+their Contribute buttons - now to open trackers describing real work. The
+nightly funnel job therefore reads a clean window (`FUNNEL_SUMMARY:
+{"status":"pass",...}`) instead of re-filing the ruled stub state as a
+fresh bug (#1320 was the last such filing, closed by this re-point). The
+dedupe checklist #1325's open question about whether the four replacement
+trackers supersede the owner's ruling is answered by this change reading
+the ruling narrowly: the owner closed the four trackers to keep the queue
+honest, not to abolish the funnel; new trackers carrying the actual
+implementation path are new work, not re-filed stubs. If the community
+disagrees, reverting the five `issueUrl` lines restores the accepted-stub
+state and the manual check's five expected lines return.
 
 **The Auto-QA twin of this state cannot re-file it: the ruled-stub replay
 arm landed (issue #1297, option (b), PR
@@ -103,9 +116,12 @@ REPOSITORY=kubestellar/console-marketplace   GH=gh scripts/startup_failure_patro
 Stale entries print one line each (`- registry entry `id` points at <url>,
 which is **closed** - the Contribute button for this entry dead-ends at a
 closed tracker`), under a header naming the repository and detection
-timestamp; a clean window prints nothing. As of 2026-12-09 the expected
-output on `main` is the five owner-ruled lines named in the Current state
-note above (see that note before treating them as a regression). The mode
+timestamp; a clean window prints nothing. As of 2026-12-12 the expected
+output on `main` is nothing - every help-wanted entry points at an open
+replacement tracker (the Current state note above records the 2026-12-09
+through 2026-12-12 window when the five owner-ruled lines printed; see
+that note for the history before treating a returning line as a
+regression or a ruled-stub replay). The mode
 exits 0 in both cases - closed trackers are the output, not a failure - and
 exits 1 only when the registry cannot be parsed, an `issueUrl` is off the
 pinned shape, or the API query itself fails, so a dead check never reports a

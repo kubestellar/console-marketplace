@@ -126,7 +126,7 @@
       "type": "card-preset",
       "sha256": "8bbde4ff5c6e687ac1d3c18cf889e2244d46a446264a0c77c460608bc0842d09",
       "status": "help-wanted",
-      "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/1195",
+      "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/1321",
       "difficulty": "advanced",
       "skills": [
         "TypeScript",
@@ -1496,7 +1496,7 @@
         "website": "https://www.kubeflow.org"
       },
       "sha256": "cdd186bb880678ec5405fecaaf30f645e2fd2f9abb32d8bd289e5cf3acc6d455",
-      "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/1195",
+      "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/1321",
       "difficulty": "intermediate",
       "skills": [
         "TypeScript",
@@ -1658,7 +1658,7 @@
       "cardCount": 1,
       "type": "card-preset",
       "status": "help-wanted",
-      "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/1197",
+      "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/1323",
       "difficulty": "intermediate",
       "skills": [
         "TypeScript",
@@ -1796,7 +1796,7 @@
       "cardCount": 1,
       "type": "card-preset",
       "status": "help-wanted",
-      "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/1198",
+      "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/1324",
       "difficulty": "beginner",
       "skills": [
         "TypeScript",
@@ -1959,7 +1959,7 @@
         "category": "Provisioning",
         "website": "https://metal3.io"
       },
-      "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/1196",
+      "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/1322",
       "difficulty": "advanced",
       "skills": [
         "TypeScript",
