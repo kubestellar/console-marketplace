@@ -191,6 +191,58 @@ jobs:
             echo "PATROL_ACTION=none" >> "$GITHUB_ENV"
           fi
 
+      - name: Check for stuck queued runs
+        # The run-that-never-starts class (issue #1308's workflow half,
+        # tracked by #1312's folded telemetry variant): a run that
+        # enters `queued` and never starts has no conclusion, no jobs
+        # and no events, so every event-driven layer is blind to it,
+        # and a zombie run updates the newest-run age so the liveness
+        # leg reads it as alive. The tested stuck-queued-count mode
+        # counts runs still `queued` older than STUCK_THRESHOLD_HOURS
+        # (default 6h); a non-zero count is the detected state, and
+        # this step alarms on it (dedup through the tested
+        # select-tracker mode) and exits 1 so a detected zombie reds
+        # the patrol job, not just the step log. A dead query exits 1
+        # inside the mode before any output, so it can never read as
+        # a clean queue. The job's existing permissions (actions:
+        # read, issues: write) cover both the query and the
+        # comment/create.
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          COUNT_LINE=$(scripts/startup_failure_patrol.sh stuck-queued-count)
+          echo "$COUNT_LINE"
+          COUNT=${COUNT_LINE#run_count=}
+          if [ "$COUNT" -eq 0 ]; then
+            exit 0
+          fi
+          TITLE="Workflow failure: run stuck in queued and never started"
+          export SEARCH_TITLE="$TITLE"
+          EXISTING="$(scripts/startup_failure_patrol.sh select-tracker)"
+          BODY_FILE="$GITHUB_WORKSPACE/stuck-queued-comment.md"
+          {
+            printf '## Runs stuck in queued and never started\n\n'
+            printf 'The patrol found **%s** workflow run(s) still `queued` older than the stuck threshold (6h). A run that never starts has no conclusion, so no failure-based alert can see it; a zombie run updates the newest-run age, so the liveness leg reads it as alive; and on a PR-gating workflow this silently blocks the merge with a pending check no gate can red.\n\n' "$COUNT"
+            printf '| Detail | Value |\n|--------|-------|\n'
+            printf '| **Repository** | `%s` |\n' "$REPOSITORY"
+            printf '| **Detected** | %s |\n' "$(date -u '+%Y-%m-%d %H:%M UTC')"
+            printf '| **Stuck runs** | %s |\n\n' "$COUNT"
+            printf 'Find and cancel the run(s):\n\n```bash\ngh api "repos/%s/actions/runs?status=queued&per_page=100" --jq '.workflow_runs[] | [.id, .name, .created_at] | @tsv'\n```\n\nthen `gh api -X POST repos/%s/actions/runs/RUN-ID/cancel` (a maintainer step). See the [stuck-queued section of the Scheduled Scan Alert Gap runbook](https://github.com/%s/blob/main/runbooks/scheduled-scan-alert-gap/detector-classes.md#a-run-that-starts-but-never-leaves-queued-stuck-queued-class) for triage.\n' "$REPOSITORY" "$REPOSITORY" "$REPOSITORY"
+          } > "$BODY_FILE"
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --repo "$REPOSITORY" --body-file "$BODY_FILE"
+          else
+            gh label create "workflow-failure" --repo "$REPOSITORY" \
+              --description "Automated: a workflow-failure class the alert gates cannot see" \
+              --color "d93f0b" 2>/dev/null || true
+            gh issue create --repo "$REPOSITORY" --title "$TITLE" \
+              --label "workflow-failure,bug,lifecycle/frozen" --body-file "$BODY_FILE"
+          fi
+          rm -f "$BODY_FILE"
+          exit 1
+
       - name: Write patrol outcome record
         # The structured outcome record (the port of console-kb's
         # spec 8 patrol-summary step), placed last with if: always()
