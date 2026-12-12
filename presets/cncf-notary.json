@@ -4,8 +4,9 @@
   "title": "Notary",
   "description": "Notary container image signing status and trust policies.",
   "category": "Security",
-  "defaultSize": { "w": 6, "h": 4 },
-  "config": {},
-  "_placeholder": true,
-  "_help_wanted": "This card preset is a placeholder. See the associated GitHub issue for implementation instructions."
+  "defaultSize": {
+    "w": 6,
+    "h": 4
+  },
+  "config": {}
 }

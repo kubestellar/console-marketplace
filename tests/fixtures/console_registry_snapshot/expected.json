@@ -1,5 +1,5 @@
 {
-  "console_pin": "425902f6132e317a9c9611b3d6f21b21aca75012",
+  "console_pin": "682d7e6a8e26e937e19f329af1e4d38ad0568fb2",
   "parse_card_descriptors": [
     "active_alerts",
     "cilium_status",
@@ -185,6 +185,7 @@
     "kubectl",
     "kubedle",
     "kubeflex_status",
+    "kubeflow_status",
     "kuberay_fleet",
     "kubescape_scan",
     "kubevela_status",
@@ -206,6 +207,7 @@
     "match_game",
     "memory_trend",
     "memory_usage",
+    "metal3_status",
     "missile_command",
     "ml_jobs",
     "ml_notebooks",
@@ -229,6 +231,7 @@
     "node_conditions",
     "node_debug",
     "node_invaders",
+    "notary_status",
     "oidc_dashboard",
     "oidc_federation",
     "opa_policies",

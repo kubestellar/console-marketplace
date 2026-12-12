@@ -119,13 +119,12 @@
         "kubeflow",
         "ml",
         "pipelines",
-        "monitoring",
-        "help-wanted"
+        "monitoring"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "sha256": "8bbde4ff5c6e687ac1d3c18cf889e2244d46a446264a0c77c460608bc0842d09",
-      "status": "help-wanted",
+      "sha256": "8d8735089989c2ec26c952a401c229ba29d9ad447fb13b4b69ee2d0088205ab0",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/1321",
       "difficulty": "advanced",
       "skills": [
@@ -1484,18 +1483,17 @@
         "runtime",
         "ml",
         "pipelines",
-        "monitoring",
-        "help-wanted"
+        "monitoring"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "cncfProject": {
         "maturity": "incubating",
         "category": "Runtime",
         "website": "https://www.kubeflow.org"
       },
-      "sha256": "cdd186bb880678ec5405fecaaf30f645e2fd2f9abb32d8bd289e5cf3acc6d455",
+      "sha256": "d70a813f0371f3b2137ba6d5c901df3d0de32a9928a1d4dc10af3c7e24754554",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/1321",
       "difficulty": "intermediate",
       "skills": [
@@ -1652,12 +1650,11 @@
       "tags": [
         "cncf",
         "incubating",
-        "security",
-        "help-wanted"
+        "security"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/1323",
       "difficulty": "intermediate",
       "skills": [
@@ -1669,7 +1666,7 @@
         "category": "Security",
         "website": "https://notaryproject.dev"
       },
-      "sha256": "34953e373689805f818a8eaa13631ff24af405b690b83503fe008b8a9620f6d9"
+      "sha256": "2b950942ae42ada2684414ec7f62b4a5bec1ba941e51a5480927e6403644e94a"
     },
     {
       "id": "cncf-openfeature",
@@ -1948,12 +1945,11 @@
       "tags": [
         "cncf",
         "incubating",
-        "provisioning",
-        "help-wanted"
+        "provisioning"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "cncfProject": {
         "maturity": "incubating",
         "category": "Provisioning",
@@ -1966,7 +1962,7 @@
         "React",
         "Metal3 API"
       ],
-      "sha256": "5d7b567a50b925d69fd2c7335807598fe31824a0497a4a19a69782e15325b605"
+      "sha256": "98298fbc7853b3673b3b86b0bad8db6180d71f8b33f2a75ffa05305928b3b4a3"
     },
     {
       "id": "cncf-flatcar",

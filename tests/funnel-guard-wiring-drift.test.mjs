@@ -159,13 +159,19 @@ test('the owner-ruling state note stays scoped to the ruled entries', () => {
   // stub... the stub remains in registry.json") stands recorded with its
   // verbatim ruling text, and the 2026-12-12 resolution names the open
   // replacement trackers the five registry issueUrls were re-pointed at -
-  // the "new open trackers" option the pre-2026-12-12 note recorded. The
-  // ruling text and the re-point record are what keep a future reader of
-  // the manual check (or the landed job's output) from re-filing
-  // #1121/#1194 or from re-pointing the URLs back at the closed trackers
-  // without noticing they are trading away open work trackers. If the
-  // re-point is ever reverted, this note and the mode's output change in
-  // the same PR (both directions).
+  // the "new open trackers" option the pre-2026-12-12 note recorded - and
+  // the same-day graduation: console PR #25759 shipped the cards, the
+  // trackers #1321-#1323 closed COMPLETED, and the four completed entries
+  // graduated to available (the lifecycle the funnel check exists to
+  // force: completed work leaves the help-wanted lane instead of
+  // dead-ending its Contribute button at a closed tracker). The ruling
+  // text, the re-point record, and the graduation record are what keep a
+  // future reader of the manual check (or the landed job's output) from
+  // re-filing #1121/#1194, from re-pointing the URLs back at the closed
+  // trackers, or from re-flagging a landed card as a placeholder without
+  // noticing what each step traded away. If the re-point or the
+  // graduation is ever reverted, this note and the mode's output change
+  // in the same PR (both directions).
   const section = funnelSection();
   assert.ok(section, 'the funnel section must exist');
   assert.match(
@@ -180,13 +186,18 @@ test('the owner-ruling state note stays scoped to the ruled entries', () => {
   );
   assert.match(
     section.replace(/\s+/g, ' '),
-    /re-pointed at them in the same change/,
-    'the note must record the 2026-12-12 re-point itself: the five issueUrls now name the open replacement trackers #1321-#1324, the fact that makes the clean-window expectation true',
+    /re-pointed at them \(.*#1324\)/,
+    'the note must record the 2026-12-12 re-point itself: the five issueUrls were re-pointed at the then-open replacement trackers #1321-#1324, the fact that made the clean-window expectation true until the cards landed',
   );
   assert.match(
     section.replace(/\s+/g, ' '),
-    /[Tt]he stub ruling itself stands untouched/,
-    'the note must keep the ruling/resolution split explicit: the stubs stay in registry.json with _placeholder: true and status: "help-wanted" (the #1108 pairing), only the issueUrls moved',
+    /graduated to `?status: "available"`?|graduated to.*available/,
+    'the note must record the same-day graduation: console PR #25759 shipped the kubeflow_status, metal3_status, and notary_status cards, #1321-#1323 closed COMPLETED, and the four completed entries left the help-wanted lane - completed work does not keep promising itself as live work',
+  );
+  assert.match(
+    section.replace(/\s+/g, ' '),
+    /cncf-operator-framework.*keeps? the #1108 pair/,
+    'the note must keep the ruling/resolution split explicit: the one genuinely-open entry (cncf-operator-framework, console PR #25758) keeps the #1108 pair (_placeholder: true preset + status: "help-wanted" entry at the open #1324); the four completed entries dropped the pair when their cards landed',
   );
 });
 
