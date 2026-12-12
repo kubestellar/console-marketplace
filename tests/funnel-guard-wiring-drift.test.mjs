@@ -154,23 +154,39 @@ test('the landed funnel job keeps its tested contract in the workflow', () => {
 });
 
 test('the owner-ruling state note stays scoped to the ruled entries', () => {
-  // The five stale lines are the 2026-12-08 owner ruling's accepted state,
-  // not a regression; the note is what keeps a future reader of the
-  // manual check (or the landed job's output) from re-filing #1121/#1194.
-  // If the ruling's remainder is ever resolved (new open trackers, a stub
-  // funnel shape, or an invariant change), this note and the mode's
-  // output change in the same PR - until then both must stay.
+  // The ruled-stub history and its resolution, in the shape the note must
+  // carry: the 2026-12-08 owner ruling ("Intentional CNCF community card
+  // stub... the stub remains in registry.json") stands recorded with its
+  // verbatim ruling text, and the 2026-12-12 resolution names the open
+  // replacement trackers the five registry issueUrls were re-pointed at -
+  // the "new open trackers" option the pre-2026-12-12 note recorded. The
+  // ruling text and the re-point record are what keep a future reader of
+  // the manual check (or the landed job's output) from re-filing
+  // #1121/#1194 or from re-pointing the URLs back at the closed trackers
+  // without noticing they are trading away open work trackers. If the
+  // re-point is ever reverted, this note and the mode's output change in
+  // the same PR (both directions).
   const section = funnelSection();
   assert.ok(section, 'the funnel section must exist');
   assert.match(
     section.replace(/\s+/g, ' '),
-    /accepted state under the ruling/,
-    'the Current state note must keep the owner-ruling scoping: the five stale lines are the ruled stub state, not a re-opening of the #1121/#1194 gap',
+    /Intentional CNCF community card stub, not a defect/,
+    'the Current state note must keep the owner ruling verbatim: it is the scoping that made the five stale lines an accepted state through 2026-12-12, not a re-opening of the #1121/#1194 gap',
   );
   assert.match(
     section,
     /kubeflow-monitoring/,
-    'the note must keep naming the ruled entries: the manual check prints exactly these five lines on every run, and the note is what tells a reader they are expected',
+    'the note must keep naming the ruled entries: the re-point maps exactly these five entries, and the note is what tells a reader which tracker each entry now carries',
+  );
+  assert.match(
+    section.replace(/\s+/g, ' '),
+    /re-pointed at them in the same change/,
+    'the note must record the 2026-12-12 re-point itself: the five issueUrls now name the open replacement trackers #1321-#1324, the fact that makes the clean-window expectation true',
+  );
+  assert.match(
+    section.replace(/\s+/g, ' '),
+    /[Tt]he stub ruling itself stands untouched/,
+    'the note must keep the ruling/resolution split explicit: the stubs stay in registry.json with _placeholder: true and status: "help-wanted" (the #1108 pairing), only the issueUrls moved',
   );
 });
 
