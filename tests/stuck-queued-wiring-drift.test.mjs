@@ -287,13 +287,12 @@ test('the README runbooks table indexes the stuck-queued row with its unwired st
 // wiring). The record half (the mode's stuck legs) is script-side and
 // landed; the env bindings that feed it are workflow-side, so this
 // constant records the wiring state the same way the suite's other
-// both-directions pins do: while the summary step binds no STUCK_ env,
-// the constant is false and the pins below hold the record-half state
-// only; the wiring PR (the exact env lines specced on #1317) flips it
-// to true in the same change it lands the bindings, and the
-// bindings-present pin then fails if either half ever drifts alone
-// (the #25697 convention the console sibling used for its own flip).
-const SUMMARY_STEP_BINDS_STUCK_LEGS = false;
+// both-directions pins do: the wiring PR (the exact env lines specced
+// on #1317) landed the bindings and flipped this constant to true in
+// the same change, and the bindings-present pin now fails if either
+// half ever drifts alone (the #25697 convention the console sibling
+// used for its own flip).
+const SUMMARY_STEP_BINDS_STUCK_LEGS = true;
 
 const runbookIncidentClass = readFileSync(
   new URL('../runbooks/scheduled-scan-alert-gap/incident-class.md', import.meta.url),

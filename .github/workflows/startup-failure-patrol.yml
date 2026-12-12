@@ -206,15 +206,24 @@ jobs:
         # inside the mode before any output, so it can never read as
         # a clean queue. The job's existing permissions (actions:
         # read, issues: write) cover both the query and the
-        # comment/create.
+        # comment/create. The step also writes its measurement to
+        # $GITHUB_OUTPUT before any alarm branch (id: stuck), so the
+        # patrol-summary record below can carry the stuck window
+        # alongside the burst window (issue #1317's workflow half).
+        id: stuck
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
-          COUNT_LINE=$(scripts/startup_failure_patrol.sh stuck-queued-count)
-          echo "$COUNT_LINE"
-          COUNT=${COUNT_LINE#run_count=}
+          STUCK_OUT="$(scripts/startup_failure_patrol.sh stuck-queued-count)"
+          COUNT="${STUCK_OUT#run_count=}"
+          STUCK_ST="$([ "$COUNT" -eq 0 ] 2>/dev/null && echo clean || echo stuck)"
+          echo "Runs stuck queued older than the threshold: $COUNT"
+          {
+            echo "count=$COUNT"
+            echo "status=$STUCK_ST"
+          } >> "$GITHUB_OUTPUT"
           if [ "$COUNT" -eq 0 ]; then
             exit 0
           fi
@@ -264,6 +273,8 @@ jobs:
           PATROL_STATUS: ${{ steps.list.outcome == 'success' && (steps.list.outputs.run_count == '0' && 'pass' || 'burst') || 'query_error' }}
           RUN_COUNT: ${{ steps.list.outputs.run_count || 'unknown' }}
           PATROL_ACTION: ${{ env.PATROL_ACTION || 'unknown' }}
+          STUCK_STATUS: ${{ steps.stuck.outputs.status || 'unknown' }}
+          STUCK_RUN_COUNT: ${{ steps.stuck.outputs.count || 'unknown' }}
         run: scripts/startup_failure_patrol.sh patrol-summary
 
       - name: Audit closed burst trackers

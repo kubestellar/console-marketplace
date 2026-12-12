@@ -385,8 +385,8 @@ The patrol job's `STARTUP_FAILURE_PATROL_SUMMARY` record describes two
 windows, not one: the burst window (`status`/`run_count`) and this stuck
 window (`stuck_status`/`stuck_run_count`, the script half of #1317 - the
 port of console #25736/#25737). The stuck step writes its measurement to
-`$GITHUB_OUTPUT` before its alarm branch (workflow half, specced on
-#1317 for a workflows-capable lane), and the summary step's env binds
+`$GITHUB_OUTPUT` before its alarm branch (`id: stuck`, landed with the
+record's own wiring PR), and the summary step's env binds
 `STUCK_STATUS`/`STUCK_RUN_COUNT` from those outputs, so a detected zombie
 run records `stuck_status: stuck` with the non-zero count instead of a
 passing patrol. Both legs default to the literal `unknown` when unbound -
