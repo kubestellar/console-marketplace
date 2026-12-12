@@ -266,7 +266,6 @@ jobs:
         run: |
           LATE="$(scripts/startup_failure_patrol.sh check-liveness)"
           if [ -n "$LATE" ]; then
-            printf '%s\n' "$LATE" > "$GITHUB_WORKSPACE/liveness-late.txt"
             printf 'late_count=%s\n' "$(printf '%s\n' "$LATE" | grep -c . || true)" >> "$GITHUB_OUTPUT"
             printf 'late=true\n' >> "$GITHUB_OUTPUT"
           else
