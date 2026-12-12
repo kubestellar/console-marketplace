@@ -8,7 +8,7 @@ import {
   Wifi,
 } from 'lucide-react'
 import { Skeleton, SkeletonStats, SkeletonList } from '../../ui/Skeleton'
-import { CardSearchInput } from '../../../lib/cards/CardComponents'
+import { CardControlsRow, CardSearchInput } from '../../../lib/cards/CardComponents'
 import { useCardShell, type ClusterScopedRow } from '../../../lib/cards/useCardShell'
 import { useGlobalFilters } from '../../../hooks/useGlobalFilters'
 import { useOpenYurtStatus, type OpenYurtStatus as OpenYurtStatusData } from './useOpenYurtStatus'
@@ -243,11 +243,13 @@ export function OpenYurtStatus({ config }: OpenYurtStatusProps = {}) {
       )}
 
       {nodePools.length > 0 && (
-        <CardSearchInput
-          value={search}
-          onChange={setSearch}
-          placeholder={t('openyurt.searchPlaceholder', 'Search node pools…')}
-        />
+        <CardControlsRow>
+          <CardSearchInput
+            value={search}
+            onChange={setSearch}
+            placeholder={t('openyurt.searchPlaceholder', 'Search node pools…')}
+          />
+        </CardControlsRow>
       )}
 
       <div className="flex-1 space-y-2 overflow-y-auto">

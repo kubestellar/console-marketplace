@@ -1,13 +1,18 @@
 import { Package } from 'lucide-react'
 import { Skeleton } from '../ui/Skeleton'
 import { ClusterBadge } from '../../../lib/ui/ClusterBadge'
-import { CardSearchInput, CardPaginationFooter } from '../../../lib/cards/CardComponents'
+import { CardSearchInput } from '../../../lib/cards/CardComponents'
 import { useCardShell } from '../../../lib/cards/useCardShell'
 import { ICON_COLOR_CLASS } from '../shared/colorClasses'
+import { ResourceControlsHeader } from '../shared/ResourceControlsHeader'
+import { ResourceListWithPagination } from '../shared/ResourceListWithPagination'
+import { useResourceControls } from '../shared/useResourceControls'
 import { type BuildpacksDemoImage, type BuildpacksDemoData } from './demoData'
 import { useBuildpacksStatus } from './useBuildpacksStatus'
+import { SORT_OPTIONS_KEYS, type SortByOption } from './types'
 
 export type { BuildpacksDemoImage }
+export type { SortByOption as BuildpacksSortByOption }
 
 interface BuildpacksDisplayRow extends BuildpacksDemoImage {
   id: string
@@ -35,19 +40,8 @@ export function BuildpacksStatus() {
     t,
     showSkeleton,
     showEmptyState,
-    card: {
-      items: displayRows,
-      totalItems,
-      currentPage,
-      totalPages,
-      itemsPerPage,
-      goToPage,
-      needsPagination,
-      filters,
-      containerRef,
-      containerStyle,
-    },
-  } = useCardShell<BuildpacksDemoData, BuildpacksDisplayRow>({
+    card,
+  } = useCardShell<BuildpacksDemoData, BuildpacksDisplayRow, SortByOption>({
     useStatus: useBuildpacksStatus,
     toRows: toDisplayRows,
     hasAnyData,
@@ -56,6 +50,20 @@ export function BuildpacksStatus() {
       sort: { defaultField: 'status', defaultDirection: 'asc' },
     },
   })
+
+  const controls = useResourceControls(card, SORT_OPTIONS_KEYS, t)
+  const {
+    items: displayRows,
+    totalItems,
+    currentPage,
+    totalPages,
+    itemsPerPage,
+    goToPage,
+    needsPagination,
+    filters: { search, setSearch },
+    containerRef,
+    containerStyle,
+  } = card
 
   if (showSkeleton) {
     return (
@@ -79,20 +87,21 @@ export function BuildpacksStatus() {
 
   return (
     <div className="h-full flex flex-col min-h-card content-loaded overflow-hidden">
+      <ResourceControlsHeader {...controls} />
+
       <div className="mb-3">
         <CardSearchInput
-          value={filters.search}
-          onChange={filters.setSearch}
+          value={search}
+          onChange={setSearch}
           placeholder={t('buildpacksStatus.searchPlaceholder')}
         />
       </div>
 
-      <div
-        ref={containerRef}
-        className="flex-1 space-y-2 overflow-y-auto"
-        style={containerStyle}
-      >
-        {displayRows.map(row => (
+      <ResourceListWithPagination
+        containerRef={containerRef}
+        containerStyle={containerStyle}
+        items={displayRows}
+        renderItem={row => (
           <div
             key={row.id}
             className="p-3 rounded-lg bg-secondary/30 hover:bg-secondary/50 transition-colors"
@@ -110,16 +119,13 @@ export function BuildpacksStatus() {
               </span>
             </div>
           </div>
-        ))}
-      </div>
-
-      <CardPaginationFooter
+        )}
         currentPage={currentPage}
         totalPages={totalPages}
         totalItems={totalItems}
-        itemsPerPage={typeof itemsPerPage === 'number' ? itemsPerPage : 10}
-        onPageChange={goToPage}
-        needsPagination={needsPagination && itemsPerPage !== 'unlimited'}
+        itemsPerPage={itemsPerPage}
+        goToPage={goToPage}
+        needsPagination={needsPagination}
       />
     </div>
   )

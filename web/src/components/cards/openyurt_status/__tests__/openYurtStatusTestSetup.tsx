@@ -79,6 +79,15 @@ export function mockCardSearchInputModule() {
         onChange={e => onChange(e.target.value)}
       />
     ),
+    // The card wires its search input inside the shared CardControlsRow
+    // (the #1079 controls-parity adoption); the row is a pass-through
+    // wrapper in these suites, so a stub rendering the children keeps
+    // the existing `card-search` assertions working unchanged. The test
+    // id lets the render suite assert the input is a descendant of the
+    // shared row.
+    CardControlsRow: ({ children }: { children?: React.ReactNode }) => (
+      <div data-testid="openyurt-controls-row">{children}</div>
+    ),
   }
 }
 

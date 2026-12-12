@@ -375,10 +375,10 @@ class TestSkipListInvariants:
             )
 
     def test_six_local_families_conform_or_skip(self):
-        """The six card families with local components are exactly the
-        two conforming (kubeflow_status, openkruise_status) plus the
-        four skip-listed — the state the acceptance doc's definition of
-        done for requirement 3 requires."""
+        """The six card families with local components all conform — the
+        state the acceptance doc's definition of done for requirement 3
+        requires after the #1079 checklist's final item adopted the
+        shared header in the last four families."""
         cards_root = self._cards_root()
         families = {
             d for d in os.listdir(cards_root)
@@ -391,11 +391,13 @@ class TestSkipListInvariants:
         }
         # kubeflow_status and openkruise_status use ResourceControlsHeader.
         assert {"kubeflow_status", "openkruise_status"} <= conforming
-        # The other four local families are the documented skips.
+        # The other four local families adopted a shared controls header
+        # in the #1079 checklist's final item and their skip entries were
+        # deleted with it.
         assert {
             "buildpacks-status", "coredns_status",
             "notary_status", "openyurt_status",
-        } <= set(_mod.UNIFIED_CONTROLS_SKIP)
+        } <= conforming
         # No family is both: skip entries for conforming families are
         # reported as errors by the check itself; this pins the same
         # invariant at unit level.
@@ -403,8 +405,8 @@ class TestSkipListInvariants:
 
     def test_real_repo_run_is_clean(self):
         """Running the arm against the real repository produces no
-        errors and no warnings — the gate lands green, with exactly the
-        four skip notes and the two conforming passes visible."""
+        errors and no warnings — the gate lands green, with zero skip
+        notes and all local families passing."""
         repo_root = os.path.abspath(
             os.path.join(os.path.dirname(__file__), "..")
         )
@@ -414,5 +416,5 @@ class TestSkipListInvariants:
         assert r.warnings == []
         notes = [m for _, m in r.info if "skips shared controls" in m]
         passes = [m for _, m in r.passes if "uses shared controls" in m]
-        assert len(notes) == 4
-        assert len(passes) == 2
+        assert len(notes) == 0
+        assert len(passes) == 6

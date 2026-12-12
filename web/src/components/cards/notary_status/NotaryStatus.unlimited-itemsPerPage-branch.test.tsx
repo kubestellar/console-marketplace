@@ -74,10 +74,26 @@ function makeCardDataResult(rows: DisplayRow[]) {
     currentPage: 1,
     totalPages: 1,
     itemsPerPage: 'unlimited' as const,
+    setItemsPerPage: vi.fn(),
     goToPage: vi.fn(),
     // The hook itself thinks pagination is needed; the card must still
     // suppress it because itemsPerPage is 'unlimited'.
     needsPagination: true,
+    filters: {
+      localClusterFilter: [],
+      toggleClusterFilter: vi.fn(),
+      clearClusterFilter: vi.fn(),
+      availableClusters: [...new Set(rows.map(row => row.cluster))],
+      showClusterFilter: false,
+      setShowClusterFilter: vi.fn(),
+      clusterFilterRef: { current: null },
+    },
+    sorting: {
+      sortBy: 'cluster',
+      setSortBy: vi.fn(),
+      sortDirection: 'asc',
+      setSortDirection: vi.fn(),
+    },
     containerRef: { current: null },
     containerStyle: {},
   }
