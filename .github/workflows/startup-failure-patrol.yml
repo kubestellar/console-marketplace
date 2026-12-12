@@ -193,6 +193,21 @@ jobs:
 
       - name: Check for stuck queued runs
         id: stuck
+        # Guard (issue #1330): this step's alarm branch exits 1 by
+        # design, and without a guard a failure in any step above it
+        # (a dead list query, a burst-step failure like an
+        # Open-new-issue that cannot file) would skip the stuck
+        # measurement for the run - this step is the repository's
+        # only detector for the run-that-never-started class, so a
+        # skipped step means the window goes unwatched exactly when
+        # the patrol is already red. The console shape: `if: always()
+        # && steps.list.outcome == 'success'` keeps the measurement
+        # independent of the burst steps' outcomes while a dead list
+        # query still skips the stuck step (its record legs then read
+        # `unknown`, never `clean` - the honest reading when the API
+        # path the stuck query shares is known dead). The step's own
+        # exit contract is unchanged.
+        if: always() && steps.list.outcome == 'success'
         # The run-that-never-starts class (issue #1308's workflow half,
         # tracked by #1312's folded telemetry variant): a run that
         # enters `queued` and never starts has no conclusion, no jobs

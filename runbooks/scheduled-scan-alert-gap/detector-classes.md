@@ -391,6 +391,16 @@ a non-zero count deduplicates its alarm onto the stable
 `Workflow failure: run stuck in queued and never started` title
 through the tested `select-tracker` mode, then exits 1 so a detected
 zombie reds the patrol job instead of dying in the step log.
+The step carries the console guard shape (issue #1330):
+`if: always() && steps.list.outcome == 'success'`, so a failure in any
+step above it (a dead list query, a burst-step failure like an
+Open-new-issue that cannot file) no longer skips the stuck measurement
+- the step is this repository's only detector for the class, and the
+mcp sibling's identical wiring fired the suppression live
+(kubestellar-mcp#1590). On a dead list query the stuck step is still
+skipped (its record legs then read `unknown`, never `clean` - the
+honest reading when the API path the stuck query shares is known
+dead), matching console's patrol on the same step.
 `tests/stuck-queued-wiring-drift.test.mjs` holds this paragraph to
 the wired state in both directions, the same shape it held the
 unwired state with.
