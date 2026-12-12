@@ -22,8 +22,11 @@
 // accepted ruling - extracted the selection into ONE tested mode,
 // scripts/startup_failure_patrol.sh select-tracker (regression-tested in
 // scripts/test_startup_failure_patrol.sh), and this suite is the
-// copy-identity gate: the four sites must CALL the mode, must not carry
-// inline dedup jq again, and must set SEARCH_TITLE before calling.
+// copy-identity gate: every site must CALL the mode, must not carry
+// inline dedup jq again, and must set SEARCH_TITLE before calling. The
+// patrol job's site count has grown with each new detector leg the
+// workflow gained (clean-window, funnel, then the stuck-queued leg),
+// so the count below is the wiring-state record, not a constant.
 //
 // The contract these tests pin:
 //   1. every dedup site invokes select-tracker (the selection lives in
@@ -76,7 +79,7 @@ test('the select-tracker mode carries the reduce-to-one selection', () => {
   );
 });
 
-test('the patrol workflow dedups through select-tracker at exactly four sites', () => {
+test('the patrol workflow dedups through select-tracker at exactly five sites', () => {
   // The third site is the clean-window resolution step (the #1238
   // folded finding, the console-kb spec 8 port): a clean window needs
   // the same single-select dedup to find the open tracker before
@@ -84,9 +87,14 @@ test('the patrol workflow dedups through select-tracker at exactly four sites', 
   // and liveness legs. The fourth site is the funnel job's tracker
   // check (issue #1287's workflow half): the Contribute-funnel class's
   // dedup rides the same single-select mode so a same-titled pair can
-  // never reach the comment step's issue_number (the #1245 shape).
+  // never reach the comment step's issue_number (the #1245 shape). The
+  // fifth site is the stuck-queued leg's alarm step (issue #1312's
+  // folded telemetry variant, the workflow half of #1308's mode): the
+  // run-that-never-starts class's tracker dedup rides the same
+  // single-select mode so a multi-day zombie comments one issue
+  // instead of filing one per day.
   const count = invocationSegments(patrol).length;
-  assert.equal(count, 4, `startup-failure-patrol.yml invokes select-tracker at ${count} sites; expected 4 (burst + liveness + clean-window + funnel)`);
+  assert.equal(count, 5, `startup-failure-patrol.yml invokes select-tracker at ${count} sites; expected 5 (burst + liveness + clean-window + funnel + stuck-queued)`);
 });
 
 test('the monitor workflow dedups through select-tracker at exactly two sites', () => {

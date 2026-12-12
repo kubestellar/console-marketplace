@@ -365,16 +365,19 @@ one `run_count=<N>` line with gh's stderr kept out of the count, exits
 0 whether the count is zero or non-zero (a non-zero count is the
 detected state; the alarm branch belongs to the caller) and exits 1 on
 a failed or unparsable query or a non-numeric threshold - a dead query
-can never read as a clean queue. **The mode is not yet invoked by any
-workflow**: the alarm step (a `Check for stuck queued runs` step in
-`startup-failure-patrol.yml`'s patrol job, invoking the mode, deduping
-its alarm onto a stable `Workflow failure: run stuck in queued and
-never started` title through the tested `select-tracker` mode, and
-exiting 1 so a detected zombie reds the patrol job) needs
-workflows-write access the script half's landing lane did not carry;
+can never read as a clean queue.
+
+**Workflow half (landed).** The mode is invoked by the patrol job's
+`Check for stuck queued runs` step in `startup-failure-patrol.yml`
+(wired with the script half's tracker successor, #1312's folded
+telemetry variant): it runs the mode on every daily patrol run, and on
+a non-zero count deduplicates its alarm onto the stable
+`Workflow failure: run stuck in queued and never started` title
+through the tested `select-tracker` mode, then exits 1 so a detected
+zombie reds the patrol job instead of dying in the step log.
 `tests/stuck-queued-wiring-drift.test.mjs` holds this paragraph to
-that pending state in both directions, and the same PR that lands the
-step drops this caveat.
+the wired state in both directions, the same shape it held the
+unwired state with.
 
 ### Detecting it manually
 
