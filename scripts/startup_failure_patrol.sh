@@ -221,14 +221,14 @@
 #     is the detected state, not a failure - the alarm branch
 #     belongs to the caller); exits 1 on a failed or unparsable
 #     query or a non-numeric STUCK_THRESHOLD_HOURS, so a dead query
-#     can never read as a clean queue. Not yet invoked by any
-#     workflow: the alarm step (a `Check for stuck queued runs` step
-#     in startup-failure-patrol.yml, deduping onto a stable
-#     `Workflow failure: run stuck in queued and never started`
-#     title through select-tracker and exiting 1 on a non-zero
-#     count) needs workflows-write access this script's landing lane
-#     does not carry; tests/stuck-queued-wiring-drift.test.mjs holds
-#     the runbook to that pending state in both directions.
+#     can never read as a clean queue. Invoked by the patrol job's
+#     `Check for stuck queued runs` step in startup-failure-patrol.yml
+#     (the daily 08:13 UTC cron), which takes over the alarm branch -
+#     deduping onto a stable `Workflow failure: run stuck in queued
+#     and never started` title through select-tracker and exiting 1
+#     on a non-zero count so a detected zombie reds the patrol job;
+#     tests/stuck-queued-wiring-drift.test.mjs holds the runbook to
+#     the wired state in both directions.
 #   startup_failure_patrol.sh select-tracker
 #     The dedup-selection leg (issue #1245): the four alerting sites
 #     (this workflow's burst job and liveness job, and
