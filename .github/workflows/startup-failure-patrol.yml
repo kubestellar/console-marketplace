@@ -229,7 +229,12 @@ jobs:
             printf '| **Repository** | `%s` |\n' "$REPOSITORY"
             printf '| **Detected** | %s |\n' "$(date -u '+%Y-%m-%d %H:%M UTC')"
             printf '| **Stuck runs** | %s |\n\n' "$COUNT"
-            printf 'Find and cancel the run(s):\n\n```bash\ngh api "repos/%s/actions/runs?status=queued&per_page=100" --jq '.workflow_runs[] | [.id, .name, .created_at] | @tsv'\n```\n\nthen `gh api -X POST repos/%s/actions/runs/RUN-ID/cancel` (a maintainer step). See the [stuck-queued section of the Scheduled Scan Alert Gap runbook](https://github.com/%s/blob/main/runbooks/scheduled-scan-alert-gap/detector-classes.md#a-run-that-starts-but-never-leaves-queued-stuck-queued-class) for triage.\n' "$REPOSITORY" "$REPOSITORY" "$REPOSITORY"
+            # The fenced gh api command carries single quotes (the jq
+            # argument), so it cannot live inside a single-quoted printf
+            # format; emit it with %s from a variable instead, the shape
+            # the console sibling's landed stuck-queued step uses.
+            FIND_CMD='gh api "repos/'"$REPOSITORY"'/actions/runs?status=queued&per_page=100" --jq '"'"'.workflow_runs[] | [.id, .name, .created_at] | @tsv'"'"''
+            printf 'Find and cancel the run(s):\n\n```bash\n%s\n```\n\nthen `gh api -X POST repos/%s/actions/runs/RUN-ID/cancel` (a maintainer step). See the [stuck-queued section of the Scheduled Scan Alert Gap runbook](https://github.com/%s/blob/main/runbooks/scheduled-scan-alert-gap/detector-classes.md#a-run-that-starts-but-never-leaves-queued-stuck-queued-class) for triage.\n' "$FIND_CMD" "$REPOSITORY" "$REPOSITORY"
           } > "$BODY_FILE"
           if [ -n "$EXISTING" ]; then
             gh issue comment "$EXISTING" --repo "$REPOSITORY" --body-file "$BODY_FILE"
