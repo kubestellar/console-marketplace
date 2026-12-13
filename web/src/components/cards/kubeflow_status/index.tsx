@@ -5,6 +5,7 @@ import {
 } from '../../../lib/cards/CardComponents'
 import { useCardShell } from '../../../lib/cards/useCardShell'
 import { CategorySummarySkeleton } from '../shared/CategorySummarySkeleton'
+import { SummaryStatBadges } from '../shared/SummaryStatBadges'
 import { ResourceControlsHeader } from '../shared/ResourceControlsHeader'
 import { ResourceListWithPagination } from '../shared/ResourceListWithPagination'
 import { useKubeflowStatus } from './useKubeflowStatus'
@@ -182,41 +183,28 @@ export function KubeflowStatus({ config: _config }: KubeflowStatusProps) {
           />
 
           {/* Summary badges */}
-          <div className="flex gap-2 mb-4">
-            <div
-              className="flex-1 p-2 rounded-lg bg-blue-500/10 text-center cursor-default"
-              title={`${totalItems} ${t('kubeflowStatus.totalResources')}`}
-            >
-              <span className="text-lg font-bold text-blue-400">
-                {totalItems}
-              </span>
-              <p className="text-xs text-muted-foreground">
-                {t('common:common.total')}
-              </p>
-            </div>
-            <div
-              className="flex-1 p-2 rounded-lg bg-green-500/10 text-center cursor-default"
-              title={`${activeCount} ${t('kubeflowStatus.activeResources')}`}
-            >
-              <span className="text-lg font-bold text-green-400">
-                {activeCount}
-              </span>
-              <p className="text-xs text-muted-foreground">
-                {t('kubeflowStatus.active')}
-              </p>
-            </div>
-            <div
-              className="flex-1 p-2 rounded-lg bg-red-500/10 text-center cursor-default"
-              title={`${failedCount} ${t('kubeflowStatus.failedResources')}`}
-            >
-              <span className="text-lg font-bold text-red-400">
-                {failedCount}
-              </span>
-              <p className="text-xs text-muted-foreground">
-                {t('common:common.failed')}
-              </p>
-            </div>
-          </div>
+          <SummaryStatBadges
+            badges={[
+              {
+                title: `${totalItems} ${t('kubeflowStatus.totalResources')}`,
+                value: totalItems,
+                label: t('common:common.total'),
+                tone: 'blue',
+              },
+              {
+                title: `${activeCount} ${t('kubeflowStatus.activeResources')}`,
+                value: activeCount,
+                label: t('kubeflowStatus.active'),
+                tone: 'green',
+              },
+              {
+                title: `${failedCount} ${t('kubeflowStatus.failedResources')}`,
+                value: failedCount,
+                label: t('common:common.failed'),
+                tone: 'red',
+              },
+            ]}
+          />
 
           {/* Resource list */}
           <ResourceListWithPagination

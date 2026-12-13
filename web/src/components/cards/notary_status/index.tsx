@@ -13,6 +13,7 @@ import {
   CardPaginationFooter,
 } from '../../../lib/cards/CardComponents'
 import { ResourceControlsHeader } from '../shared/ResourceControlsHeader'
+import { SummaryStatBadges } from '../shared/SummaryStatBadges'
 import { useResourceControls } from '../shared/useResourceControls'
 import { useCardShell } from '../../../lib/cards/useCardShell'
 import {
@@ -145,29 +146,28 @@ export function NotaryStatus({ config: _config }: NotaryStatusProps) {
       <ResourceControlsHeader {...controls} />
 
       {/* Summary badges */}
-      <div className="flex gap-2 mb-4">
-        <div
-          className="flex-1 p-2 rounded-lg bg-green-500/10 text-center cursor-default"
-          title={t('notaryStatus.signedCount', { count: totalSigned })}
-        >
-          <span className="text-lg font-bold text-green-400">{totalSigned}</span>
-          <p className="text-xs text-muted-foreground">{t('notaryStatus.signed')}</p>
-        </div>
-        <div
-          className="flex-1 p-2 rounded-lg bg-red-500/10 text-center cursor-default"
-          title={t('notaryStatus.unsignedCount', { count: totalUnsigned })}
-        >
-          <span className="text-lg font-bold text-red-400">{totalUnsigned}</span>
-          <p className="text-xs text-muted-foreground">{t('notaryStatus.unsigned')}</p>
-        </div>
-        <div
-          className="flex-1 p-2 rounded-lg bg-blue-500/10 text-center cursor-default"
-          title={t('notaryStatus.policyCount', { count: totalPolicies })}
-        >
-          <span className="text-lg font-bold text-blue-400">{totalPolicies}</span>
-          <p className="text-xs text-muted-foreground">{t('notaryStatus.clusters')}</p>
-        </div>
-      </div>
+      <SummaryStatBadges
+        badges={[
+          {
+            title: t('notaryStatus.signedCount', { count: totalSigned }),
+            value: totalSigned,
+            label: t('notaryStatus.signed'),
+            tone: 'green',
+          },
+          {
+            title: t('notaryStatus.unsignedCount', { count: totalUnsigned }),
+            value: totalUnsigned,
+            label: t('notaryStatus.unsigned'),
+            tone: 'red',
+          },
+          {
+            title: t('notaryStatus.policyCount', { count: totalPolicies }),
+            value: totalPolicies,
+            label: t('notaryStatus.clusters'),
+            tone: 'blue',
+          },
+        ]}
+      />
 
       {/* Signed % bar */}
       {totalSigned + totalUnsigned > 0 && (

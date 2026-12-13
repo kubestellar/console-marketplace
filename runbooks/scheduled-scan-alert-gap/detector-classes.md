@@ -552,3 +552,98 @@ call itself so the gate cannot silently stop running it.
    choice is not visible to the re-pinner; when this warning fires
    within minutes of a merge, the squash is the cause and the re-pin is
    the whole fix.
+
+## The retired workflow whose badge never cleared (stale-badge ratchet class)
+
+Issue #766 closed on 2026-09-21 with the resolution "the badge will
+clear once a maintainer triggers a passing run", naming the exact
+dispatch command - and that final step never ran. The retired `Unit
+Tests` workflow (id 286081699, the `workflow_dispatch`-only no-op
+`.github/workflows/unit-tests.yml` restored by PR #767) has exactly
+one recorded run ever: the 2026-05-30 failure (`26688602838`, run of
+`fix-159`). GitHub pins a workflow's badge to its **newest run's
+conclusion**, so the badge has read `failing` for the entire life of
+the restored no-op. All real unit-test coverage lives in
+`python-unit-tests.yml` and `ts-unit-tests.yml` (both green), so the
+red badge is not a signal about any test suite - it is the residue of
+a retired workflow's unrun closing step.
+
+**Why a ratchet and not a fix:** clearing the badge needs one of two
+owner-only steps - a dispatch (`gh workflow run unit-tests.yml --repo
+kubestellar/console-marketplace`) that records a passing run, or the
+disable API call that removes the workflow from the badge surface
+altogether - and agent tokens are denied the Actions write scope both
+need (re-verified as HTTP 403 `mode_denied` on #1334's filing). What
+an agent lane *can* land is the observability around the owner step:
+the owner ruled on #1334 (2026-12-13, `/hive decision approve`):
+**"approve as a ratchet: record the baseline now, fail only on
+increases, warning-only for one release then enforce"**.
+
+**Script half (landed).** `scripts/startup_failure_patrol.sh
+badge-ratchet` (issue #1334): counts the retired workflow's runs with
+conclusion `failure` over the Actions API's server-computed
+`total_count` (`per_page=1`, so a census larger than any client page
+still counts exactly - the #846 page-ceiling class, closed by
+construction), prints one `red_runs=<N>` line plus a
+`BADGE_RATCHET_SUMMARY: {json}` record, and compares the count against
+the committed `BADGE_RATCHET_BASELINE` (1 at the landing: the
+2026-05-30 failure). At-or-below the baseline is the recorded state
+and exits 0 - the red badge itself is carried debt, exactly the shape
+`jscpd-baseline.json` carries. An **increase** - a new failing run of
+a retired workflow, the one event that could redden the badge after a
+maintainer clears it - logs a `::warning::` naming the maintainer
+dispatch and exits 0 while `BADGE_RATCHET_WARNING_ONLY` holds (the
+ruling's one-release grace period, the `WARNING_ONLY` shape the
+#1200 gate landed); once the constant is flipped to enforcement the
+same increase exits 1. A failed or unparsable query exits 1 so a dead
+query can never read as an at-baseline pass. The eleven-case
+regression section in `scripts/test_startup_failure_patrol.sh` pins
+every arm (at-baseline, below-baseline, both warning and enforced
+increase sides of the flip, dead query, unparsable total,
+non-numeric baseline, missing env, baseline override, query shape),
+red-first verified (30 failures with the source stashed).
+
+**Workflow half (landed).** The mode is invoked by the patrol job's
+`Check the retired Unit Tests badge ratchet` step in
+`startup-failure-patrol.yml` (the daily 08:13 UTC cron), carrying the
+console guard shape (issue #1330): `if: always() &&
+steps.list.outcome == 'success'`, so a failure in any burst step above
+it cannot skip the ratchet while a dead list query (the shared API
+path) still skips it honestly.
+
+### Detecting it manually
+
+```bash
+REPOSITORY=kubestellar/console-marketplace \
+  GH=gh scripts/startup_failure_patrol.sh badge-ratchet
+```
+
+`red_runs=1` at the landing baseline is the recorded state. To eyeball
+the raw census the mode reads:
+
+```bash
+gh api "repos/kubestellar/console-marketplace/actions/workflows/286081699/runs?per_page=5" \
+  --jq '{total: .total_count, newest: .workflow_runs[0] | {conclusion, created_at}}'
+```
+
+### Triage
+
+1. **An increase (a new failing run):** a retired workflow_dispatch-only
+   no-op has no trigger but a manual dispatch, so a failing run means
+   someone dispatched it and the no-op itself failed - read the run's
+   log; the no-op's single echo step failing is an Actions incident,
+   not a repo regression. After the state is understood, a maintainer
+   dispatch records a passing run and the badge clears; lower
+   `BADGE_RATCHET_BASELINE` in the same change (the ratchet-down move).
+2. **The standing red badge (at or below baseline):** the debt the
+   ratchet carries. It clears the day a maintainer runs the #766
+   closing step - `gh workflow run unit-tests.yml --repo
+   kubestellar/console-marketplace` (records a passing run) or the
+   disable API call (removes the workflow from the badge surface):
+   then lower `BADGE_RATCHET_BASELINE` to 0 in the same change.
+3. **The enforcement flip:** after one green release window, flip
+   `BADGE_RATCHET_WARNING_ONLY` to `false` in
+   `scripts/startup_failure_patrol.sh` and record the flip's evidence
+   in this section - the same one-line flip the #1200 gate's grace
+   period prescribed. The regression cases hold on both sides of the
+   flip by construction.
