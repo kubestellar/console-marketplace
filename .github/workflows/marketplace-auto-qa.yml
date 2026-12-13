@@ -220,6 +220,17 @@ jobs:
               'staleness': 'auto-qa:registry',
               'theme-consistency': 'auto-qa:theme',
               'cncf-coverage': 'auto-qa:card-quality',
+              // The eight categories this repository's own validator grew
+              // after the console-mirror copy (issue #1352); without these
+              // rows each filed through the raw-slug fallback.
+              'registry-sha256': 'auto-qa:registry',
+              'preset-metadata': 'auto-qa:registry',
+              'duplication': 'auto-qa:registry',
+              'unified-controls': 'auto-qa:card-quality',
+              'workflow-concurrency': 'auto-qa:registry',
+              'pinned-content': 'auto-qa:registry',
+              'pinned-ref-reachability': 'auto-qa:registry',
+              'installability': 'auto-qa:card-quality',
             };
 
             // Human-readable category names for issue titles
@@ -238,6 +249,14 @@ jobs:
               'staleness': 'Registry Staleness',
               'theme-consistency': 'Theme Consistency',
               'cncf-coverage': 'CNCF Coverage',
+              'registry-sha256': 'Registry SHA-256 Integrity',
+              'preset-metadata': 'Preset Metadata Consistency',
+              'duplication': 'Code Duplication Ratchet',
+              'unified-controls': 'Unified Card Controls',
+              'workflow-concurrency': 'Workflow Concurrency Groups',
+              'pinned-content': 'Pinned Content Integrity',
+              'pinned-ref-reachability': 'Pinned Ref Reachability',
+              'installability': 'Installability',
             };
 
             // Category-specific fix guidance
@@ -256,6 +275,14 @@ jobs:
               'staleness': ['Update the updatedAt field in registry entries'],
               'theme-consistency': ['All themes must define the same set of color keys'],
               'cncf-coverage': ['Create console card implementations for CNCF preset types'],
+              'registry-sha256': ['Every registry entry must carry a 64-hex sha256 matching the file it pins (CONTRIBUTING.md § Re-pinning the registry); recompute with sha256sum over the downloadUrl path and update the field in the same PR'],
+              'preset-metadata': ['Align the tile name/description (registry.json), the installed card title (preset file), and the cards.json locale title so all copies of the same field agree'],
+              'duplication': ['The jscpd ratchet grew past the committed baseline (jscpd-baseline.json): remove the new duplication, or lower the baseline in the same PR only if the duplication decreased'],
+              'unified-controls': ['Adopt the shared controls header components for the named card family, or add an UNIFIED_CONTROLS_SKIP entry with a tracking issue and reason'],
+              'workflow-concurrency': ['Add a top-level concurrency group to the named push/schedule-triggered workflow, or extend its skip-list entry with a tracking issue'],
+              'pinned-content': ['The pinned downloadUrl bytes no longer match the working tree: re-pin per CONTRIBUTING.md § Re-pinning the registry (the snippet refreshes every sha256 lockstep)'],
+              'pinned-ref-reachability': ['The registry pin names a commit that is not on the default branch (the squash-merge orphan class): re-pin at the landed main commit per the runbook triage steps'],
+              'installability': ['The payload behind the downloadUrl does not satisfy the install contract: parseable JSON, kc-card-preset-v1 shape, card_type resolving in console\'s registry - fix the payload or its pin'],
             };
 
             function readCategoryOutput(cat) {
