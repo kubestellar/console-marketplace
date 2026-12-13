@@ -41,6 +41,32 @@ describe('SummaryStatBadges', () => {
     expect(screen.getByText('Total')).toBeInTheDocument()
   })
 
+  it('falls back to the title as the React key when the label is absent', () => {
+    // label is a ReactNode and may be null/undefined at runtime even though
+    // every current caller passes a translated string; the key expression
+    // (badge.label?.toString() ?? badge.title) must keep the row stable on
+    // the title in that case. The fallback arm is the only uncovered branch
+    // the 100% branch gate reports for this component (line 55).
+    render(
+      <SummaryStatBadges
+        badges={[
+          { title: 'first badge title', value: 1, label: null, tone: 'blue' },
+          { title: 'second badge title', value: 2, label: null, tone: 'green' },
+        ]}
+      />,
+    )
+    // One badge div per entry, keyed without collision (React would warn
+    // on duplicate keys; the title fallback keeps both entries distinct).
+    expect(screen.getByTitle('first badge title')).toBeInTheDocument()
+    expect(screen.getByTitle('second badge title')).toBeInTheDocument()
+    expect(screen.getByText('1')).toBeInTheDocument()
+    expect(screen.getByText('2')).toBeInTheDocument()
+    // The label paragraph renders empty, not the value or title.
+    expect(
+      screen.getByTitle('first badge title').querySelector('p')?.textContent,
+    ).toBe('')
+  })
+
   it('maps each tone to the exact bg/text classes the hand-rolled blocks used', () => {
     const { container } = render(
       <SummaryStatBadges
