@@ -170,8 +170,8 @@ category the validator stopped emitting. It is **enforced** since
 2026-12-13 (the #1200 convention ran its course: warning-first while the
 eight map rows landed, then `WARNING_ONLY` flipped to `false` in the same
 change that landed them) - a mismatch fails the causing PR's test run.
-Every mismatch is a real finding to fix in the same PR, **not a note to
-ignore**; the maps cover every emitted category since the workflow half
+Every mismatch is a real finding to fix in the same PR, **not a note to ignore**;
+the maps cover every emitted category since the workflow half
 of [#1352](https://github.com/kubestellar/console-marketplace/issues/1352)
 landed, and the drift suite is what keeps them that way as the validator
 grows.
