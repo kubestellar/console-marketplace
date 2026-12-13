@@ -21,8 +21,8 @@
 // scripts/validate_marketplace_lib/), the same read-the-source
 // convention tests/auto-qa-dedup-pattern.test.mjs set, so its category
 // list can never go stale on its own: a check added to the validator
-// turns this suite red (warning, during the grace period) until the map
-// rows land in the same PR. Both directions are checked, the same shape
+// turns this suite red until the map rows land in the same PR. Both
+// directions are checked, the same shape
 // the three-list drift gate (tests/scheduled-workflow-failure-signal-
 // drift.test.mjs, issue #1200) uses:
 //
@@ -36,22 +36,22 @@
 //
 // Owner ruling shape (the #1200 convention): warning-only for one
 // window, then enforce. The WARNING_ONLY constant below is that grace
-// period; flipping it to false is the enforcement step (one line, after
-// the workflow half of #1352 lands and one green nightly window
-// follows). The derivation cases are written as hard assertions gated
-// on the constant, so the flip changes no test bodies.
+// period; the enforcement flip (one line, this constant to false)
+// landed 2026-12-13 in the same change as the workflow half of #1352
+// (the eight map-row additions). The derivation cases are written as
+// hard assertions gated on the constant, so the flip changed no test
+// bodies.
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 
 // Grace-period switch per the #1200 convention. While true, a derived
 // mismatch logs a ::warning:: annotation instead of failing the suite;
-// the enforcement flip is one line (this constant to false) and belongs
-// in the same change that lands the workflow half of #1352 (the eight
-// map-row additions), after which a green nightly window closes the
-// grace period. The flip arms below keep the constant pinned so it
-// cannot be silently removed or weakened.
-const WARNING_ONLY = true;
+// it has been false since 2026-12-13, flipped in the same change that
+// landed the workflow half of #1352 (the eight map-row additions), so
+// a mismatch now fails the suite. The flip arms below keep the
+// constant pinned so it cannot be silently removed or weakened.
+const WARNING_ONLY = false;
 
 const LIB_DIR = new URL('../scripts/validate_marketplace_lib/', import.meta.url);
 const workflow = readFileSync(
@@ -189,7 +189,7 @@ test('the grace-period switch is a pinned boolean, ready to flip', () => {
     /const WARNING_ONLY = (true|false);/.test(
       readFileSync(new URL('./auto-qa-category-map-drift.test.mjs', import.meta.url), 'utf8'),
     ),
-    'the WARNING_ONLY grace-period switch must stay a pinned boolean literal (the #1200 convention: warning-only first, then enforce once the workflow half of #1352 lands)',
+    'the WARNING_ONLY grace-period switch must stay a pinned boolean literal (the #1200 convention: warning-only first, then enforce; enforced since 2026-12-13 when the workflow half of #1352 landed)',
   );
 });
 
