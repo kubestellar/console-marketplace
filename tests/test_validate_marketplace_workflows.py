@@ -415,8 +415,10 @@ class TestSkipListInvariants:
         # Six at the #1147 landing; seven once the #1111 patrol workflow
         # (schedule-triggered, carries its own group) joined the tree;
         # ten once the workflow half of #1140 grouped the remaining
-        # three (scorecard, marketplace-auto-qa, stale).
-        assert len(passes) == 10
+        # three (scorecard, marketplace-auto-qa, stale); eleven once
+        # the #1356 shellcheck workflow (push-triggered, carries its
+        # own group) joined the tree.
+        assert len(passes) == 11
 
     def test_every_push_or_schedule_workflow_is_grouped_or_skipped(self):
         """No push/schedule-triggered workflow outside the skip-list may
