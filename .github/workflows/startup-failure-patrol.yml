@@ -318,6 +318,33 @@ jobs:
           REPOSITORY: ${{ github.repository }}
         run: scripts/startup_failure_patrol.sh audit-tracker-closes
 
+      - name: Check the retired Unit Tests badge ratchet
+        # Issue #1334, the owner ruling "approve as a ratchet: record
+        # the baseline now, fail only on increases, warning-only for
+        # one release then enforce": the retired `Unit Tests` workflow
+        # (id 286081699, the workflow_dispatch-only no-op restored by
+        # PR #767) still shows a red badge - its only recorded run is
+        # the 2026-05-30 failure, and #766's closing maintainer
+        # dispatch never ran. The badge is pinned to the workflow's
+        # NEWEST run's conclusion, so it clears only when a passing
+        # run lands (a maintainer `gh workflow run unit-tests.yml`) or
+        # the workflow is disabled - both owner steps this ratchet
+        # makes observable: the mode counts the workflow's
+        # failure-conclusion runs against the committed baseline
+        # (BADGE_RATCHET_BASELINE, 1 at the landing), and an INCREASE
+        # - a new failing run of a retired workflow, the one event
+        # that could redden the badge after a maintainer clears it -
+        # warns while BADGE_RATCHET_WARNING_ONLY holds (the ruling's
+        # one-release grace period, the #1200 shape) and fails the
+        # job once it is flipped to enforcement. At-or-below the
+        # baseline is the recorded state and exits 0: the red badge
+        # itself is carried debt, not a gate regression.
+        if: always() && steps.list.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+        run: scripts/startup_failure_patrol.sh badge-ratchet
+
   # The never-started-class leg (issue #1169's workflow half; the runbook's
   # "Scheduled workflow liveness" section and SLO 18 row are the contract).
   # A scheduled workflow that stops triggering entirely produces no

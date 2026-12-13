@@ -235,6 +235,35 @@
 #     on a non-zero count so a detected zombie reds the patrol job;
 #     tests/stuck-queued-wiring-drift.test.mjs holds the runbook to
 #     the wired state in both directions.
+#   startup_failure_patrol.sh badge-ratchet
+#     The retired-workflow badge ratchet (issue #1334, the owner
+#     ruling "approve as a ratchet: record the baseline now, fail only
+#     on increases, warning-only for one release then enforce"): the
+#     retired `Unit Tests` workflow (id 286081699, the workflow_dispatch-only
+#     no-op .github/workflows/unit-tests.yml restored by PR #767)
+#     still shows a red badge because its only recorded run is the
+#     2026-05-30 failure (#766's closing step - a maintainer dispatch
+#     that records a passing run - never ran). GitHub keeps a
+#     workflow's badge pinned to its NEWEST run's conclusion, so the
+#     badge is red exactly while the newest run of the retired
+#     workflow failed. This mode queries that workflow's runs, counts
+#     the runs whose conclusion is `failure` (the red-run census the
+#     badge summarizes), compares the count against the committed
+#     BADGE_RATCHET_BASELINE (1, the 2026-05-30 failure recorded
+#     2026-12-12) and prints one `red_runs=<N>` line plus a
+#     BADGE_RATCHET_SUMMARY: {json} record. Fails only on INCREASES:
+#     a count at or below the baseline is the recorded state (a red
+#     badge below the baseline is debt the ratchet carries, exactly
+#     the jscpd-baseline.json shape), and a count above it is a NEW
+#     failing run of a retired workflow - the event #766's closing
+#     step exists to make visible. While BADGE_RATCHET_WARNING_ONLY
+#     is true (the ruling's one-release grace period), an increase
+#     logs a ::warning:: and exits 0; flipping the constant to false
+#     in the same change that drops the grace period makes an
+#     increase exit 1 - the WARNING_ONLY flip shape
+#     tests/scheduled-workflow-failure-signal-drift.test.mjs landed
+#     for the #1200 ruling. A failed or unparsable query exits 1 so a
+#     dead query can never read as an at-baseline pass.
 #   startup_failure_patrol.sh select-tracker
 #     The dedup-selection leg (issue #1245): the four alerting sites
 #     (this workflow's burst job and liveness job, and
@@ -287,6 +316,19 @@
 #                       POLICY_CUTOFF, for the same false-all-clear
 #                       reason: a broken window computation must not
 #                       read as a clean queue.
+#   BADGE_RATCHET_BASELINE - badge-ratchet only: the committed red-run
+#                       census of the retired Unit Tests workflow the
+#                       ratchet carries (default 1, the 2026-05-30
+#                       failure recorded 2026-12-12 when the ratchet
+#                       landed). A count at or below it passes; only an
+#                       increase fails (the ruling's "fail only on
+#                       increases"). Lowering it after a maintainer
+#                       dispatch records a passing run is the same
+#                       ratchet-down move jscpd-baseline.json carries.
+#   BADGE_RATCHET_WARNING_ONLY - badge-ratchet only: the ruling's
+#                       one-release grace period (the #1200 shape).
+#                       While true an increase logs a ::warning:: and
+#                       exits 0; the enforcement flip is one line.
 #   GH                - override the gh binary (used by tests)
 #   NOW               - override the timestamp line (used by tests)
 #   PATROL_RUN_URL    - link to the patrol run itself, appended to the
@@ -427,6 +469,27 @@ CLEAN_WINDOW_HEADING="## Clean window: pull_request_target startup_failure burst
 
 # The burst class the patrol scopes to (the cutoff's event).
 PATROL_EVENT="pull_request_target"
+
+# The retired Unit Tests workflow the badge ratchet watches (issue
+# #1334): the workflow_dispatch-only no-op restored by PR #767. The
+# runs API's workflow endpoint takes a workflow ID or FILE NAME, not
+# the display name, so the file is the query key (the same rule
+# WATCHED_SCHED's check-liveness leg follows).
+BADGE_RATCHET_WORKFLOW_FILE="unit-tests.yml"
+# The committed red-run baseline (issue #1334's ruling: "record the
+# baseline now, fail only on increases"): the retired workflow's run
+# census at the ratchet's landing held exactly one `failure`
+# conclusion, the 2026-05-30 run 26688602838 (#766's stuck badge).
+# A maintainer dispatch that records a passing run lowers the count
+# to zero; lower this constant in the same change (the jscpd-baseline
+# ratchet-down move).
+BADGE_RATCHET_BASELINE_DEFAULT=1
+# The ruling's one-release grace period (the #1200 WARNING_ONLY
+# shape): while true an increase logs a ::warning:: and exits 0. The
+# enforcement flip is this one constant, changed to false after one
+# green release window, in the same change that records the flip's
+# evidence (the #1200 precedent recorded 13 consecutive green runs).
+BADGE_RATCHET_WARNING_ONLY_DEFAULT=true
 # Fallback burst cutoff (ISO-8601, whole seconds UTC), used only when
 # neither the repository's Actions policy API nor POLICY_CUTOFF yields
 # an instant: the earliest activation instant recorded for the fleet's
@@ -1441,8 +1504,87 @@ EOF5
     esac
     printf 'run_count=%s\n' "$stuck_runs"
     ;;
+  badge-ratchet)
+    # The retired-workflow badge ratchet (issue #1334, the owner
+    # ruling "approve as a ratchet: record the baseline now, fail only
+    # on increases, warning-only for one release then enforce"). The
+    # retired `Unit Tests` workflow's badge is pinned to its NEWEST
+    # run's conclusion, so it is red exactly while the newest run
+    # failed; the red-run census the mode counts is the durable form
+    # of that state (#766's closing step never ran, and the badge has
+    # been red since 2026-05-30). The ruling's ratchet shape: the
+    # baseline is recorded in the committed constant, a count at or
+    # below it is the recorded state, and only an INCREASE - a new
+    # failing run of a retired workflow, the one event that could
+    # leave the badge red after a maintainer clears it - fails (or,
+    # while the grace period holds, warns).
+    require REPOSITORY
+    badge_baseline="${BADGE_RATCHET_BASELINE:-$BADGE_RATCHET_BASELINE_DEFAULT}"
+    badge_warning_only="${BADGE_RATCHET_WARNING_ONLY:-$BADGE_RATCHET_WARNING_ONLY_DEFAULT}"
+    # A non-numeric baseline is the malformed-STUCK_THRESHOLD_HOURS
+    # refusal shape: a broken comparison must not read as an
+    # at-baseline pass.
+    case "$badge_baseline" in
+      ''|*[!0-9]*)
+        echo "startup_failure_patrol.sh: badge-ratchet: BADGE_RATCHET_BASELINE must be a non-negative integer (got '${badge_baseline}')" >&2
+        exit 1
+        ;;
+    esac
+    gh_bin="${GH:-gh}"
+    # A failed query is fatal: a dead query must never read as an
+    # at-baseline pass (the same exit-1 contract every query mode
+    # carries). gh's stderr goes to a scratch file, NOT into the
+    # captured count, because gh can exit 0 while warning on stderr.
+    # per_page=1 reads the API's server-computed total_count, so a
+    # census larger than any client page still counts exactly (the
+    # #846 page-ceiling class, closed by construction - the same
+    # shape stuck-queued-count uses).
+    gh_stderr="$(mktemp)"
+    trap 'rm -f "$gh_stderr"' EXIT
+    if ! red_runs="$("$gh_bin" api \
+      "repos/${REPOSITORY}/actions/workflows/${BADGE_RATCHET_WORKFLOW_FILE}/runs?status=failure&per_page=1" \
+      --jq '.total_count' 2>"$gh_stderr")"; then
+      echo "startup_failure_patrol.sh: badge-ratchet: gh api failed for repo=${REPOSITORY} workflow=${BADGE_RATCHET_WORKFLOW_FILE} status=failure: $(cat "$gh_stderr")" >&2
+      exit 1
+    fi
+    # gh warned but succeeded: keep the warning visible in the job log
+    # while the stdout contract stays one clean line.
+    if [ -s "$gh_stderr" ]; then
+      cat "$gh_stderr" >&2
+    fi
+    # An unparsable response must not print as a count: total_count is
+    # a JSON number, so anything non-numeric is a corrupt or
+    # stub-drifted response and fails loudly rather than reading as an
+    # at-baseline pass.
+    case "$red_runs" in
+      ''|*[!0-9]*)
+        echo "startup_failure_patrol.sh: badge-ratchet: unparsable total_count for repo=${REPOSITORY} workflow=${BADGE_RATCHET_WORKFLOW_FILE} status=failure (got '${red_runs}')" >&2
+        exit 1
+        ;;
+    esac
+    printf 'red_runs=%s\n' "$red_runs"
+    # The ratchet decision, split from the I/O so it is assertable on
+    # its own: at-or-below is the recorded state (the debt the
+    # baseline carries), an increase is a new failing run of a
+    # retired workflow - the event the ruling's gate exists to catch.
+    if [ "$red_runs" -gt "$badge_baseline" ]; then
+      if [ "$badge_warning_only" = "true" ]; then
+        printf 'BADGE_RATCHET_SUMMARY: {"level":"warning","red_runs":"%s","baseline":"%s","workflow":"%s","repository":"%s","warning_only":"true"}\n' \
+          "$red_runs" "$badge_baseline" "$(json_escape "$BADGE_RATCHET_WORKFLOW_FILE")" "$(json_escape "$REPOSITORY")"
+        echo "::warning::badge-ratchet: the retired Unit Tests workflow's red-run count increased: ${red_runs} > baseline ${badge_baseline} (a new failing run of a retired workflow; issue #1334's ratchet, warning-only for one release per the ruling). A maintainer dispatch (gh workflow run ${BADGE_RATCHET_WORKFLOW_FILE} --repo ${REPOSITORY}) records a passing run and clears the badge, then lower BADGE_RATCHET_BASELINE in the same change."
+      else
+        printf 'BADGE_RATCHET_SUMMARY: {"level":"error","red_runs":"%s","baseline":"%s","workflow":"%s","repository":"%s","warning_only":"false"}\n' \
+          "$red_runs" "$badge_baseline" "$(json_escape "$BADGE_RATCHET_WORKFLOW_FILE")" "$(json_escape "$REPOSITORY")"
+        echo "startup_failure_patrol.sh: badge-ratchet: the retired Unit Tests workflow's red-run count increased: ${red_runs} > baseline ${badge_baseline} (a new failing run of a retired workflow; issue #1334's ratchet). A maintainer dispatch (gh workflow run ${BADGE_RATCHET_WORKFLOW_FILE} --repo ${REPOSITORY}) records a passing run and clears the badge, then lower BADGE_RATCHET_BASELINE in the same change." >&2
+        exit 1
+      fi
+    else
+      printf 'BADGE_RATCHET_SUMMARY: {"level":"info","red_runs":"%s","baseline":"%s","workflow":"%s","repository":"%s","warning_only":"%s"}\n' \
+        "$red_runs" "$badge_baseline" "$(json_escape "$BADGE_RATCHET_WORKFLOW_FILE")" "$(json_escape "$REPOSITORY")" "$(json_escape "$badge_warning_only")"
+    fi
+    ;;
   *)
-    echo "startup_failure_patrol.sh: unknown mode '$mode' (expected list-runs|patrol-body|check-liveness|check-issue-urls|select-tracker|clean-window-body|patrol-summary|liveness-summary|funnel-summary|audit-tracker-closes|stuck-queued-count)" >&2
+    echo "startup_failure_patrol.sh: unknown mode '$mode' (expected list-runs|patrol-body|check-liveness|check-issue-urls|select-tracker|clean-window-body|patrol-summary|liveness-summary|funnel-summary|audit-tracker-closes|stuck-queued-count|badge-ratchet)" >&2
     exit 1
     ;;
 esac
