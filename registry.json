@@ -1787,12 +1787,11 @@
       "tags": [
         "cncf",
         "incubating",
-        "app-definition",
-        "help-wanted"
+        "app-definition"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "issueUrl": "https://github.com/kubestellar/console-marketplace/issues/1324",
       "difficulty": "beginner",
       "skills": [
@@ -1805,7 +1804,7 @@
         "category": "App Definition",
         "website": "https://operatorframework.io"
       },
-      "sha256": "3f657650b90f5baafeebd439d4cc8db34ed0edcd81e0438346d53e5a66fc9aa1"
+      "sha256": "15311ddbd08433f6235b487f9d26ad2c24f4d24f84d038bba76e8f3ca27c3191"
     },
     {
       "id": "cncf-strimzi",
