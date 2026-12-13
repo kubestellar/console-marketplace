@@ -475,15 +475,24 @@ def _git_pin_on_default_branch(base, pin):
     if symref is not None and symref.returncode == 0:
         branch = symref.stdout.decode("utf-8", "replace").strip()
 
-    # Candidate tips, most authoritative first: the checked-out branch,
-    # its remote-tracking ref (a PR-branch clone has no local main),
-    # then the default branch's own remote-tracking ref — the tip the
-    # pin's durability question is actually about — for the detached
-    # checkouts CI produces (actions/checkout on a merge ref or SHA).
-    candidates = []
+    # Candidate tips, most authoritative first: the default branch's
+    # remote-tracking ref — the tip the pin's durability question is
+    # actually about — then its local ref, then the checked-out branch
+    # and its remote-tracking ref (a PR-branch clone has no local main),
+    # for the detached checkouts CI produces (actions/checkout on a
+    # merge ref or SHA). Default-branch refs come FIRST (issue #1347):
+    # on the working copy of the PR that introduces an orphan pin, the
+    # pin is trivially an ancestor of the checked-out feature branch,
+    # so answering through the branch reads the pin as OK in exactly
+    # the scenario the check exists to catch — after a squash merge
+    # the pinned downloads resolve only through GitHub's hidden
+    # refs/pull/<n>/head. The branch refs remain as fallbacks for the
+    # clone shapes that hold no default-branch ref at all (a local
+    # branch-only clone), where any ancestry verdict is better than a
+    # silent skip.
+    candidates = ["origin/main", "origin/master", "main", "master"]
     if branch:
         candidates += [branch, f"origin/{branch}"]
-    candidates += ["origin/main", "origin/master", "main", "master"]
 
     tip = None
     for candidate in candidates:
