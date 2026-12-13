@@ -39,6 +39,33 @@ test('the script reuses the shared step-summary writer, not a private copy', () 
   assert.match(script, new RegExp(fromImport.source + 'md_escape', 'm'));
 });
 
+test('the import span stays bounded: a private copy later in the file fails the match', () => {
+  // The regression case the comment above names. The rebuilt RegExp must
+  // carry the 'm' flag: without it the span runs to end of file and a
+  // regressed script (one-name import plus private write_step_summary /
+  // md_escape defs further down) passes the shared-writer assertions
+  // above. This test rebuilds that regressed script from the real one and
+  // requires both name assertions to fail on it.
+  const fromImport = /from step_summary_io import(?:(?!^from |^import )[\s\S])*/m;
+  const importBlock = /from step_summary_io import \([\s\S]*?\)/;
+  assert.ok(importBlock.test(script), 'expected the parenthesized step_summary_io import');
+  const regressed = script
+    .replace(importBlock, 'from step_summary_io import (\n    validate_status_choices,\n)')
+    + '\n\ndef md_escape(value):\n    return value\n\ndef write_step_summary(path, text):\n    with open(path, "w") as handle:\n        handle.write(text)\n';
+  // the regressed script defines private copies, so neither name may be
+  // found inside the bounded step_summary_io import span
+  assert.doesNotMatch(
+    regressed,
+    new RegExp(fromImport.source + 'write_step_summary', 'm'),
+    'write_step_summary must come from the import span, not a later private def',
+  );
+  assert.doesNotMatch(
+    regressed,
+    new RegExp(fromImport.source + 'md_escape', 'm'),
+    'md_escape must come from the import span, not a later private def',
+  );
+});
+
 test('the script reads the committed sample and registry, not CLI-supplied ids', () => {
   assert.match(script, /smoke-sample\.json/);
   assert.match(script, /registry\.json/);
