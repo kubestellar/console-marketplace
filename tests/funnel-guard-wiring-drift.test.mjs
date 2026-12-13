@@ -196,8 +196,8 @@ test('the owner-ruling state note stays scoped to the ruled entries', () => {
   );
   assert.match(
     section.replace(/\s+/g, ' '),
-    /cncf-operator-framework.*keeps? the #1108 pair/,
-    'the note must keep the ruling/resolution split explicit: the one genuinely-open entry (cncf-operator-framework, console PR #25758) keeps the #1108 pair (_placeholder: true preset + status: "help-wanted" entry at the open #1324); the four completed entries dropped the pair when their cards landed',
+    /cncf-operator-framework.*graduated.*#25758.*merged/,
+    'the note must keep the ruling/resolution split explicit: the fifth entry (cncf-operator-framework) followed the same graduation lifecycle as the four above when console PR #25758 merged and #1324 closed COMPLETED - the #1108 pair is dropped, not kept; no entry may keep promising completed work',
   );
 });
 

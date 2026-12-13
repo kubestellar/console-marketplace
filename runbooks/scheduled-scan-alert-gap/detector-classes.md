@@ -63,17 +63,23 @@ note), and the four presets joined the render-smoke sample (the
 console-registered non-placeholder completeness rule). The
 placeholder-pairing invariant
 (`tests/test_placeholder_registry_status_pairing_invariants.py`) still
-holds in both directions: `cncf-operator-framework` keeps the #1108 pair
-(`_placeholder: true` preset + `status: "help-wanted"` entry at the OPEN
-#1324 - `operator_framework_status` is console PR
-[#25758](https://github.com/kubestellar/console/pull/25758), still open),
-and the implemented-not-placeholder invariant
+holds in both directions: `cncf-operator-framework` graduated the same
+way on 2026-12-13 (console PR
+[#25758](https://github.com/kubestellar/console/pull/25758) merged at
+04:08:42Z and outreach tracker #1324 closed COMPLETED, so the fifth entry
+dropped the #1108 pair: `_placeholder`/`_help_wanted` blocks removed,
+`status: "available"` with the `help-wanted` tag removed, sha256
+recomputed, and the console pin bumped to `d363e2a8` - the same
+lifecycle the four above followed), and the implemented-not-placeholder
+invariant
 (`tests/test_preset_implemented_not_placeholder_invariants.py`) now
 guards the graduated state in the reverse direction: a preset whose
 card_type resolves in the bumped snapshot may not re-flag as placeholder.
 The nightly funnel job reads a clean window (`FUNNEL_SUMMARY:
-{"status":"pass",...}`) with exactly one help-wanted entry pointing at an
-open tracker (#1320 and its re-point were the last filings). The dedupe
+{"status":"pass",...}`) once the fifth entry graduated (#1320 and its
+re-point were the last filings; #1345 was the stale-tracker alarm the
+2026-12-13 08:25 UTC run filed when #1324 closed before the graduation
+landed). The dedupe
 checklist #1325's open question about whether the four replacement
 trackers superseded the owner's ruling is answered by the graduation
 reading the ruling at its word: the owner closed the four 2026-12-08
@@ -138,10 +144,10 @@ REPOSITORY=kubestellar/console-marketplace   GH=gh scripts/startup_failure_patro
 Stale entries print one line each (`- registry entry `id` points at <url>,
 which is **closed** - the Contribute button for this entry dead-ends at a
 closed tracker`), under a header naming the repository and detection
-timestamp; a clean window prints nothing. As of 2026-12-12 the expected
-output on `main` is nothing - the only help-wanted entry
-(`cncf-operator-framework`) points at the open #1324, and the four
-graduated entries no longer promise live work (the Current state note
+timestamp; a clean window prints nothing. As of 2026-12-13 the expected
+output on `main` is nothing - all five CNCF entries have graduated to
+`available`, their closed trackers kept as documented history (the Current
+state note
 above records the 2026-12-09 through 2026-12-12 windows when the five
 owner-ruled lines, then the four completed-card lines, printed; see that
 note for the history before treating a returning line as a regression or

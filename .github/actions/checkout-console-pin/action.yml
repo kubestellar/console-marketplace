@@ -23,7 +23,7 @@ runs:
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         repository: kubestellar/console
-        ref: 682d7e6a8e26e937e19f329af1e4d38ad0568fb2  # bump: see CONTRIBUTING.md § Bumping the console pin
+        ref: d363e2a81a14610ed818b5cb2b16ca82c9be7d3d  # bump: see CONTRIBUTING.md § Bumping the console pin
         path: ${{ inputs.path }}
         sparse-checkout: ${{ inputs.sparse-checkout }}
         sparse-checkout-cone-mode: ${{ inputs.sparse-checkout-cone-mode }}
