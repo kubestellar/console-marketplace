@@ -25,6 +25,7 @@ and filed a legitimate `[Auto-QA]` finding, use `registry-incident-response.md` 
 5. [Triage](#triage)
 6. [Recovery](#recovery)
 7. [Verifying Recovery](#verifying-recovery)
+8. [The category maps and the raw-slug fallback](#the-category-maps-and-the-raw-slug-fallback)
 
 ---
 
@@ -119,6 +120,63 @@ the last one without it (tracked as issue [#1110](https://github.com/kubestellar
 telemetry variant at the time, landed with its script half; no workflow edit was
 needed because the scan step already calls the script). The contract is
 pinned by [`tests/auto-qa-summary-drift.test.mjs`](../tests/auto-qa-summary-drift.test.mjs).
+
+## The category maps and the raw-slug fallback
+
+The issue-creation step routes every finding category through three
+hand-maintained maps defined in its own source
+(`categoryLabels`, `categoryNames`, `categoryFixes` in
+`.github/workflows/marketplace-auto-qa.yml`): the label the finding issue
+carries, the human-readable name in its `[Auto-QA]` title, and the
+category-specific "How to Fix" guidance. An **unmapped** category does not
+break the scan - the step's fallback files it anyway - but degraded:
+
+- the label falls back to the generic `auto-qa`, so the issue is invisible
+  to anyone filtering by a category label;
+- the title carries the **raw category slug** instead of a human name;
+- the "How to Fix" section is the generic one-liner
+  ("Review the findings and fix accordingly").
+
+The maps were copied from the console auto-qa at mirror time and were never
+extended as this repository's own validator grew gates after them. The
+emitted set today is **22 categories**; the maps carry **14**. The eight
+unmapped ones are `registry-sha256`, `preset-metadata`, `duplication`,
+`unified-controls`, `workflow-concurrency`, `pinned-content`,
+`pinned-ref-reachability`, and `installability` (the gates landed through
+[#1031](https://github.com/kubestellar/console-marketplace/pull/1031)/[#1070](https://github.com/kubestellar/console-marketplace/issues/1070)/[#1124](https://github.com/kubestellar/console-marketplace/issues/1124)/[#1140](https://github.com/kubestellar/console-marketplace/issues/1140)/[#1134](https://github.com/kubestellar/console-marketplace/issues/1134)/[#1336](https://github.com/kubestellar/console-marketplace/issues/1336)
+and the Marketplace v2 requirement-3 gate). The landed instance of the
+shape is [#1343](https://github.com/kubestellar/console-marketplace/issues/1343)
+(filed 2026-12-13 06:19: the raw slug `pinned-ref-reachability` in the
+title, the generic guidance, no category label; that finding's *trigger*
+was the fetch-depth skip [#1344](https://github.com/kubestellar/console-marketplace/pull/1344)
+fixed - the map gap that shaped the issue is what remains). The gap is
+tracked as [#1352](https://github.com/kubestellar/console-marketplace/issues/1352).
+
+**How to recognize the shape:** a `[Auto-QA]` issue whose title contains a
+lowercase-hyphen slug (`[Auto-QA] pinned-ref-reachability: 0 error(s), 1
+warning(s)`) instead of a human name (`[Auto-QA] Registry Consistency:
+...`) is an unmapped category filing through the fallback. The finding
+itself is real - triage it by the run log's category output, not the
+generic "How to Fix" - and the category needs its three map rows.
+
+**The guard:** [`tests/auto-qa-category-map-drift.test.mjs`](../tests/auto-qa-category-map-drift.test.mjs)
+derives the emitted-category set from the validator's own source (every
+`results.<level>("category", ...)` call site across
+`scripts/validate_marketplace_lib/`) and checks both directions: a
+category the validator emits with no map row, and a map row naming a
+category the validator stopped emitting. It is **warning-only** (the
+#1200 convention: a new gate lands warning-first, enforcement needs one
+green window) - a mismatch prints a
+`auto-qa category-map drift gate (warning-only per #1352)` annotation on
+the causing PR's test run instead of failing it. Every warning is a real
+finding to fix in the same PR, **not a note to ignore**; the grace period
+degrades the signal to a warning, it does not make it ignorable. The maps
+are missing entries until the workflow half of
+[#1352](https://github.com/kubestellar/console-marketplace/issues/1352)
+lands (eight rows per map; this lane cannot push workflow files, so the
+rows are specced in the issue for a workflows-capable lane or the owner),
+after which the `WARNING_ONLY` constant flips to `false` in the same
+change and a mismatch fails the suite.
 
 ## Triage
 
