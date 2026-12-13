@@ -113,6 +113,37 @@ class TestVerdicts:
                    and "Re-pin" in msg
                    for _, msg in results.warnings)
 
+    def test_branch_checkout_with_origin_main_warns_when_pin_off_main(
+            self, tmp_path, monkeypatch):
+        # The #1347 class: on the working copy of the PR that
+        # introduces an orphan pin (checked out on feature-branch, pin
+        # cut on that branch), the pin IS an ancestor of the checked-out
+        # branch but NOT of origin/main. The durability question is
+        # about the default branch, so origin/main must win the tip
+        # selection whenever it resolves - answering through the
+        # checked-out branch instead reads the pin as OK in exactly the
+        # scenario the check exists to catch (the squash-merge shape:
+        # after merge, the branch commit reaches main only through
+        # GitHub's hidden refs/pull/<n>/head).
+        base = _make_base(tmp_path, _pin_entries())
+        monkeypatch.setattr(subprocess, "run", _git_router({
+            ("symbolic-ref",): _Completed(0, b"feature-branch\n"),
+            ("rev-parse", "--verify", "--quiet", "origin/main"):
+                _Completed(0, TIP.encode()),
+            ("cat-file", "-t", PIN): _Completed(0, b"commit"),
+            ("merge-base", "--is-ancestor", PIN, "origin/main"):
+                _Completed(1),
+        }))
+        results = Results()
+        check_pinned_ref_reachability(base, results)
+        # Must WARN (off main), never emit the OK verdict.
+        assert not results.errors
+        assert not any("is reachable from the default branch tip"
+                       in msg for _, msg in results.passes)
+        assert any("NOT reachable from the default branch tip" in msg
+                   and "Re-pin" in msg
+                   for _, msg in results.warnings)
+
     def test_shallow_clone_without_pin_skips_visibly(self, tmp_path,
                                                      monkeypatch):
         # A shallow CI clone that lacks the pinned commit (exactly the
