@@ -470,3 +470,85 @@ gh api "repos/kubestellar/console-marketplace/actions/runs?status=queued&per_pag
    GitHub-side queue incident, not repo-local: corroborate before
    changing anything, same as the burst class. The 2026-12-07 19:28Z
    event left zombies in three repositories at once.
+
+## The registry pin that names no branch commit (squash-merge orphan class)
+
+Every `downloadUrl` in `registry.json` is pinned at a single immutable
+commit SHA (the single-SHA invariant,
+`tests/test_registry_single_sha_invariant.py`), and that pin - not the
+working tree - is what console users download. A pin that names a
+**branch** commit is correct while the PR is open, but a squash merge
+lands a *different* commit on `main` carrying the same tree: the pinned
+SHA is then reachable only through GitHub's undocumented
+`refs/pull/<n>/head` retention, which a plain `git clone` cannot fetch
+by name and which GitHub does not guarantee. The landed instance is PR
+#1333 (issue #1332's graduation): its re-pin step pinned the branch
+commit `e6a697c`, the hive's automerge landed the PR as a squash
+(`2cb2510`, single parent), and the branch was deleted on merge. The
+next content check stayed green for three reasons that each look
+correct in isolation - the squash carried a byte-identical tree (so
+`check_pinned_content` matched), the raw URLs kept answering through
+the hidden ref (so `check_download_urls` saw 200s), and the offline
+git-fallback path degrades to a visible skip on any clone that lacks
+the orphaned commit (so no gate read the skip as a finding). What was
+lost: every fresh shallow clone now warns `offline and pinned commit
+e6a697cacfda not in local git - skipped` on all 77 entries, and the
+registry's durability rests on a ref no clone, backup, or documented
+GitHub contract provides.
+
+**Status: detected and re-pinned (2026-12-13).** The guard is
+`check_pinned_ref_reachability` in
+`scripts/validate_marketplace_lib/url_safety.py`, wired into static mode
+beside `check_pinned_content` (it runs in every mode, so the fast
+static job reports it on the PR that introduces an off-main pin). It
+reads the local clone - the same evidence CI has: the registry's shared
+pin must be an ancestor of the default-branch tip (`git merge-base
+--is-ancestor`, with the `origin/<branch>` remote-tracking ref as the
+tip when the local branch is absent). Warning-only, matching the
+warning-first convention the owner ruled for new detector classes
+(#1200): an off-main pin still *serves* (the sibling content check owns
+byte equality), so it is a durability hazard, not a broken download.
+The remediation is the re-pin CONTRIBUTING.md § Re-pinning the registry
+already documents: cut the pin at the landed `main` commit. The
+2026-12-13 remediation re-pinned all 77 entries at `2cb2510` (verified
+live: all 77 raw URLs at the new pin serve bytes identical to the tree,
+all `sha256` digests match).
+
+### Detecting it manually
+
+```bash
+python3 scripts/validate_marketplace.py --mode static
+```
+
+The `pinned-ref-reachability` line is the verdict:
+`OK ... reachable from the default branch tip` (healthy),
+`WARNING ... NOT reachable from the default branch tip` (the orphan
+class - re-pin), or `WARNING ... skipped` (the local clone cannot
+answer: shallow without the pinned commit, or a detached checkout;
+never read a skip as an all-clear). The unit suite
+`tests/test_url_safety_pinned_ref_reachability.py` pins all three
+verdicts and both visible-skip arms, and
+`tests/test_validate_marketplace_main.py`'s wiring arm holds the CLI
+call itself so the gate cannot silently stop running it.
+
+### Triage
+
+1. Confirm the shape before re-pinning: `git cat-file -t <pin>` answers
+   locally on a full clone (or `gh api repos/kubestellar/
+   console-marketplace/commits/<pin>` anywhere), and
+   `git merge-base --is-ancestor <pin> origin/main` exits non-zero for
+   the orphan class. If the pin *is* on `main`, the warning is a clone
+   artifact (stale remote-tracking ref) - fetch and re-run before
+   acting.
+2. Re-pin per CONTRIBUTING.md § Re-pinning the registry at the landed
+   `main` commit (the single-SHA invariant forces the lockstep rewrite
+   of all entries; the snippet refreshes every `sha256` alongside).
+   Verify with the static scan and one live fetch of any `downloadUrl`
+   at the new pin.
+3. The class arrives with the *merge shape*, not the PR: a re-pin
+   commit on a branch is only durable if the PR lands as a merge commit
+   or rebase that carries the branch commit to `main`. A squash merge
+   orphans it. The guard exists precisely because the merger's shape
+   choice is not visible to the re-pinner; when this warning fires
+   within minutes of a merge, the squash is the cause and the re-pin is
+   the whole fix.
