@@ -86,6 +86,7 @@ from validate_marketplace_lib.url_safety import (
     DisallowedAddressError,
     check_download_urls,
     check_pinned_content,
+    check_pinned_ref_reachability,
     check_installability,
 )
 from validate_marketplace_lib.checks_duplication import check_duplication
@@ -126,6 +127,7 @@ def main():
         check_cors_proxy=check_cors_proxy,
         check_download_urls=check_download_urls,
         check_pinned_content=check_pinned_content,
+        check_pinned_ref_reachability=check_pinned_ref_reachability,
         check_installability=check_installability,
         check_duplication=check_duplication,
         check_unified_controls=check_unified_controls,

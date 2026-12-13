@@ -381,6 +381,129 @@ _RAW_REF_RE = re.compile(
 _SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
 
 
+def check_pinned_ref_reachability(base, results, *, offline=None):
+    """Verify the registry's shared pin names a commit on the default branch.
+
+    Every SHA-pinned ``downloadUrl`` must resolve for console users
+    *without* GitHub's hidden pull-request refs. A branch commit pins
+    correctly while its PR is open (``refs/heads/<branch>`` exists) and
+    keeps resolving after the branch is deleted only because GitHub
+    retains ``refs/pull/<n>/head`` — an undocumented retention with no
+    durability guarantee, and a ref a fresh ``git clone`` cannot fetch
+    by name. PR #1333 (issue #1332) hit exactly this: its re-pinned
+    branch commit ``e6a697c`` landed via squash merge, so the pin names
+    a commit that is NOT an ancestor of any branch — the offline
+    git-fallback of ``check_pinned_content`` degrades to "not in local
+    git — skipped" on every fresh shallow clone, and the durability of
+    what console users download rests on a hidden ref.
+
+    This check closes that gap from the local clone, which is the same
+    evidence the nightly CI has: for the registry's shared pin it runs
+    ``git merge-base --is-ancestor <pin> <default-branch>``. The single
+    pin is an established invariant
+    (``tests/test_registry_single_sha_invariant.py``), so one ancestry
+    verdict covers all SHA-pinned entries.
+
+    Warning, not error, matching the warning-first gate convention the
+    owner ruled for new detector classes (#1200: "do it, as a
+    warning-only gate first"): the pinned bytes are still served
+    (``check_pinned_content`` verifies byte equality), so an off-main
+    pin is a durability hazard, not a broken download. Offline or on a
+    shallow clone without the pinned commit, degrade to the same
+    visible-skip rule the sibling checks hold.
+    """
+    data, err = load_json(os.path.join(base, "registry.json"))
+    if err:
+        return
+
+    refs = set()
+    for item in get_registry_entries(data):
+        m = _RAW_REF_RE.search(item.get("downloadUrl", ""))
+        if m and _SHA40_RE.match(m.group("ref") or ""):
+            refs.add(m.group("ref"))
+    # Zero or multiple pins are the single-SHA invariant suite's own
+    # failures (it asserts exactly-one in tests/test_registry_single_
+    # sha_invariant.py); this check owns only the reachability verdict.
+    if len(refs) != 1:
+        return
+    pin = refs.pop()
+
+    verdict = _git_pin_on_default_branch(base, pin)
+    if verdict is None:
+        results.warn("pinned-ref-reachability",
+                     f"Registry pin {pin[:12]} could not be reachability-"
+                     f"checked (no default-branch tip or pinned commit in "
+                     f"local git; shallow clone or network-skip) — skipped")
+    elif verdict is True:
+        results.ok("pinned-ref-reachability",
+                   f"Registry pin {pin[:12]} is reachable from the default "
+                   f"branch tip (console downloads do not depend on a "
+                   f"hidden pull ref)")
+    else:
+        results.warn("pinned-ref-reachability",
+                     f"Registry pin {pin[:12]} is NOT reachable from the "
+                     f"default branch tip — it names a branch (likely "
+                     f"squash-merged) commit, so the pinned downloadUrls "
+                     f"resolve only through GitHub's hidden refs/pull/<n>/"
+                     f"head. Re-pin to the landed main commit per "
+                     f"CONTRIBUTING.md § Re-pinning the registry")
+
+
+def _git_pin_on_default_branch(base, pin):
+    """Return True/False for pin ancestry under the default branch, None unknown.
+
+    Uses only the local clone at ``base`` (the same evidence CI has):
+    resolves the default branch via ``git symbolic-ref``, then runs
+    ``git merge-base --is-ancestor pin tip``. Returns None when either
+    the tip or the pinned commit is unavailable (not a repo, shallow
+    clone without history, detached checkout) so callers degrade to a
+    visible skip rather than a false verdict.
+    """
+    import subprocess
+
+    def _run(*args):
+        try:
+            return subprocess.run(
+                ["git", "-C", base, *args],
+                capture_output=True, timeout=30, check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+
+    symref = _run("symbolic-ref", "-q", "--short", "HEAD")
+    branch = None
+    if symref is not None and symref.returncode == 0:
+        branch = symref.stdout.decode("utf-8", "replace").strip()
+
+    # Candidate tips, most authoritative first: the checked-out branch,
+    # its remote-tracking ref (a PR-branch clone has no local main),
+    # then the default branch's own remote-tracking ref — the tip the
+    # pin's durability question is actually about — for the detached
+    # checkouts CI produces (actions/checkout on a merge ref or SHA).
+    candidates = []
+    if branch:
+        candidates += [branch, f"origin/{branch}"]
+    candidates += ["origin/main", "origin/master", "main", "master"]
+
+    tip = None
+    for candidate in candidates:
+        rev = _run("rev-parse", "--verify", "--quiet", candidate)
+        if rev is not None and rev.returncode == 0:
+            tip = candidate
+            break
+    if tip is None:
+        return None
+
+    have_pin = _run("cat-file", "-t", pin)
+    if have_pin is None or have_pin.returncode != 0:
+        return None
+
+    ancestry = _run("merge-base", "--is-ancestor", pin, tip)
+    if ancestry is None:
+        return None
+    return ancestry.returncode == 0
+
+
 def _git_cat_file(base, ref, rel_path):
     """Return the blob bytes of `rel_path` at `ref`, or None.
 

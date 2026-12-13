@@ -42,6 +42,7 @@ from .checks_console import (
 from .url_safety import (
     check_download_urls as _check_download_urls,
     check_pinned_content as _check_pinned_content,
+    check_pinned_ref_reachability as _check_pinned_ref_reachability,
     check_installability as _check_installability,
 )
 from .checks_duplication import check_duplication as _check_duplication
@@ -85,6 +86,7 @@ def main(
     check_cors_proxy=_check_cors_proxy,
     check_download_urls=_check_download_urls,
     check_pinned_content=_check_pinned_content,
+    check_pinned_ref_reachability=_check_pinned_ref_reachability,
     check_installability=_check_installability,
     check_duplication=_check_duplication,
     check_unified_controls=_check_unified_controls,
@@ -150,7 +152,15 @@ def main(
     # still matches the tree means there is nothing to re-pin, so the
     # 30-day warning only fires when a refresh is actually needed.
     check_pinned_content(base, results)
+    # Reachability gate for the registry's shared pin (the #1333
+    # squash-merge orphan class): the pinned bytes matching the tree
+    # (above) does not mean the pin itself is durable — a squash-merged
+    # branch commit resolves only through GitHub's hidden pull refs.
+    # Warning-only, beside the sibling file-shape checks, so the fast
+    # static job reports it on the PR that introduces it.
+    check_pinned_ref_reachability(base, results)
     results.record_timing("static", time.perf_counter() - _t0)
+
     pin_matches_tree = not any(
         cat == "pinned-content" for cat, _ in results.errors
     ) and any(

@@ -339,3 +339,67 @@ class TestGenerateQualityTable(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestPinnedRefReachabilityWiring:
+    """Static mode must run the pin-reachability gate (the #1333 class).
+
+    The check lives in ``url_safety.py`` and its unit suite pins its
+    verdicts, but nothing but this wiring arm holds the CLI call itself:
+    dropping ``check_pinned_ref_reachability`` from ``cli.main`` leaves
+    every unit test green while the gate silently stops running — the
+    exact silent-gap shape the sibling checks' wiring arms guard.
+    """
+
+    def test_static_mode_runs_pinned_ref_reachability(self, tmp_path):
+        import hashlib
+        base = tmp_path / "marketplace"
+        base.mkdir()
+        presets = base / "presets"
+        presets.mkdir()
+        payload = json.dumps({"format": "kc-card-preset-v1",
+                              "card_type": "pods", "title": "Pods"})
+        (presets / "pods.json").write_text(payload)
+        (base / "registry.json").write_text(json.dumps({
+            "presets": [{
+                "id": "pods", "type": "card-preset",
+                "sha256": hashlib.sha256(payload.encode()).hexdigest(),
+                "downloadUrl":
+                    "https://raw.githubusercontent.com/"
+                    "kubestellar/console-marketplace/"
+                    "56de485a64b85316429ad5d82db018a12c1df2fd/"
+                    "presets/pods.json"}],
+            "themes": [], "dashboards": [],
+            "updatedAt": datetime.now(timezone.utc).isoformat(),
+        }))
+        # A nonexistent marketplace-path marker: run static mode with
+        # the reachability check patched (on the shim module the tests
+        # load) to record the call, proving the wiring reaches it.
+        import sys as _sys
+        calls = []
+        orig = _mod_empty.check_pinned_ref_reachability
+
+        def recording(base, results, **kw):
+            calls.append(base)
+            return orig(base, results, **kw)
+
+        _mod_empty.check_pinned_ref_reachability = recording
+        try:
+            monkey = pytest.MonkeyPatch()
+            monkey.setattr(
+                _sys, "argv",
+                ["validate_marketplace.py", "--mode", "static",
+                 "--marketplace-path", str(base)])
+            try:
+                with pytest.raises(SystemExit) as excinfo:
+                    _mod_empty.main()
+            finally:
+                monkey.undo()
+            # Exit 0 or 2 (warnings), never 1 (errors): the temp
+            # marketplace is not a git repo, so the reachability check
+            # correctly records its visible-skip warning (exit 2) - the
+            # wiring arm asserts the CALL, not the verdict.
+            assert excinfo.value.code in (0, 2)
+        finally:
+            _mod_empty.check_pinned_ref_reachability = orig
+        assert calls == [str(base)]

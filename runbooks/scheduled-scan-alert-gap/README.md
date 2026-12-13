@@ -53,6 +53,7 @@ Every heading anchor from the former single file, with its new home:
 - [Marketplace Contribute funnel: stale tracker links (help-wanted class)](detector-classes.md#marketplace-contribute-funnel-stale-tracker-links-help-wanted-class)
 - [Scheduled workflow liveness (never-started class)](detector-classes.md#scheduled-workflow-liveness-never-started-class)
 - [A run that starts but never leaves `queued` (stuck-queued class)](detector-classes.md#a-run-that-starts-but-never-leaves-queued-stuck-queued-class)
+- [The registry pin that names no branch commit (squash-merge orphan class)](detector-classes.md#the-registry-pin-that-names-no-branch-commit-squash-merge-orphan-class)
 - [Keeping the three lists honest: the drift gate (issue #1200)](maintenance.md#keeping-the-three-lists-honest-the-drift-gate-issue-1200)
 - [Recording the Incident](maintenance.md#recording-the-incident)
 
