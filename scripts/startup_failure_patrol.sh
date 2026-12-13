@@ -138,7 +138,15 @@
 #     class) - as the stuck_status/stuck_run_count legs read from the
 #     optional STUCK_STATUS/STUCK_RUN_COUNT: absent means the literal
 #     "unknown", never "clean"/"0", so a dropped binding can never turn
-#     every patrol run into an all-clear for the stuck class.
+#     every patrol run into an all-clear for the stuck class. And it
+#     carries the stuck arm's own action (issue #1335, the console
+#     #25766 class) as the stuck_action leg read from the optional
+#     STUCK_ACTION: the burst arm's PATROL_ACTION cannot speak for the
+#     stuck arm, whose steps in the workflow write no action, so a run
+#     that detected a zombie and filed or commented on the stuck
+#     tracker would record action "none" one second after doing it.
+#     Absent means the literal "unknown", never "none" - the same
+#     absent-measurement polarity the other stuck legs carry.
 #   startup_failure_patrol.sh liveness-summary
 #     The structured outcome record for the liveness job's runs (issue
 #     #1281; the same contract patrol-summary holds for the patrol
@@ -402,6 +410,19 @@
 #                       output; optional, and absent means the literal
 #                       "unknown" so the record can never be read as a
 #                       clean zero
+#   STUCK_ACTION      - patrol-summary only: what the stuck arm did
+#                       about ITS window ("none" - measured clean,
+#                       filed nothing; "issue"/"comment" - the stuck
+#                       tracker's two filings; "unknown" when unset,
+#                       never "none"). Optional, and absent means the
+#                       literal "unknown": the burst arm's PATROL_ACTION
+#                       cannot speak for the stuck arm, whose steps
+#                       write no action today (issue #1335, the console
+#                       #25766 class - the run that filed the stuck
+#                       tracker recorded action "none" one second after
+#                       doing it). A value outside the vocabulary is
+#                       treated as "query_error", the same refusal arm
+#                       every status leg carries.
 #   LIVENESS_STATUS   - liveness-summary only: "pass" (the check
 #                       succeeded, zero late workflows), "late" (the
 #                       check succeeded, one or more workflows late -
@@ -468,7 +489,13 @@
 # tracker, the same way a detected burst carries it), while
 # STUCK_STATUS "query_error" - or any value outside the vocabulary -
 # sets the record level to error and exits 1, so the summary step never
-# washes the stuck step's own red out.
+# washes the stuck step's own red out. STUCK_ACTION follows the same
+# refusal arm: a value outside its vocabulary sets the record level to
+# error and exits 1 (a typo'd workflow binding must fail the step, not
+# emit a record nothing can interpret), while a measured action on a
+# stuck window - the leg's whole point, issue #1335 - keeps the run at
+# info level and exits 0: the filing already happened and the record
+# now says so.
 # liveness-summary exit status: 0 when LIVENESS_STATUS is "pass" or
 # "late", 1 on "query_error" or any other value (the record is emitted
 # first so the failure stays grep-able, then the exit status carries it
@@ -1240,10 +1267,33 @@ EOF4
       level='error'
     fi
     stuck_run_count="${STUCK_RUN_COUNT:-unknown}"
+    # The stuck arm's action leg (issue #1335, the console #25766
+    # class): the burst arm's PATROL_ACTION cannot speak for the stuck
+    # arm, whose steps write no action, so a run that detected a
+    # zombie and filed or commented on the stuck tracker recorded
+    # action "none" one second after doing it - the run's own filing
+    # invisible in the one grep-able outcome line. STUCK_ACTION names
+    # what the stuck arm's own branch did. Unset or empty means no
+    # stuck action was bound in this run's wiring and the record
+    # carries "unknown" - never "none" - so an absent binding cannot
+    # read as a measured did-nothing (the same absent-measurement
+    # polarity the other stuck legs carry). A bound value outside the
+    # vocabulary is query_error, the same refusal arm every status leg
+    # carries: a typo'd workflow binding fails the step instead of
+    # emitting a record nothing can interpret.
+    stuck_action="${STUCK_ACTION:-unknown}"
+    case "$stuck_action" in
+      none|issue|comment|unknown) ;;
+      *) stuck_action='query_error'; level='error' ;;
+    esac
+    if [ "$stuck_action" = "query_error" ]; then
+      level='error'
+    fi
     action="${PATROL_ACTION:-unknown}"
-    printf 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"%s","status":"%s","run_count":"%s","stuck_status":"%s","stuck_run_count":"%s","lookback_hours":"%s","action":"%s","repository":"%s"}\n' \
+    printf 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"%s","status":"%s","run_count":"%s","stuck_status":"%s","stuck_run_count":"%s","stuck_action":"%s","lookback_hours":"%s","action":"%s","repository":"%s"}\n' \
       "$level" "$status" "$(json_escape "$RUN_COUNT")" \
       "$(json_escape "$stuck_status")" "$(json_escape "$stuck_run_count")" \
+      "$(json_escape "$stuck_action")" \
       "$(json_escape "$lookback_hours")" "$(json_escape "$action")" \
       "$(json_escape "$REPOSITORY")"
     summary_table="## Startup Failure Patrol
@@ -1254,6 +1304,7 @@ EOF4
 | Runs in window | ${RUN_COUNT} |
 | Stuck-queued status | ${stuck_status} |
 | Runs stuck queued | ${stuck_run_count} |
+| Stuck arm action | ${stuck_action} |
 | Lookback (h) | ${lookback_hours} |
 | Action | ${action} |"
     write_step_summary "$summary_table"
@@ -1261,6 +1312,9 @@ EOF4
       exit 1
     fi
     if [ "$stuck_status" = "query_error" ]; then
+      exit 1
+    fi
+    if [ "$stuck_action" = "query_error" ]; then
       exit 1
     fi
     ;;

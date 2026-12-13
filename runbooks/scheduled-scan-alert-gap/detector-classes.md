@@ -448,6 +448,28 @@ legs from the stuck step's `count=`/`status=` outputs before its alarm
 branch, so a detected zombie is recorded even though the step's own
 exit 1 already reds the job.
 
+**The stuck arm's action has its own leg (issue #1335, the console
+#25766 class).** The `action` leg names what the *burst* arm's steps
+did (`PATROL_ACTION`); the stuck arm's steps - the comment-on and
+create-tracker branches of the `Check for stuck queued runs` step -
+write no action, so before this leg a run that detected a zombie and
+filed the stuck tracker recorded `action: "none"` one second after
+doing it, its own filing invisible in the one grep-able outcome line.
+`stuck_action` (`none` - measured clean, filed nothing;
+`issue`/`comment` - the stuck tracker's two filings; `unknown` when
+unset, never `none`) names what the stuck arm's own branch did, the
+same leg console landed as `stuck_action` (issue
+kubestellar/console#25766, merged through
+kubestellar/console#25765). Read `stuck_status: stuck` together with
+`stuck_action`: a stuck window with `stuck_action: unknown` means the
+action binding is missing from the workflow's summary step (a wiring
+gap, not a did-nothing), while `stuck_action: comment`/`issue` is the
+filing itself recorded. The workflow half - the stuck step's branches
+writing the `STUCK_ACTION` output and the summary step binding it -
+remains for a workflows-capable lane; until it lands the leg reads
+`unknown` on every run, which is the honest not-bound reading, never
+`none`.
+
 ### Detecting it manually
 
 ```bash

@@ -1829,7 +1829,7 @@ output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
   "$SCRIPT" patrol-summary 2>&1)
 code=$?
 assert_exit_code "patrol-summary pass exit" 0 "$code"
-assert_contains "patrol-summary pass record" 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"info","status":"pass","run_count":"0","stuck_status":"unknown","stuck_run_count":"unknown","lookback_hours":"26","action":"clean_window","repository":"kubestellar/console-marketplace"}' "$output"
+assert_contains "patrol-summary pass record" 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"info","status":"pass","run_count":"0","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","lookback_hours":"26","action":"clean_window","repository":"kubestellar/console-marketplace"}' "$output"
 assert_not_contains "patrol-summary pass table not on stdout" "## Startup Failure Patrol" "$output"
 assert_contains "patrol-summary table written to step summary" "## Startup Failure Patrol" "$(cat "$ps_summary_file")"
 assert_contains "patrol-summary table status row" "| Status | pass |" "$(cat "$ps_summary_file")"
@@ -1902,7 +1902,13 @@ assert_contains "patrol-summary stuck-clean count leg" '"stuck_run_count":"0"' "
 # The stuck legs sit after run_count and before lookback_hours: burst
 # window first, stuck window second.
 assert_contains "patrol-summary stuck legs ordered after run_count" \
-  '"run_count":"0","stuck_status":"clean","stuck_run_count":"0","lookback_hours"' "$output"
+  '"run_count":"0","stuck_status":"clean","stuck_run_count":"0","stuck_action":"unknown","lookback_hours"' "$output"
+# The stuck action leg sits inside the same stuck block, after
+# stuck_run_count and before lookback_hours: measurement legs first,
+# action last, the same order the burst window's status/count/action
+# triple carries.
+assert_contains "patrol-summary stuck action ordered after the stuck legs" \
+  '"stuck_status":"clean","stuck_run_count":"0","stuck_action":"unknown","lookback_hours"' "$output"
 
 # The absent-measurement default: a caller binding no stuck env gets
 # unknown/unknown, never clean/0. This is the arm that keeps a future
@@ -1920,7 +1926,7 @@ assert_not_contains "patrol-summary absent stuck env never reads clean" '"stuck_
 output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
   RUN_COUNT="0" PATROL_ACTION="clean_window" "$SCRIPT" patrol-summary 2>&1)
 assert_contains "patrol-summary additive record keeps every previous field" \
-  'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"info","status":"pass","run_count":"0","stuck_status":"unknown","stuck_run_count":"unknown","lookback_hours":"26","action":"clean_window","repository":"kubestellar/console-marketplace"}' "$output"
+  'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"info","status":"pass","run_count":"0","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","lookback_hours":"26","action":"clean_window","repository":"kubestellar/console-marketplace"}' "$output"
 
 # A detected stuck window: status stuck is an info-level incident marker
 # that exits 0 - the alarm exit belongs to the stuck step that filed the
@@ -1958,6 +1964,82 @@ output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
   "$SCRIPT" patrol-summary 2>&1)
 assert_contains "patrol-summary table stuck status row bound" "| Stuck-queued status | stuck |" "$(cat "$ps_summary_file")"
 assert_contains "patrol-summary table stuck count row bound" "| Runs stuck queued | 4 |" "$(cat "$ps_summary_file")"
+
+# The stuck arm's action leg (issue #1335, the console #25766 class):
+# the burst arm's PATROL_ACTION cannot speak for the stuck arm, whose
+# steps in the workflow write no action, so a run that detected a
+# zombie and filed or commented on the stuck tracker recorded action
+# "none" one second after doing it. STUCK_ACTION names what the stuck
+# arm's own branch did, exactly as the console sibling's landed
+# stuck_action leg does (console #25766, landed through #25765).
+
+# The filing is recorded: a stuck window with a bound STUCK_ACTION
+# comment carries that action on its own leg, at info level, exit 0 -
+# the whole point of the leg. Before the leg existed this run recorded
+# action "none" while its own comment sat on the tracker.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="stuck" STUCK_RUN_COUNT="2" STUCK_ACTION="comment" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary stuck-filing exit" 0 "$code"
+assert_contains "patrol-summary stuck-filing is info level" '"level":"info"' "$output"
+assert_contains "patrol-summary stuck-filing action leg" '"stuck_action":"comment"' "$output"
+assert_contains "patrol-summary stuck-filing keeps the burst action leg" '"action":"unknown"' "$output"
+
+# The issue filing arm: the create branch records "issue", the same
+# vocabulary the burst arm's PATROL_ACTION uses for its create branch.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="stuck" STUCK_RUN_COUNT="2" STUCK_ACTION="issue" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary stuck-issue-filing exit" 0 "$code"
+assert_contains "patrol-summary stuck-issue-filing action leg" '"stuck_action":"issue"' "$output"
+
+# The measured-clean arm: the stuck step that found zero zombies and
+# filed nothing records "none", a measured did-nothing - distinct from
+# the absent binding's "unknown" below.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="clean" STUCK_RUN_COUNT="0" STUCK_ACTION="none" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary stuck-clean-action exit" 0 "$code"
+assert_contains "patrol-summary stuck-clean-action leg" '"stuck_action":"none"' "$output"
+assert_contains "patrol-summary stuck-clean-action is info level" '"level":"info"' "$output"
+
+# The absent-measurement default: no STUCK_ACTION bound means the
+# literal "unknown", never "none" - an absent binding cannot read as a
+# measured did-nothing (the same absent-measurement polarity the other
+# stuck legs carry). This is the arm the existing absent-stuck-env case
+# already exercises for the status/count legs; it holds for the action
+# leg too.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="stuck" STUCK_RUN_COUNT="1" \
+  "$SCRIPT" patrol-summary 2>&1)
+assert_contains "patrol-summary absent stuck action defaults unknown" '"stuck_action":"unknown"' "$output"
+assert_not_contains "patrol-summary absent stuck action never reads none" '"stuck_action":"none"' "$output"
+
+# An invalid vocabulary is refused as query_error, never recorded as a
+# pass: a typo'd workflow binding fails the step instead of emitting a
+# record nothing can interpret (the same refusal arm every status leg
+# carries).
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="stuck" STUCK_RUN_COUNT="1" STUCK_ACTION="filed" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary invalid stuck action exit" 1 "$code"
+assert_contains "patrol-summary invalid stuck action reads as query_error" '"stuck_action":"query_error"' "$output"
+assert_contains "patrol-summary invalid stuck action level" '"level":"error"' "$output"
+
+# The table row: the Summary-tab table carries the stuck arm's action
+# beside its measurement legs, so a reader of the rendered summary sees
+# what the run did about the stuck window, not only what it measured.
+ps_summary_file="$work_dir/patrol-summary-stuck-action.md"
+rm -f "$ps_summary_file"
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="stuck" STUCK_RUN_COUNT="2" STUCK_ACTION="comment" \
+  GITHUB_STEP_SUMMARY="$ps_summary_file" \
+  "$SCRIPT" patrol-summary 2>&1)
+assert_contains "patrol-summary table stuck action row bound" "| Stuck arm action | comment |" "$(cat "$ps_summary_file")"
 
 # --- liveness-summary (issue #1281, the liveness job's outcome record) ---
 # The structured outcome record every liveness-job run leaves behind:

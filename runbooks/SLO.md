@@ -340,7 +340,18 @@ aspirational, already-healthy state:
   [#1317](https://github.com/kubestellar/console-marketplace/issues/1317)),
   so a detected stuck window can no longer record a passing patrol: read
   `stuck_status: stuck` as a detection, `unknown` as not measured (never
-  as an all-clear) and `query_error` as the dead-query state.
+  as an all-clear) and `query_error` as the dead-query state. The stuck
+  arm's own filing carries its own leg
+  (`stuck_action`; issue
+  [#1335](https://github.com/kubestellar/console-marketplace/issues/1335),
+  the console kubestellar/console#25766 class): the burst arm's `action`
+  cannot speak for the stuck arm, whose steps write no action, so a run
+  that filed the stuck tracker recorded `action: "none"` one second after
+  doing it. `stuck_action` names what the stuck arm's branch did
+  (`none` measured-clean, `issue`/`comment` the tracker filings,
+  `unknown` the absent binding, never `none`); the workflow-side binding
+  of the stuck step's branches to the leg stays with a workflows-capable
+  lane, so every run reads `unknown` until that half lands.
 - **SLO 22**'s script half landed 2026-12-13 (the fold on
   [#1109](https://github.com/kubestellar/console-marketplace/issues/1109)):
   `scripts/startup_failure_patrol.sh` gained the

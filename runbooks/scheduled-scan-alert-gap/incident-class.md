@@ -1055,3 +1055,11 @@ that omits the stuck window can never be read as an all-clear for it;
 `stuck_status: query_error` is the dead-query state, sets the record
 level to error and exits the summary step non-zero.
 
+**The stuck arm's action is its own leg (issue #1335).** The `action`
+leg speaks only for the burst arm; the stuck arm's filing branches
+write no `PATROL_ACTION`, so a run that commented on or created the
+stuck tracker used to record `action: "none"` one second after doing
+it. `stuck_action` (`none`/`issue`/`comment`/`unknown`) records what
+the stuck arm's own branch did, with the same absent-binding polarity:
+unset means the literal `unknown`, never a measured `none`.
+
