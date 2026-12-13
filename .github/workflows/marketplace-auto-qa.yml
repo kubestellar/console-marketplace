@@ -44,7 +44,18 @@ jobs:
       contents: read
     steps:
       - name: Checkout marketplace
+        # Full history, not the default fetch-depth: 1 shallow tip: the
+        # nightly scan runs check_pinned_ref_reachability, whose verdict
+        # needs the registry's pinned commit to be an ancestor of the
+        # default-branch tip in LOCAL git (issue #1343's finding - the
+        # pin 2cb2510 IS on main, but a depth-1 clone never contains it,
+        # so the check degraded to the visible-skip warning every night
+        # and Auto-QA filed it as a finding). card-test-coverage-check.yml
+        # already checks out this repository at fetch-depth: 0 for the
+        # same local-history reason.
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Checkout console (sparse)
         uses: ./.github/actions/checkout-console-pin

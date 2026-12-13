@@ -531,6 +531,22 @@ verdicts and both visible-skip arms, and
 `tests/test_validate_marketplace_main.py`'s wiring arm holds the CLI
 call itself so the gate cannot silently stop running it.
 
+The verdict is only as good as the clone it reads: the check answers
+from LOCAL git, and a `fetch-depth: 1` checkout contains nothing below
+the tip, so even a healthy on-main pin reads as `skipped`. The nightly
+Auto-QA run's first execution after the check landed (2026-12-13,
+issue #1343) hit exactly that - the pin `2cb2510` was on `main`, but
+the default shallow checkout never contained it, so the check skipped
+and Auto-QA filed the skip as a finding with no defect behind it.
+Every validator-carrying job now checks out full history
+(`fetch-depth: 0` in `marketplace-auto-qa.yml` and both
+`marketplace-quality.yml` jobs, the same shape
+`card-test-coverage-check.yml` already used for its own local-history
+query), pinned by
+`tests/pinned-ref-reachability-checkout-drift.test.mjs`: a `skipped`
+verdict from a CI run is now a real signal (network-shallow or a
+detached oddity), not the clone shape.
+
 ### Triage
 
 1. Confirm the shape before re-pinning: `git cat-file -t <pin>` answers
