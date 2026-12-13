@@ -24,8 +24,19 @@ test('the script reuses the shared step-summary writer, not a private copy', () 
   // md_escape joins the import since the #1178-class render-boundary
   // fix; write_step_summary must stay (the shared writer, not a private
   // copy) and md_escape must stay (no raw PR-controlled strings).
-  assert.match(script, /from step_summary_io import.*write_step_summary/);
-  assert.match(script, /from step_summary_io import.*md_escape/);
+  // The pattern spans the parenthesized multi-line import form too
+  // (the shape a three-name import needs under line-length limits),
+  // but stays bounded by the next top-level import so a name imported
+  // from a different module never satisfies the match. The rebuilt
+  // RegExp must carry the original's 'm' flag: without it ^from /
+  // ^import stop anchoring at line starts, the terminator lookahead
+  // never fires, and the span runs to end of file - so a regressed
+  // script importing only one name and defining private copies of the
+  // others later in the file would still pass (verified by the
+  // regression case below).
+  const fromImport = /from step_summary_io import(?:(?!^from |^import )[\s\S])*/m;
+  assert.match(script, new RegExp(fromImport.source + 'write_step_summary', 'm'));
+  assert.match(script, new RegExp(fromImport.source + 'md_escape', 'm'));
 });
 
 test('the script reads the committed sample and registry, not CLI-supplied ids', () => {

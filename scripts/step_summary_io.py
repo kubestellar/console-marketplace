@@ -19,6 +19,7 @@ entity-table test here keeps the two from drifting apart.
 """
 from __future__ import annotations
 
+import argparse
 import os
 
 # The entity table mirrors ``_MD_ESCAPE_ENTITIES`` in
@@ -65,3 +66,37 @@ def write_step_summary(markdown: str) -> None:
             fh.write(markdown)
     else:
         print(markdown)
+
+
+# The pass/fail/unknown status triple every CI-observability summary
+# script accepts for its workflow-supplied run status (fuzz_summary's
+# --fuzzer-status, render_smoke_summary's --test-status, the shape the
+# next summary script will adopt too). Kept beside the writer the
+# scripts already import so a new summary script cannot gain the
+# convention without gaining the value.
+STATUS_CHOICES = ("pass", "fail", "unknown")
+
+
+def validate_status_choices(
+    parser: argparse.ArgumentParser,
+    flag_name: str,
+    value: str,
+    env_name: str,
+) -> None:
+    """Re-validate an env-sourced ``choices`` default.
+
+    argparse applies ``choices`` only to CLI-supplied values; a default
+    sourced from an environment variable bypasses the check entirely, so a
+    typo'd env value (``FUZZER_STATUS=failed``) flows into the summary
+    record and the overall status reports "pass" (status only compares
+    against the exact string "fail"). ``fuzz_summary.py`` and
+    ``render_smoke_summary.py`` each carried a verbatim copy of this
+    guard; this is the one implementation. Exits with argparse's standard
+    code-2 error so a bad env value fails the step exactly as a bad CLI
+    value does.
+    """
+    if value not in STATUS_CHOICES:
+        parser.error(
+            f"argument {flag_name}: invalid choice: {value!r} "
+            f"(from {env_name}; choose from 'pass', 'fail', 'unknown')"
+        )
