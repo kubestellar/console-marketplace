@@ -7,6 +7,7 @@ import {
 } from '../../../lib/cards/CardComponents'
 import { useCardShell } from '../../../lib/cards/useCardShell'
 import { CategorySummarySkeleton } from '../shared/CategorySummarySkeleton'
+import { SummaryStatBadges } from '../shared/SummaryStatBadges'
 import { ResourceControlsHeader } from '../shared/ResourceControlsHeader'
 import { ResourceListWithPagination } from '../shared/ResourceListWithPagination'
 import {
@@ -203,43 +204,30 @@ export function OpenKruiseStatus({ config: _config }: OpenKruiseStatusProps) {
           />
 
           {/* Summary badges */}
-          <div className="flex gap-2 mb-4">
-            <div
-              className="flex-1 p-2 rounded-lg bg-green-500/10 text-center cursor-default"
-              title={`${healthyCount} ${t('openkruiseStatus.healthyResources')}`}
-            >
-              <span className="text-lg font-bold text-green-400">
-                {healthyCount}
-              </span>
-              <p className="text-xs text-muted-foreground">
-                {t('openkruiseStatus.healthy')}
-              </p>
-            </div>
-            <div
-              className="flex-1 p-2 rounded-lg bg-red-500/10 text-center cursor-default"
-              title={`${failedCount} ${t('openkruiseStatus.failedResources')}`}
-            >
-              <span className="text-lg font-bold text-red-400">
-                {failedCount}
-              </span>
-              <p className="text-xs text-muted-foreground">
-                {t('common:common.failed')}
-              </p>
-            </div>
-            <div
-              className="flex-1 p-2 rounded-lg bg-blue-500/10 text-center cursor-default"
-              title={t('openkruiseStatus.injectedPodsTooltip', {
-                count: sidecarInjectedCount,
-              })}
-            >
-              <span className="text-lg font-bold text-blue-400">
-                {sidecarInjectedCount}
-              </span>
-              <p className="text-xs text-muted-foreground">
-                {t('openkruiseStatus.sidecarPods')}
-              </p>
-            </div>
-          </div>
+          <SummaryStatBadges
+            badges={[
+              {
+                title: `${healthyCount} ${t('openkruiseStatus.healthyResources')}`,
+                value: healthyCount,
+                label: t('openkruiseStatus.healthy'),
+                tone: 'green',
+              },
+              {
+                title: `${failedCount} ${t('openkruiseStatus.failedResources')}`,
+                value: failedCount,
+                label: t('common:common.failed'),
+                tone: 'red',
+              },
+              {
+                title: t('openkruiseStatus.injectedPodsTooltip', {
+                  count: sidecarInjectedCount,
+                }),
+                value: sidecarInjectedCount,
+                label: t('openkruiseStatus.sidecarPods'),
+                tone: 'blue',
+              },
+            ]}
+          />
 
           {/* Resource list */}
           <ResourceListWithPagination
