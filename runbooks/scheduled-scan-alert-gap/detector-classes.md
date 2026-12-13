@@ -522,24 +522,43 @@ zero-job `failure` runs this section's mode counts.
 
 **Script half (landed).** `scripts/startup_failure_patrol.sh
 merged-fork-unvalidated-count` (the fold on #1109, the port of
-kubestellar/docs#7929 and kubestellar/console-kb#4199): a two-stage
-query - a candidates page (`status=failure&event=pull_request`,
-server-side `created=<since>..*` window, `UNVALIDATED_WINDOW_HOURS`
-default 26h, walked to a partial page with a 10-page cap that fails
-loudly rather than report a partial count), then one
+kubestellar/docs#7929 and kubestellar/console-kb#4199, with the
+#1361 head comparison): a three-stage query - a candidates page
+(`status=failure&event=pull_request`, server-side
+`created=<since>..*` window, `UNVALIDATED_WINDOW_HOURS` default 26h,
+walked to a partial page with a 10-page cap that fails loudly rather
+than report a partial count), then one
 `repos/<repo>/actions/runs/<id>/jobs` `total_count` per candidate
-(`per_page=1`, the ceiling bypass) - and prints `run_count=<N>` plus
-`status=clean|detected`. A non-zero count is the detected state, not a
-mode failure: exit 0 (the alarm branch belongs to the caller - the
+(`per_page=1`, the ceiling bypass), then - for each zero-job run -
+the PR resolution that compares the run's head to the PR's current
+head (issue #1361, the docs #7953 / console-kb #4213 false-positive
+fix): `repos/<repo>/commits/<sha>/pulls` first, the
+`repos/<repo>/pulls?head=<owner>:<branch>&state=all` fork recovery
+when that answers empty (the commits-association endpoint returns an
+empty array for fork-PR head commits - the documented blind spot;
+fork PRs are the entire class this mode targets; the head ref's
+owner segment is the fork's OWNER only, verified live: the
+full-name form answers empty). A zero-job run at a SUPERSEDED head
+(the approved-mid-flight shape: pre-approval pushes leave identical
+zero-job records while the merged content ran the full suite green
+at its final head) and a run whose PR closed unmerged (content never
+landed) do NOT count; a dead or empty PR resolution still counts, so
+an unresolved lookup never reads as an exclusion. The mode prints
+`run_count=<N>` plus `status=clean|detected` where N is the count of
+runs at PR final heads. A non-zero count is the detected state, not
+a mode failure: exit 0 (the alarm branch belongs to the caller - the
 same polarity stuck-queued-count carries). Exits 1 on a dead or
-unparsable query at either stage, a capped candidate walk, or a
-non-numeric window, so a dead query can never read as a clean window.
-The eleven-case regression section (`u1`-`u11`) in
-`scripts/test_startup_failure_patrol.sh` pins every arm: the
-candidates query shape, the per-run jobs classification, the detected
-and clean outputs, the dead-query and dead-jobs-query refusals, the
-unparsable-total refusal, the malformed-window refusal, the missing-env
-refusal, the window override, and the page-cap refusal.
+unparsable query at the first two stages, a capped candidate walk,
+or a non-numeric window, so a dead query can never read as a clean
+window. The sixteen-case regression section (`u1`-`u16`, `u12`-`u16`
+the #1361 classifier cases) in `scripts/test_startup_failure_patrol.sh`
+pins every arm: the candidates query shape, the per-run jobs
+classification, the detected and clean outputs, the dead-query and
+dead-jobs-query refusals, the unparsable-total refusal, the
+malformed-window refusal, the missing-env refusal, the window
+override, the page-cap refusal, and the four head-comparison
+verdicts (final-head counts, superseded-head and closed-unmerged do
+not, fork recovery resolves, unresolved counts).
 
 **Workflow half (not yet landed; spec for a workflows-permission
 lane).** The mode is not yet invoked by any workflow. The spec, the
@@ -571,14 +590,16 @@ REPOSITORY=kubestellar/console-marketplace \
 ```
 
 The default 26h window reads `run_count=0, status=clean` today (the
-13 landed instances are all older). To measure the landed instance's
+landed instance is older). To measure the landed instance's
 full extent, widen the window:
 
 ```bash
 REPOSITORY=kubestellar/console-marketplace \
   UNVALIDATED_WINDOW_HOURS=168 \
   GH=gh scripts/startup_failure_patrol.sh merged-fork-unvalidated-count
-# -> run_count=13, status=detected (the PR #1305 merge residue)
+# -> run_count=6, status=detected (the PR #1305 merge residue at its
+#    final head; the mode counted 13 before the #1361 head comparison
+#    landed, which also counted the superseded pre-approval head)
 ```
 
 ### Triage
