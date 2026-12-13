@@ -1370,12 +1370,17 @@ EOF4
       # (the same dedup key select-tracker searches for). A failed
       # parse of the projected JSON is fatal for the same reason as a
       # failed query.
+      # The listing query already filters state=closed, so the
+      # projection needs only the fields the classification reads;
+      # carrying .state through here made shellcheck flag the read
+      # variable as unused (SC2034, the standalone-scripts lint that
+      # landed with the shellcheck gate proposal on this class).
       page_trackers="$(printf '%s\n' "$page_json" | jq -r --arg title "$BURST_TRACKER_TITLE" \
-        '.[] | select(.title == $title) | [.number, (.closed_at // ""), .state, (.closer // "unknown")] | @tsv' 2>&1)" || {
+        '.[] | select(.title == $title) | [.number, (.closed_at // ""), (.closer // "unknown")] | @tsv' 2>&1)" || {
         echo "startup_failure_patrol.sh: audit-tracker-closes: listing parse failed for page=${page}: ${page_trackers}" >&2
         exit 1
       }
-      while IFS="$(printf '\t')" read -r tracker_number closed_at tracker_state tracker_closer; do
+      while IFS="$(printf '\t')" read -r tracker_number closed_at tracker_closer; do
         [ -n "$tracker_number" ] || continue
         trackers_found=$((trackers_found + 1))
         # The tracker's comment timeline, projected to body+created_at

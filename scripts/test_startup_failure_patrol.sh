@@ -1773,10 +1773,10 @@ assert_not_contains "check-issue-urls hostile no raw backtick span breakout" '`e
 # compliant close evidence, so the two modes cannot drift apart.
 
 # The rendered body: heading first, repository, window, timestamp, the
-# optional patrol run link, and the human-closes rule.
-cw_dir="$work_dir/clean_window"
-mkdir -p "$cw_dir"
-cw_summary_file="$cw_dir/step-summary.md"
+# optional patrol run link, and the human-closes rule. The mode writes
+# to stdout only (the workflow step redirects it into $BODY_FILE), so
+# unlike the patrol-summary cases below there is no step-summary file
+# to point GITHUB_STEP_SUMMARY at.
 output=$(REPOSITORY="kubestellar/console-marketplace" \
   NOW="2026-12-09 08:24 UTC" \
   PATROL_RUN_URL="https://github.com/kubestellar/console-marketplace/actions/runs/48200000001" \
