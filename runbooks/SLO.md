@@ -36,6 +36,7 @@ should be detected and resolved, not any request-latency/availability target.
 | 20 | Time from a workflow run being created but never starting (a stuck `queued` run: no conclusion, no jobs, no events, and it updates the newest-run age so the liveness leg reads it as alive) to a detected state | Same-day at most (the count mode runs by hand or, once wired, on the patrol's daily cron; 6h threshold) | **Script half landed 2026-12-11:** `scripts/startup_failure_patrol.sh` `stuck-queued-count` mode (issue [#1308](https://github.com/kubestellar/console-marketplace/issues/1308); the s1-s10 section of `scripts/test_startup_failure_patrol.sh`; the port of homebrew-tap #973 and kubestellar-mcp #1552) counts runs still `queued` older than `STUCK_THRESHOLD_HOURS` (default 6h) over a server-side `created=*..<before>` window reading the API's server-computed `total_count`, one `run_count=<N>` line, dead-query fatal. The workflow half - the patrol job's `Check for stuck queued runs` alarm step in `startup-failure-patrol.yml`, deduping onto the stable title through `select-tracker` and exiting 1 on a non-zero count - landed with the script half's tracker successor (#1312's folded telemetry variant, 2026-12-12), so the class is now detected on the patrol's daily cron (this repository holds zero stuck runs today, verified 2026-12-11) | [`scheduled-scan-alert-gap.md` stuck-queued section](./scheduled-scan-alert-gap/detector-classes.md#a-run-that-starts-but-never-leaves-queued-stuck-queued-class) - **met since 2026-12-11 (script) and 2026-12-12 (wiring)**: the both-directions drift pins (`tests/stuck-queued-wiring-drift.test.mjs`) hold this row and the runbook paragraph to the wired state in both directions |
 | 21 | Time from a registry re-pin whose PR lands as a squash merge (the pinned branch commit never reaches `main`) to a detected state | Same-day at most (the check runs in every validator mode: the fast static job on every PR, plus the nightly scan and any by-hand run) | **Landed 2026-12-13:** the `pinned-ref-reachability` check in `scripts/validate_marketplace_lib/url_safety.py` warns when the registry's shared pin is not an ancestor of the default-branch tip (`git merge-base --is-ancestor`, `origin/<branch>` as the tip when the local branch is absent), wired into static mode beside `check_pinned_content`; `tests/test_url_safety_pinned_ref_reachability.py` pins the three verdicts and both visible-skip arms, and `tests/test_validate_marketplace_main.py`'s wiring arm holds the CLI call. The landed instance is PR [#1333](https://github.com/kubestellar/console-marketplace/pull/1333) (pin `e6a697c` orphaned by the squash merge at 2026-12-12T18:17Z, detected on re-verification 2026-12-13, re-pinned at the landed main commit the same day) | [`scheduled-scan-alert-gap.md` squash-merge-orphan section](./scheduled-scan-alert-gap/detector-classes.md#the-registry-pin-that-names-no-branch-commit-squash-merge-orphan-class) - **met since 2026-12-13**: the check runs in every validator mode and the unit suite holds both directions |
 
+| 22 | Time from a fork PR merging with zero validation (tide merges while the workflows were never approved to start: every `pull_request` run at the head concludes `failure` with zero jobs at the merge timestamp, and the `pull_request`-only workflows have no post-merge net) to a detected state | Same-day at most (the count mode runs by hand or, once wired, on the patrol's daily cron; 26h window) | **Script half landed 2026-12-13:** `scripts/startup_failure_patrol.sh` `merged-fork-unvalidated-count` mode (the fold on [#1109](https://github.com/kubestellar/console-marketplace/issues/1109); the port of docs [#7929](https://github.com/kubestellar/docs/issues/7929) and console-kb [#4199](https://github.com/kubestellar/console-kb/issues/4199); the u1-u11 section of `scripts/test_startup_failure_patrol.sh`) counts `pull_request` runs concluded `failure` whose jobs endpoint reports zero jobs over a two-stage query (candidates page, then one jobs `total_count` per candidate), `run_count=<N>` plus `status=clean\|detected` lines, dead-query fatal at either stage. The workflow half - a `Check for merges no check ever ran for` alarm step in `startup-failure-patrol.yml`, deduping onto the stable `Workflow failure: merge no check ever ran for` title through `select-tracker` and exiting 1 on a detected window - is not yet wired (a workflows-permission lane must land it; the exact spec is in the runbook section). The landed instance is PR [#1305](https://github.com/kubestellar/console-marketplace/pull/1305) (merged 2026-12-11T19:43:40Z; 13 zero-job failure runs, counted live by the mode over a 168h window) | [`scheduled-scan-alert-gap.md` merged-without-validation section](./scheduled-scan-alert-gap/detector-classes.md#a-merge-no-check-ever-ran-for-merged-without-validation-class) - **not met for the workflow half**: the script half is landed and regression-tested, but the alarm step is unwired, so the class's only detector is the runbook's manual command until that step lands (the both-directions drift pins, `tests/merged-fork-unvalidated-wiring-drift.test.mjs`, hold this row and the runbook paragraph to the unwired state) |
 ## SLO Status Notes
 
 This document intentionally states the current gaps rather than describing an
@@ -335,6 +336,27 @@ aspirational, already-healthy state:
   so a detected stuck window can no longer record a passing patrol: read
   `stuck_status: stuck` as a detection, `unknown` as not measured (never
   as an all-clear) and `query_error` as the dead-query state.
+- **SLO 22**'s script half landed 2026-12-13 (the fold on
+  [#1109](https://github.com/kubestellar/console-marketplace/issues/1109)):
+  `scripts/startup_failure_patrol.sh` gained the
+  `merged-fork-unvalidated-count` mode (the port of
+  kubestellar/docs#7929 and kubestellar/console-kb#4199), with the
+  u1-u11 regression section in `scripts/test_startup_failure_patrol.sh`
+  holding its two-stage query shape, detected/clean outputs and
+  dead-query-fatal polarity at both stages. The workflow half - the
+  `Check for merges no check ever ran for` alarm step in
+  `startup-failure-patrol.yml`'s patrol job - is **not yet wired**: the
+  landing lane's token cannot push workflow files, so the exact step
+  spec lives in the runbook's merged-without-validation section for a
+  workflows-permission lane to apply, and until it lands the runbook's
+  manual command is the class's only detector (the landed instance, PR
+  #1305's 13 zero-job runs, is older than the default 26h window, so a
+  daily run reads clean; widen `UNVALIDATED_WINDOW_HOURS` to measure
+  the residue). The
+  `tests/merged-fork-unvalidated-wiring-drift.test.mjs` both-direction
+  pins hold this note, the row above and the runbook paragraph to the
+  unwired state, so the wiring can never land silently or disappear
+  silently.
 
 ## Reviewing These SLOs
 

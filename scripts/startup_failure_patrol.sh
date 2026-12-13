@@ -264,6 +264,35 @@
 #     tests/scheduled-workflow-failure-signal-drift.test.mjs landed
 #     for the #1200 ruling. A failed or unparsable query exits 1 so a
 #     dead query can never read as an at-baseline pass.
+#   startup_failure_patrol.sh merged-fork-unvalidated-count
+#     The merged-without-validation observer (the fold on #1109, the
+#     console-marketplace port of kubestellar/docs#7929 and
+#     kubestellar/console-kb#4199): counts this repository's
+#     `pull_request` runs concluded `failure` whose jobs endpoint
+#     reports zero jobs - the record a fork PR leaves when tide merges
+#     it while its workflows were never approved to start (never
+#     started, flipped to `failure` at merge time; PR #1305's merge
+#     left 13 such runs on 2026-12-11, including runs of the six
+#     pull_request-only validation workflows that have no post-merge
+#     net: TypeScript Unit Tests, Marketplace Quality Gate, JSON
+#     Fuzzing, Validate JSON, Lint Workflows, Card Test Coverage). No
+#     existing mode or workflow can observe the class (list-runs
+#     queries `startup_failure`, stuck-queued-count queries runs
+#     still `queued`, check-liveness reads the newest run's age, and
+#     the monitor/watcher fire on `workflow_run` completed events - a
+#     run that never starts never completes), the same argument that
+#     forced the patrol shape. Two-stage query: a candidates page
+#     (`status=failure&event=pull_request&created=<since>..*`,
+#     UNVALIDATED_WINDOW_HOURS default 26) walked to a partial page
+#     under MAX_PAGES (a capped walk is fatal, never a truncated
+#     count), then one `repos/<repo>/actions/runs/<id>/jobs`
+#     total_count per candidate. Prints `run_count=<N>` plus
+#     `status=clean|detected`; a non-zero count is the detected state
+#     and still exits 0 (the alarm branch belongs to the caller - the
+#     same polarity stuck-queued-count carries); exits 1 on a dead or
+#     unparsable query at either stage, a capped candidate walk, or a
+#     non-numeric UNVALIDATED_WINDOW_HOURS, so a dead query can never
+#     read as a clean window.
 #   startup_failure_patrol.sh select-tracker
 #     The dedup-selection leg (issue #1245): the four alerting sites
 #     (this workflow's burst job and liveness job, and
@@ -316,6 +345,14 @@
 #                       POLICY_CUTOFF, for the same false-all-clear
 #                       reason: a broken window computation must not
 #                       read as a clean queue.
+#   UNVALIDATED_WINDOW_HOURS - merged-fork-unvalidated-count only: the
+#                       lookback window the candidate query bounds
+#                       server-side (default 26, the same slightly-more-
+#                       than-a-day window list-runs uses so a daily
+#                       patrol never misses a merge that straddles two
+#                       patrol runs). A non-numeric value fails loudly
+#                       exactly like a malformed STUCK_THRESHOLD_HOURS,
+#                       for the same false-all-clear reason.
 #   BADGE_RATCHET_BASELINE - badge-ratchet only: the committed red-run
 #                       census of the retired Unit Tests workflow the
 #                       ratchet carries (default 1, the 2026-05-30
@@ -436,6 +473,12 @@
 # first so the failure stays grep-able, then the exit status carries it
 # to the job conclusion for an if: always() step - the same contract
 # patrol-summary and liveness-summary hold).
+# merged-fork-unvalidated-count exit status: 0 on a successful query
+# whether the count is zero or non-zero (a non-zero count is the
+# detected state, not a mode failure; the alarm branch belongs to the
+# caller), 1 on a failed or unparsable query at either stage, a capped
+# candidate walk, a non-numeric UNVALIDATED_WINDOW_HOURS, or a missing
+# env var so a dead query can never read as a clean window.
 # audit-tracker-closes exit status: 0 on a successful audit (clean or
 # with historical violations), 1 on a failed query (a dead query must
 # never read as a clean audit) or a possibly-truncated comment page
@@ -1583,8 +1626,126 @@ EOF5
         "$red_runs" "$badge_baseline" "$(json_escape "$BADGE_RATCHET_WORKFLOW_FILE")" "$(json_escape "$REPOSITORY")" "$(json_escape "$badge_warning_only")"
     fi
     ;;
+  merged-fork-unvalidated-count)
+    # The merged-without-validation observer (the fold on #1109, the
+    # port of kubestellar/docs#7929 and kubestellar/console-kb#4199):
+    # counts this repository's `pull_request` runs concluded `failure`
+    # whose jobs endpoint reports zero jobs - the record a fork PR
+    # leaves when tide merges it while its workflows were never
+    # approved to start. No other mode or workflow in this repository
+    # can observe the class (list-runs queries `startup_failure`,
+    # stuck-queued-count queries runs still `queued`, check-liveness
+    # reads the newest run's age, and the monitor/watcher fire on
+    # `workflow_run` completed events - a run that never starts never
+    # completes), the same argument that forced the patrol shape for
+    # the burst class.
+    require REPOSITORY
+    # A non-numeric UNVALIDATED_WINDOW_HOURS would make `date -u -d`
+    # fail, the API would answer the empty window with total_count: 0,
+    # and the mode would report a clean window it never checked - the
+    # exact false all-clear the exit-1 contract exists to prevent (the
+    # malformed-STUCK_THRESHOLD_HOURS refusal, applied here the same
+    # way).
+    unvalidated_window_hours="${UNVALIDATED_WINDOW_HOURS:-26}"
+    case "$unvalidated_window_hours" in
+      ''|*[!0-9]*)
+        echo "startup_failure_patrol.sh: UNVALIDATED_WINDOW_HOURS must be a positive integer (got '${unvalidated_window_hours}')" >&2
+        exit 1
+        ;;
+    esac
+    gh_bin="${GH:-gh}"
+    unvalidated_since="$(date -u -d "${unvalidated_window_hours} hours ago" '+%Y-%m-%dT%H:%M:%SZ')"
+    # Stage 1: the candidates page - `pull_request` runs concluded
+    # `failure` created inside the window, ids only (the mode needs no
+    # other field: the classification is one jobs query per candidate).
+    # The window is bounded server-side (`created=<since>..*`) so a
+    # young failure cannot enter it client-side. A failed query is
+    # fatal: a dead query must never read as a clean window. gh's
+    # stderr goes to a scratch file, NOT into the captured ids, because
+    # gh can exit 0 while warning on stderr and merging the streams
+    # would make the captured value multi-line.
+    gh_stderr="$(mktemp)"
+    trap 'rm -f "$gh_stderr"' EXIT
+    candidate_ids=""
+    page=1
+    while [ "$page" -le 10 ]; do
+      page_ids=""
+      if ! page_ids="$("$gh_bin" api \
+        "repos/${REPOSITORY}/actions/runs?status=failure&event=pull_request&created=${unvalidated_since}..*&per_page=100&page=${page}" \
+        --jq '.workflow_runs[] | (.id | tostring)' 2>"$gh_stderr")"; then
+        echo "startup_failure_patrol.sh: merged-fork-unvalidated-count: gh api failed for repo=${REPOSITORY} status=failure event=pull_request window=${unvalidated_since}..* (page ${page}): $(cat "$gh_stderr")" >&2
+        exit 1
+      fi
+      # gh warned but succeeded: keep the warning visible in the job log
+      # while the id list stays clean.
+      if [ -s "$gh_stderr" ]; then
+        cat "$gh_stderr" >&2
+      fi
+      page_count="$(printf '%s\n' "$page_ids" | grep -c . || true)"
+      if [ -z "$page_ids" ]; then
+        page_count=0
+      fi
+      candidate_ids="${candidate_ids}${page_ids}"$'\n'
+      # A short page is the listing's end; a full page at the cap is a
+      # truncated walk and must fail loudly, never count as a partial
+      # detection (a partial count reads as a smaller detection or,
+      # worse, as clean).
+      if [ "$page_count" -lt 100 ]; then
+        break
+      fi
+      if [ "$page" -ge 10 ]; then
+        echo "startup_failure_patrol.sh: merged-fork-unvalidated-count: candidate page cap (10) exhausted for repo=${REPOSITORY} window=${unvalidated_since}..*; refusing to report a partial count" >&2
+        exit 1
+      fi
+      page=$((page + 1))
+    done
+    # Stage 2: classify each candidate by its jobs count - the zero-job
+    # signature. One jobs query per candidate (per_page=1,
+    # total_count projection): the candidate page is bounded by the
+    # window's failure count, and a healthy window's candidates are
+    # few (an ordinary failing PR produces runs WITH jobs, which the
+    # classifier discards; the zero-job shape this mode hunts only
+    # appears at a fork merge). A dead or unparsable jobs query on ANY
+    # candidate is fatal: one corrupt row must never silently
+    # undercount the class.
+    unvalidated_count=0
+    while IFS= read -r run_id; do
+      [ -z "$run_id" ] && continue
+      jobs_count=""
+      if ! jobs_count="$("$gh_bin" api \
+        "repos/${REPOSITORY}/actions/runs/${run_id}/jobs?per_page=1" \
+        --jq '.total_count' 2>"$gh_stderr")"; then
+        echo "startup_failure_patrol.sh: merged-fork-unvalidated-count: gh api failed for repo=${REPOSITORY} run=${run_id} jobs count: $(cat "$gh_stderr")" >&2
+        exit 1
+      fi
+      if [ -s "$gh_stderr" ]; then
+        cat "$gh_stderr" >&2
+      fi
+      case "$jobs_count" in
+        ''|*[!0-9]*)
+          echo "startup_failure_patrol.sh: merged-fork-unvalidated-count: unparsable total_count for repo=${REPOSITORY} run=${run_id} jobs (got '${jobs_count}')" >&2
+          exit 1
+          ;;
+      esac
+      if [ "$jobs_count" -eq 0 ]; then
+        unvalidated_count=$((unvalidated_count + 1))
+      fi
+    done <<EOF6
+$candidate_ids
+EOF6
+    # A non-zero count is the DETECTED state and still exits 0: the
+    # alarm branch (filing the unvalidated-merge issue, exiting 1 to
+    # red the caller) belongs to the caller - the same polarity
+    # stuck-queued-count carries for its window.
+    printf 'run_count=%s\n' "$unvalidated_count"
+    if [ "$unvalidated_count" -gt 0 ]; then
+      printf 'status=detected\n'
+    else
+      printf 'status=clean\n'
+    fi
+    ;;
   *)
-    echo "startup_failure_patrol.sh: unknown mode '$mode' (expected list-runs|patrol-body|check-liveness|check-issue-urls|select-tracker|clean-window-body|patrol-summary|liveness-summary|funnel-summary|audit-tracker-closes|stuck-queued-count|badge-ratchet)" >&2
+    echo "startup_failure_patrol.sh: unknown mode '$mode' (expected list-runs|patrol-body|check-liveness|check-issue-urls|select-tracker|clean-window-body|patrol-summary|liveness-summary|funnel-summary|audit-tracker-closes|stuck-queued-count|badge-ratchet|merged-fork-unvalidated-count)" >&2
     exit 1
     ;;
 esac

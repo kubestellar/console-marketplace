@@ -174,6 +174,36 @@
 #    b9. missing REPOSITORY is the required-env-var refusal;
 #   b10. the baseline override reaches the comparison (the carried
 #        baseline 2 passes the census the default baseline warns on).
+#   merged-fork-unvalidated-count (the fold on #1109, the
+#     merged-without-validation class, the port of docs #7929 /
+#     console-kb #4199):
+#    u1. the candidates query keys on status=failure, event=
+#        pull_request and a server-side created=<since>..* window (the
+#        UNVALIDATED_WINDOW_HOURS default 26), walking full pages
+#        until a partial one;
+#    u2. each candidate is classified by ONE jobs query
+#        (runs/<id>/jobs?per_page=1 reading .total_count) - the
+#        zero-job `failure` signature is the class's defining
+#        evidence;
+#    u3. a non-zero count (the live instance's shape: 13 zero-job runs
+#        at PR #1305's merge) is the detected state, not a failure:
+#        exit 0, run_count plus status=detected lines;
+#    u4. a zero count is a clean window: exit 0, status=clean;
+#    u5. a failed candidates query is fatal (exit 1), prints NO count
+#        line, and the diagnostic names the repo, the status filter
+#        and the window;
+#    u6. a failed per-run jobs query on ANY candidate is fatal (exit
+#        1) - one corrupt row must never silently undercount the
+#        class;
+#    u7. an unparsable per-run total_count is fatal, never a count;
+#    u8. a non-numeric UNVALIDATED_WINDOW_HOURS fails loudly (the
+#        malformed-threshold refusal shape);
+#    u9. missing REPOSITORY is the required-env-var refusal;
+#   u10. the window override reaches the query: UNVALIDATED_WINDOW_HOURS=168
+#        moves the created= window earlier than the 26h default;
+#   u11. a candidates page that is still full at the page cap is
+#        fatal (exit 1, refusing to report a partial count), never a
+#        truncated detection.
 #   error contract:
 #    26. an unknown or missing mode exits 1 with the expected message
 #        (which names check-liveness among the modes).
@@ -1378,6 +1408,7 @@ assert_contains "unknown mode message" "unknown mode 'bogus-mode'" "$output"
 assert_contains "unknown mode names check-liveness" "check-liveness" "$output"
 assert_contains "unknown mode names stuck-queued-count" "stuck-queued-count" "$output"
 assert_contains "unknown mode names badge-ratchet" "badge-ratchet" "$output"
+assert_contains "unknown mode names merged-fork-unvalidated-count" "merged-fork-unvalidated-count" "$output"
 
 output=$("$SCRIPT" 2>&1)
 code=$?
@@ -2401,6 +2432,313 @@ if pin_audit_matches_constant; then
 else
   record_fail "cross-mode pin: audit matches the constant" "the audit must classify against the same constant (grep of $SCRIPT)"
 fi
+
+# --- merged-fork-unvalidated-count (the fold on #1109, the
+# merged-without-validation class, the port of docs #7929 /
+# console-kb #4199) ---
+# Two-stage query shape: the stub gh below answers the candidates page
+# with three ids and then each per-run jobs query with a scripted
+# count keyed on the URL - run 48860987514 (the live instance's Lint
+# Workflows zero-job run) answers 0, run 49070326661 (an ordinary
+# failing PR's run, WITH jobs) answers 1, run 49070046342 answers 2.
+# The count must be exactly the zero-job candidates: 1.
+stub_unval="$work_dir/stub_unval"
+mkdir -p "$stub_unval"
+cat > "$stub_unval/gh" <<'STUB'
+#!/usr/bin/env bash
+# Numbered argv recording (the multi-call stub shape): the mode makes
+# one candidates call plus one jobs call per candidate, so a single
+# gh.argv would hold only the LAST call's argv. The stub derives its
+# own directory from $0 (the quoted heredoc cannot capture the test
+# file's variable).
+stub_dir="$(cd "$(dirname "$0")" && pwd)"
+printf '%s\n' "$*" > "$stub_dir/gh.argv.$(ls "$stub_dir" | grep -c '^gh\.argv\.' | xargs -I{} expr {} + 1)"
+if [ "$1" != "api" ]; then
+  echo "unexpected gh invocation: $*" >&2
+  exit 99
+fi
+for arg in "$@"; do
+  case "$arg" in
+    repos/*/actions/runs?status=failure*)
+      printf '48860987514\n49070326661\n49070046342\n'
+      exit 0 ;;
+    repos/*/actions/runs/48860987514/jobs*)
+      printf '0'
+      exit 0 ;;
+    repos/*/actions/runs/49070326661/jobs*)
+      printf '1'
+      exit 0 ;;
+    repos/*/actions/runs/49070046342/jobs*)
+      printf '2'
+      exit 0 ;;
+  esac
+done
+echo "unexpected gh api target: $*" >&2
+exit 99
+STUB
+chmod +x "$stub_unval/gh"
+output=$(GH="$stub_unval/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" merged-fork-unvalidated-count 2>&1)
+code=$?
+# u3: the live instance's shape - a non-zero count is the detected
+# state, not a failure, and only the zero-job candidates count.
+assert_exit_code "merged-fork-unvalidated non-zero count is not a failure" 0 "$code"
+assert_contains "merged-fork-unvalidated count line" "run_count=1" "$output"
+assert_contains "merged-fork-unvalidated detected status line" "status=detected" "$output"
+
+argv="$(cat "$stub_unval/gh.argv.1")"
+# u1: the candidates query must keep the status filter, the event
+# filter and the server-side window (a client-side age filter could
+# drift from the query).
+assert_contains "merged-fork-unvalidated argv candidates endpoint" "repos/kubestellar/console-marketplace/actions/runs?status=failure&event=pull_request&created=" "$argv"
+assert_contains "merged-fork-unvalidated argv window is open-ended" "..*" "$argv"
+# u2: the classification is one jobs query per candidate keyed on
+# .total_count (per_page=1 is the ceiling bypass).
+stub_unval_jobs="$work_dir/stub_unval_jobs"
+mkdir -p "$stub_unval_jobs"
+cat > "$stub_unval_jobs/gh" <<'STUB'
+#!/usr/bin/env bash
+stub_dir="$(cd "$(dirname "$0")" && pwd)"
+printf '%s\n' "$*" > "$stub_dir/gh.argv.$(ls "$stub_dir" | grep -c '^gh\.argv\.' | xargs -I{} expr {} + 1)"
+if [ "$1" != "api" ]; then
+  echo "unexpected gh invocation: $*" >&2
+  exit 99
+fi
+for arg in "$@"; do
+  case "$arg" in
+    repos/*/actions/runs?status=failure*)
+      printf '48860987514\n'
+      exit 0 ;;
+    repos/*/actions/runs/48860987514/jobs*)
+      printf '0'
+      exit 0 ;;
+  esac
+done
+echo "unexpected gh api target: $*" >&2
+exit 99
+STUB
+chmod +x "$stub_unval_jobs/gh"
+GH="$stub_unval_jobs/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" merged-fork-unvalidated-count >/dev/null 2>&1 || true
+jobs_argv="$(cat "$stub_unval_jobs/gh.argv.2")"
+assert_contains "merged-fork-unvalidated jobs query shape" "actions/runs/48860987514/jobs?per_page=1" "$jobs_argv"
+assert_contains "merged-fork-unvalidated jobs query reads total_count" '.total_count' "$jobs_argv"
+
+# u4: a zero count is a clean window: exit 0.
+stub_unval_clean="$work_dir/stub_unval_clean"
+mkdir -p "$stub_unval_clean"
+cat > "$stub_unval_clean/gh" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" > "$stub_unval_clean/gh.argv"
+if [ "$1" != "api" ]; then
+  echo "unexpected gh invocation: $*" >&2
+  exit 99
+fi
+for arg in "$@"; do
+  case "$arg" in
+    repos/*/actions/runs?status=failure*)
+      printf '49070326661\n49070046342\n'
+      exit 0 ;;
+    repos/*/actions/runs/*/jobs*)
+      printf '2'
+      exit 0 ;;
+  esac
+done
+echo "unexpected gh api target: $*" >&2
+exit 99
+STUB
+chmod +x "$stub_unval_clean/gh"
+output=$(GH="$stub_unval_clean/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" merged-fork-unvalidated-count 2>&1)
+code=$?
+assert_exit_code "merged-fork-unvalidated zero-count exit" 0 "$code"
+assert_contains "merged-fork-unvalidated zero-count line" "run_count=0" "$output"
+assert_contains "merged-fork-unvalidated clean status line" "status=clean" "$output"
+
+# u5: a failed candidates query is fatal, prints NO count line, and
+# the diagnostic names the repo, the status filter and the window.
+stub_unval_dead="$work_dir/stub_unval_dead"
+mkdir -p "$stub_unval_dead"
+cat > "$stub_unval_dead/gh" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" > "$stub_unval_dead/gh.argv"
+if [ "$1" != "api" ]; then
+  echo "unexpected gh invocation: $*" >&2
+  exit 99
+fi
+for arg in "$@"; do
+  case "$arg" in
+    repos/*/actions/runs?status=failure*)
+      echo "gh: authentication failed" >&2
+      exit 1 ;;
+  esac
+done
+echo "unexpected gh api target: $*" >&2
+exit 99
+STUB
+chmod +x "$stub_unval_dead/gh"
+output=$(GH="$stub_unval_dead/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" merged-fork-unvalidated-count 2>&1)
+code=$?
+assert_exit_code "merged-fork-unvalidated failed-candidates-query exit" 1 "$code"
+assert_contains "merged-fork-unvalidated failed-query diagnostic names the repo" "repo=kubestellar/console-marketplace" "$output"
+assert_contains "merged-fork-unvalidated failed-query diagnostic names the status filter" "status=failure" "$output"
+assert_contains "merged-fork-unvalidated failed-query diagnostic names the window" "window=" "$output"
+assert_not_contains "merged-fork-unvalidated failed-query prints no count line" "run_count=" "$output"
+
+# u6: a failed per-run jobs query on ANY candidate is fatal - one
+# corrupt row must never silently undercount the class.
+stub_unval_deadjobs="$work_dir/stub_unval_deadjobs"
+mkdir -p "$stub_unval_deadjobs"
+cat > "$stub_unval_deadjobs/gh" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" > "$stub_unval_deadjobs/gh.argv"
+if [ "$1" != "api" ]; then
+  echo "unexpected gh invocation: $*" >&2
+  exit 99
+fi
+for arg in "$@"; do
+  case "$arg" in
+    repos/*/actions/runs?status=failure*)
+      printf '48860987514\n49070326661\n'
+      exit 0 ;;
+    repos/*/actions/runs/48860987514/jobs*)
+      printf '0'
+      exit 0 ;;
+    repos/*/actions/runs/49070326661/jobs*)
+      echo "gh: rate limit exceeded" >&2
+      exit 1 ;;
+  esac
+done
+echo "unexpected gh api target: $*" >&2
+exit 99
+STUB
+chmod +x "$stub_unval_deadjobs/gh"
+output=$(GH="$stub_unval_deadjobs/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" merged-fork-unvalidated-count 2>&1)
+code=$?
+assert_exit_code "merged-fork-unvalidated failed-jobs-query exit" 1 "$code"
+assert_contains "merged-fork-unvalidated failed-jobs-query diagnostic names the run" "run=49070326661" "$output"
+assert_not_contains "merged-fork-unvalidated failed-jobs-query prints no count line" "run_count=" "$output"
+
+# u7: an unparsable per-run total_count is fatal, never a count.
+stub_unval_badjson="$work_dir/stub_unval_badjson"
+mkdir -p "$stub_unval_badjson"
+cat > "$stub_unval_badjson/gh" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" > "$stub_unval_badjson/gh.argv"
+if [ "$1" != "api" ]; then
+  echo "unexpected gh invocation: $*" >&2
+  exit 99
+fi
+for arg in "$@"; do
+  case "$arg" in
+    repos/*/actions/runs?status=failure*)
+      printf '48860987514\n'
+      exit 0 ;;
+    repos/*/actions/runs/48860987514/jobs*)
+      printf 'null'
+      exit 0 ;;
+  esac
+done
+echo "unexpected gh api target: $*" >&2
+exit 99
+STUB
+chmod +x "$stub_unval_badjson/gh"
+output=$(GH="$stub_unval_badjson/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" merged-fork-unvalidated-count 2>&1)
+code=$?
+assert_exit_code "merged-fork-unvalidated unparsable-jobs-total exit" 1 "$code"
+assert_contains "merged-fork-unvalidated unparsable-jobs-total diagnostic" "unparsable total_count" "$output"
+assert_not_contains "merged-fork-unvalidated unparsable-jobs-total prints no count line" "run_count=" "$output"
+
+# u8: a non-numeric UNVALIDATED_WINDOW_HOURS refuses loudly instead of
+# letting `date -u -d` fail into an empty-window false all-clear.
+output=$(GH="$stub_unval/gh" REPOSITORY="kubestellar/console-marketplace" \
+  UNVALIDATED_WINDOW_HOURS="six" "$SCRIPT" merged-fork-unvalidated-count 2>&1)
+code=$?
+assert_exit_code "merged-fork-unvalidated non-numeric-window exit" 1 "$code"
+assert_contains "merged-fork-unvalidated non-numeric-window message" "UNVALIDATED_WINDOW_HOURS must be a positive integer" "$output"
+assert_not_contains "merged-fork-unvalidated non-numeric-window prints no count line" "run_count=" "$output"
+
+# u9: missing REPOSITORY is the required-env-var refusal.
+output=$(GH="$stub_unval/gh" "$SCRIPT" merged-fork-unvalidated-count 2>&1)
+code=$?
+assert_exit_code "merged-fork-unvalidated missing-env exit" 1 "$code"
+assert_contains "merged-fork-unvalidated missing-env message" "missing required env var REPOSITORY" "$output"
+
+# u10: the window override reaches the query - the created= window
+# moves earlier than the 26h default.
+stub_unval_win="$work_dir/stub_unval_win"
+mkdir -p "$stub_unval_win"
+cat > "$stub_unval_win/gh" <<'STUB'
+#!/usr/bin/env bash
+stub_dir="$(cd "$(dirname "$0")" && pwd)"
+printf '%s\n' "$*" > "$stub_dir/gh.argv.1"
+if [ "$1" != "api" ]; then
+  echo "unexpected gh invocation: $*" >&2
+  exit 99
+fi
+for arg in "$@"; do
+  case "$arg" in
+    repos/*/actions/runs?status=failure*)
+      exit 0 ;;
+  esac
+done
+echo "unexpected gh api target: $*" >&2
+exit 99
+STUB
+chmod +x "$stub_unval_win/gh"
+output=$(GH="$stub_unval_win/gh" REPOSITORY="kubestellar/console-marketplace" \
+  UNVALIDATED_WINDOW_HOURS=168 "$SCRIPT" merged-fork-unvalidated-count 2>&1)
+code=$?
+assert_exit_code "merged-fork-unvalidated window-override exit" 0 "$code"
+assert_contains "merged-fork-unvalidated window override reaches the query" \
+  "created=" "$(cat "$stub_unval_win/gh.argv.1")"
+win_default="$(sed -n 's/.*created=\([^ ]*\)\.\.\*.*/\1/p' "$stub_unval/gh.argv.1")"
+win_overridden="$(sed -n 's/.*created=\([^ ]*\)\.\.\*.*/\1/p' "$stub_unval_win/gh.argv.1")"
+if [ -n "$win_default" ] && [ -n "$win_overridden" ] && [ "$win_overridden" != "$win_default" ]; then
+  record_pass "merged-fork-unvalidated window override changes the window"
+else
+  record_fail "merged-fork-unvalidated window override changes the window" \
+    "expected distinct windows, got default='$win_default' overridden='$win_overridden'"
+fi
+
+# u11: a candidates page that is still full at the page cap is fatal -
+# refusing to report a partial count (a partial count reads as a
+# smaller detection or, worse, as clean), never a truncated one.
+stub_unval_cap="$work_dir/stub_unval_cap"
+mkdir -p "$stub_unval_cap"
+cat > "$stub_unval_cap/gh" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" > "$stub_unval_cap/gh.argv"
+if [ "$1" != "api" ]; then
+  echo "unexpected gh invocation: $*" >&2
+  exit 99
+fi
+for arg in "$@"; do
+  case "$arg" in
+    repos/*/actions/runs?status=failure*)
+      # Always a FULL page of 100 ids: the walk never sees a partial
+      # page, so the cap branch must fire.
+      i=1
+      while [ "$i" -le 100 ]; do
+        printf '4886098%05d\n' "$i"
+        i=$((i + 1))
+      done
+      exit 0 ;;
+  esac
+done
+echo "unexpected gh api target: $*" >&2
+exit 99
+STUB
+chmod +x "$stub_unval_cap/gh"
+output=$(GH="$stub_unval_cap/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" merged-fork-unvalidated-count 2>&1)
+code=$?
+assert_exit_code "merged-fork-unvalidated page-cap exit" 1 "$code"
+assert_contains "merged-fork-unvalidated page-cap diagnostic" "refusing to report a partial count" "$output"
+assert_not_contains "merged-fork-unvalidated page-cap prints no count line" "run_count=" "$output"
 
 echo
 echo "==================================="

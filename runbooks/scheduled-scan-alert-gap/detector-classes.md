@@ -477,6 +477,132 @@ gh api "repos/kubestellar/console-marketplace/actions/runs?status=queued&per_pag
    changing anything, same as the burst class. The 2026-12-07 19:28Z
    event left zombies in three repositories at once.
 
+## A merge no check ever ran for (merged-without-validation class)
+
+The classes above are failures CI reports. This one is a failure CI
+**cannot** report: a fork PR merges while its GitHub Actions workflows
+were never approved to start, so every `pull_request` workflow at the
+PR's head was created but never ran - GitHub flips them to `failure`
+with **zero jobs** at exactly the merge timestamp. The runs carry no
+jobs, no logs (404), no events, and no `workflow_run` completed event
+(the class's defining blind spot: every event-driven alert layer in
+this repository - `workflow-failure-issue.yml`,
+`workflow-failure-watcher.yml` - fires on completed events a run that
+never started never emits). `list-runs` queries
+`status=startup_failure` (these are `failure`), `stuck-queued-count`
+queries runs still `queued` (these concluded), and `check-liveness`
+reads the newest run's age (these runs update it). The zero-job merge
+class falls between all of them.
+
+**The landed instance (PR #1305, merged 2026-12-11T19:43:40Z).** A
+fork PR (`flaviomartil/kubestellar-console-marketplace`, branch
+`fix/issue-1304`) was pushed twice; its owner added `lgtm` + `approved`
+labels 72 seconds after the final push (19:43:20Z) and prow's tide
+merged at 19:43:40Z. All 8 `pull_request` workflows at its final head
+`b8c22b0` fired at 19:42:07-08Z and concluded `failure` with zero jobs
+at 19:43:41Z - one second after the merge; the first head `541547a`
+left 5 more. Thirteen zero-job failure runs total. Because the PR
+touched `.github/workflows/marketplace-auto-qa.yml` from a fork,
+GitHub's fork-workflow-change protection held every workflow back -
+the same protection that makes the zero-job shape the fork signature.
+The content merged unvalidated by most of the PR-gating suite: the
+post-merge `push` runs on merge commit `a2cc9e0` covered only CodeQL,
+Python Unit Tests and OpenSSF Scorecard (all green); **TypeScript
+Unit Tests, Marketplace Quality Gate, JSON Fuzzing, Validate JSON,
+Lint Workflows and Card Test Coverage are `pull_request`-only
+workflows and never ran on that content anywhere** - there is no
+post-merge net for them. Contrast: fork PR #1319 (same author, same
+fork, merged 2026-12-12) had every workflow complete green at its
+final head - the variable is whether the workflows get to start
+before tide merges. The class is not fork-specific in its damage but
+fork-specific in its signature: a same-repo branch merged before its
+checks complete leaves pending or cancelled checks on the PR, visible
+in the merge box; a fork PR held back by GitHub leaves only the
+zero-job `failure` runs this section's mode counts.
+
+**Script half (landed).** `scripts/startup_failure_patrol.sh
+merged-fork-unvalidated-count` (the fold on #1109, the port of
+kubestellar/docs#7929 and kubestellar/console-kb#4199): a two-stage
+query - a candidates page (`status=failure&event=pull_request`,
+server-side `created=<since>..*` window, `UNVALIDATED_WINDOW_HOURS`
+default 26h, walked to a partial page with a 10-page cap that fails
+loudly rather than report a partial count), then one
+`repos/<repo>/actions/runs/<id>/jobs` `total_count` per candidate
+(`per_page=1`, the ceiling bypass) - and prints `run_count=<N>` plus
+`status=clean|detected`. A non-zero count is the detected state, not a
+mode failure: exit 0 (the alarm branch belongs to the caller - the
+same polarity stuck-queued-count carries). Exits 1 on a dead or
+unparsable query at either stage, a capped candidate walk, or a
+non-numeric window, so a dead query can never read as a clean window.
+The eleven-case regression section (`u1`-`u11`) in
+`scripts/test_startup_failure_patrol.sh` pins every arm: the
+candidates query shape, the per-run jobs classification, the detected
+and clean outputs, the dead-query and dead-jobs-query refusals, the
+unparsable-total refusal, the malformed-window refusal, the missing-env
+refusal, the window override, and the page-cap refusal.
+
+**Workflow half (not yet landed; spec for a workflows-permission
+lane).** The mode is not yet invoked by any workflow. The spec, the
+stuck-queued step's shape exactly: a `Check for merges no check ever
+ran for` step in the patrol job of
+`.github/workflows/startup-failure-patrol.yml`, carrying the console
+guard (`if: always() && steps.list.outcome == 'success'`, issue
+#1330's shape, so a burst-step failure above it cannot skip the
+measurement while a dead list query still skips it honestly), with
+`env: GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}` and `REPOSITORY: ${{
+github.repository }}`, running
+`COUNT_LINES=$(scripts/startup_failure_patrol.sh
+merged-fork-unvalidated-count)`, publishing `count=`/`status=` to
+`$GITHUB_OUTPUT` before any alarm branch (issue #1317's shape), and on
+a non-zero count deduplicating its alarm onto the stable title
+`Workflow failure: merge no check ever ran for` through the tested
+`select-tracker` mode (`export SEARCH_TITLE="$TITLE"`), then exiting 1
+so a detected window reds the patrol job. The step's alarm body should
+carry the repo, the detected timestamp, the run count, and the
+by-hand command below. Until that step lands, this section's manual
+command is the class's only detector and these drift pins hold the
+unwired state documented.
+
+### Detecting it manually
+
+```bash
+REPOSITORY=kubestellar/console-marketplace \
+  GH=gh scripts/startup_failure_patrol.sh merged-fork-unvalidated-count
+```
+
+The default 26h window reads `run_count=0, status=clean` today (the
+13 landed instances are all older). To measure the landed instance's
+full extent, widen the window:
+
+```bash
+REPOSITORY=kubestellar/console-marketplace \
+  UNVALIDATED_WINDOW_HOURS=168 \
+  GH=gh scripts/startup_failure_patrol.sh merged-fork-unvalidated-count
+# -> run_count=13, status=detected (the PR #1305 merge residue)
+```
+
+### Triage
+
+1. A detected window means a merge landed content no check validated.
+   Read the merged PR's diff: the push runs that DID complete (CodeQL,
+   Python Unit Tests, OpenSSF Scorecard run on `push` to `main`) cover
+   part of the suite, so the unvalidated surface is the
+   `pull_request`-only workflows' (TypeScript Unit Tests, Marketplace
+   Quality Gate, JSON Fuzzing, Validate JSON, Lint Workflows, Card
+   Test Coverage).
+2. Backfill the validation by hand from a checkout of the merge
+   commit: `node --test 'tests/**/*.test.mjs'`,
+   `python3 -m pytest tests/`, `python3
+   scripts/validate_marketplace.py`, `bash
+   scripts/test_startup_failure_patrol.sh` - the same suites the
+   PR-gating workflows run.
+3. The durable fix is upstream, not repo-local: leave `/ok-to-test`
+   or click "Approve and run" on a fork PR **before** `lgtm`/`approved`
+   (a maintainer discipline), or make tide's merge query exclude PRs
+   whose workflows never started (an org-level prow-config change,
+   kubestellar/infra). The docs sibling's #7929 records the same
+   owner-decision boundary.
+
 ## The registry pin that names no branch commit (squash-merge orphan class)
 
 Every `downloadUrl` in `registry.json` is pinned at a single immutable
