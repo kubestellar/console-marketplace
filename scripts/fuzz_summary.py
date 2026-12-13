@@ -57,7 +57,11 @@ from dataclasses import dataclass, field
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from step_summary_io import md_escape, write_step_summary  # noqa: E402
+from step_summary_io import (  # noqa: E402
+    md_escape,
+    validate_status_choices,
+    write_step_summary,
+)
 from validate_marketplace_lib.checks_schema import PRESET_DIRS, THEME_GLOB  # noqa: E402
 
 # Bounded, fixed list of this repo's own JSON surfaces -- never derived from
@@ -239,10 +243,7 @@ def main(argv: list[str] | None = None) -> int:
     # overall status reports "pass" (status only compares against the exact
     # string "fail"), silently masking a failed fuzzer run. Reject it the
     # same way argparse rejects an invalid CLI value.
-    if args.fuzzer_status not in ("pass", "fail", "unknown"):
-        parser.error(
-            f"argument --fuzzer-status: invalid choice: {args.fuzzer_status!r} "
-            "(from FUZZER_STATUS; choose from 'pass', 'fail', 'unknown')")
+    validate_status_choices(parser, "--fuzzer-status", args.fuzzer_status, "FUZZER_STATUS")
 
     result = FuzzResult(fuzzer_status=args.fuzzer_status)
     run_corpus_fuzzing(args.repo_root, result)

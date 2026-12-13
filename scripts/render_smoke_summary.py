@@ -60,7 +60,11 @@ from dataclasses import dataclass, field
 # this script, not beside the caller's CWD.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from step_summary_io import md_escape, write_step_summary  # noqa: E402
+from step_summary_io import (  # noqa: E402
+    md_escape,
+    validate_status_choices,
+    write_step_summary,
+)
 from validate_marketplace_lib.checks_schema import get_registry_entries  # noqa: E402
 
 # The data-driven sample the render-smoke spec iterates (see the workflow's
@@ -304,11 +308,7 @@ def main(argv: list[str] | None = None) -> int:
     # Same env-bypass guard as fuzz_summary.py: argparse applies `choices`
     # only to CLI-supplied values, so a default sourced from TEST_STATUS
     # must be re-validated or a typo'd env value flows into the record.
-    if args.test_status not in ("pass", "fail", "unknown"):
-        parser.error(
-            f"argument --test-status: invalid choice: {args.test_status!r} "
-            "(from TEST_STATUS; choose from 'pass', 'fail', 'unknown')"
-        )
+    validate_status_choices(parser, "--test-status", args.test_status, "TEST_STATUS")
 
     result = SmokeResult()
     read_sample(args.repo_root, result)
