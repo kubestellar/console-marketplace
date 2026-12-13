@@ -21,7 +21,18 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Checkout marketplace
+        # Full history, not the default fetch-depth: 1 shallow tip: this
+        # job runs static mode, which includes
+        # check_pinned_ref_reachability - its verdict needs the registry's
+        # pinned commit to be an ancestor of the default-branch tip in
+        # LOCAL git (issue #1343's finding: the pin 2cb2510 IS on main,
+        # but a depth-1 clone never contains it, so the check degraded
+        # to the visible-skip warning instead of the true verdict; the
+        # warning-first gate then reported a durability hazard where the
+        # pin was healthy).
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Run static checks
         id: static
@@ -47,7 +58,13 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout marketplace
+        # Full history for the same reason as the static job above: the
+        # cross-repo mode runs the same static checks, including
+        # check_pinned_ref_reachability, whose ancestry verdict needs the
+        # pinned commit in local git (issue #1343).
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Checkout console (sparse)
         uses: ./.github/actions/checkout-console-pin
