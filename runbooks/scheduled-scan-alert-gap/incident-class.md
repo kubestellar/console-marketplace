@@ -744,9 +744,12 @@ and "the detector needs to ignore runs older than the policy's activation
 and to dedupe against an existing open burst issue per repo" - tracked
 separately by the owner's own words, not by this runbook. The close audit
 classifies this close **OK** under the #1262 human-close arm (a `User` close
-is its own evidence; verified live: 5 closed trackers, 2 violations, both
-historical `Bot` closes), so the audit step on every later patrol reads it
-clean.
+is its own evidence; verified live pre-#4131-port: 5 closed trackers, 2
+violations, both historical `Bot` closes; the per-close-event port below now
+reads the same window as 48 close events, 45 violations - every collateral
+bot close in the chain, not only the two finally-closed ones), so the audit
+step on every later patrol reads it clean on the finally-closed leg and
+reports the war's full close history on the per-close leg.
 
 **What the 2026-12-11 slot therefore does (the recorded expected shape).**
 The all-clear-plus-maintainer-close endgame the paragraph above predicted
@@ -968,6 +971,33 @@ can sit past page 1, so the timeline must be walked by hand before that
 close is judged (console-kb #4118's finding, landed there as #4119 and
 carried by this port).
 
+**The audit judges every close a tracker's history carries, not only the
+finally-closed state (the console-kb #4131 / mcp #1533 contract, this
+repository's own shape).** A collateral-closed tracker that a lane reopens
+- the established remediation for the class - returns to `state=open` and
+vanishes from a closed-only listing, taking its past closes with it, while
+the events endpoint still carries every one of them. Measured live
+2026-12-13: the finally-closed-only read found 5 trackers and reported 2
+violations (the two finally-bot-closed ones), while the API's event
+history held 48 close events across those same trackers (13 on #1171, 3 on
+#1185, 30 on #1192, 1 each on #1238/#1276) - 45 of them collateral bot
+closes with no all-clear, every one invisible to the finally-closed-only
+audit, and #1192's 29 collateral closes reading as a compliant tracker
+because its one final close was the owner's. The audit therefore walks an
+open-state listing beside the closed one (both paged to their ends with
+loud caps, deduped by number, the closed walk first) and reads each
+tracker's close-event history, emitting **one verdict per close event**;
+the record's `closes` field keeps "N trackers, M closes" distinguishable
+from "N trackers, N closes" - the under-judging this fixes was exactly
+that collapse, read as complete. A closed tracker whose event history
+returns no close events (endpoint lag) falls back to the listing's
+`closed_at` so finally-closed verdicts cannot silently disappear; an open
+tracker with no close events has nothing to judge (the reopen is the
+remediation, not the violation). A close-event history still full at the
+events page cap (20 pages x 100 events) is refused rather than judged - a
+missed close event is a missed verdict, the same truncation-polarity rule
+the listing walk's cap carries.
+
 **A human close is its own evidence class (the #1262 fix).** The burst can
 end with the tracker ALREADY closed by a human: on 2026-12-09 the owner
 fixed the burst's root cause at 15:38Z (repository Actions policy 28093
@@ -981,23 +1011,25 @@ a closed tracker can never receive the comment the old audit demanded as
 its only acceptable evidence. The result was a permanently false
 VIOLATION on the repo's first legitimate root-cause-fix close, plus a
 second on #1192's owner close (the duplicate-rotation close that pointed
-the record at #1238). The audit therefore classifies by closer
-(`closed_by.type` in the listing projection): a `User` close is its own
-evidence - the patrol deliberately never closes the tracker itself
-("ending an incident stays a human act"), so a human close carries exactly
-the authority the all-clear exists to certify - while `Bot` closes keep
-the all-clear requirement unchanged (every collateral close in the
-#1171/#1185/#1192 chain was a bot close, and that is the class the audit
-exists to catch), and an `unknown` closer keeps it too (an evidence class
-never widens by absence). The by-hand
+the record at #1238). The audit therefore classifies each close by its
+own actor (the close event's `actor.type`, read from the events endpoint,
+which carries the closer of every past close - not only the finally-closed
+one): a `User` close is its own evidence - the patrol deliberately never
+closes the tracker itself ("ending an incident stays a human act"), so a
+human close carries exactly the authority the all-clear exists to certify
+- while `Bot` closes keep the all-clear requirement unchanged (every
+collateral close in the #1171/#1185/#1192 chain was a bot close, and that
+is the class the audit exists to catch), and an `unknown` or missing actor
+keeps it too (an evidence class never widens by absence). A history
+mixing a bot close and a human close returns one violation and one OK:
+#1192's 29 collateral bot closes and its one owner close read as 29
+violations and 1 OK, never as a compliant tracker. The by-hand
 form is always available between patrol runs:
 
 ```bash
 REPOSITORY=kubestellar/console-marketplace GH=gh \
   scripts/startup_failure_patrol.sh audit-tracker-closes
 ```
-
-**The patrol run leaves a record.** The "Write patrol outcome record" step
 (`if: always()`) emits the `STARTUP_FAILURE_PATROL_SUMMARY: {...}` line and
 the Summary-tab table on every exit path - clean window, burst, or dead
 query - because the patrol is the only detector for its class and a

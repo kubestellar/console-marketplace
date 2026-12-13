@@ -176,24 +176,24 @@ test('the audit classifies by closer: a human close is its own evidence (issue #
   // #1238 after policy 28093), which can never carry the all-clear -
   // select-tracker searches open issues only, so the closed tracker
   // cannot receive the comment the old audit demanded. These pins
-  // hold the classification: the listing projection carries the
-  // closer, a User close audits OK without the all-clear, and the
-  // all-clear requirement stays on bot/unknown closes (the class
-  // every collateral close belongs to).
+  // hold the classification: the events projection carries each
+  // close's own actor, a User close audits OK without the all-clear,
+  // and the all-clear requirement stays on bot/unknown closes (the
+  // class every collateral close belongs to).
   assert.match(
     script,
-    /closer: \(\.closed_by\.type \/\/ "unknown"\)/,
-    'the listing projection must carry closed_by.type, the evidence-class discriminator the #1262 classification keys on',
+    /actor: \(if \.actor == null then null else \{type: \.actor\.type\} end\)/,
+    'the events projection must carry each close event\'s actor.type, the evidence-class discriminator the #1262 classification keys on (per close, not per finally-closed tracker)',
   );
   assert.match(
     script,
-    /tracker_closer/,
-    'the tsv parse must read the closer field into tracker_closer',
+    /close_actor/,
+    'the events tsv parse must read the close\'s actor into close_actor',
   );
   assert.match(
     script,
-    /if \[ "\$tracker_closer" = "User" \]/,
-    'the human-close arm must key on the exact User closer type',
+    /if \[ "\$close_actor" = "User" \]/,
+    'the human-close arm must key on the exact User actor type, per close event',
   );
   assert.match(
     script,
@@ -205,7 +205,7 @@ test('the audit classifies by closer: a human close is its own evidence (issue #
   // unknown closer never inherits the human class by absence.
   assert.match(
     script,
-    /VIOLATION - closed by \$\{tracker_closer\} with no clean-window all-clear/,
+    /VIOLATION - closed by \$\{close_actor\} with no clean-window all-clear/,
     'the violation line must name the closer class it judged',
   );
 });
@@ -239,5 +239,99 @@ test('the runbook records the human-close evidence class (issue #1262)', () => {
     section,
     /searches OPEN issues only/,
     'the runbook must record WHY a closed tracker can never receive the all-clear (the mechanism behind #1262)',
+  );
+});
+
+test('the audit judges every close a tracker\'s history carries (the console-kb #4131 / mcp #1533 contract)', () => {
+  // The under-judging this port fixes: a collateral-closed tracker
+  // that a lane reopens returns to state=open, vanishes from a
+  // closed-only listing, and takes its past closes with it, while
+  // the events endpoint still carries every one of them. Measured
+  // live 2026-12-13: the finally-closed-only read reported 2
+  // violations over 5 trackers while the chain's event history held
+  // 45 collateral bot closes. These pins hold the per-close contract
+  // to the script's real shape: both listing states walked, the
+  // events read, one verdict per close event, and the record's
+  // closes field keeping "N trackers, M closes" distinguishable.
+  assert.match(
+    script,
+    /walk_state closed/,
+    'the audit must walk the closed-state listing (the finally-closed trackers)',
+  );
+  assert.match(
+    script,
+    /walk_state open/,
+    'the audit must walk the open-state listing beside the closed one: a reopened tracker carries its past closes as violations the closed-only walk cannot see (the #4131 contract)',
+  );
+  assert.match(
+    script,
+    /issues\/\$\{tracker_number\}\/events\?per_page=\$\{EVENTS_PAGE_SIZE\}&page=\$\{events_page\}/,
+    'the audit must read each tracker\'s close-event history, paged with the EVENTS_PAGE_SIZE constant',
+  );
+  assert.match(
+    script,
+    /EVENTS_PAGE_CAP=20/,
+    'the events walk must carry a loud page cap: a missed close event is a missed verdict',
+  );
+  assert.match(
+    script,
+    /closes_judged=\$\(\(closes_judged \+ 1\)\)/,
+    'the per-close loop must count every close it judges (the closes field\'s source)',
+  );
+  assert.match(
+    script,
+    /"closes":%s/,
+    'the record must carry the closes field: without it "N trackers, N closes" reads as complete over an under-judged window',
+  );
+  assert.match(
+    script,
+    /grep -qxF "\$tracker_number" <<< "\$seen_numbers"/,
+    'the per-tracker dedup between the two listing walks must key on the exact number, so a tracker appearing in both listings is judged once',
+  );
+  // The fallback polarity: a closed tracker with no readable close
+  // events is still judged once (finally-closed verdicts cannot
+  // silently disappear); an open tracker with none is compliant by
+  // being open.
+  assert.match(
+    script,
+    /if \[ "\$tracker_state" != "closed" \]; then\s*\n\s*continue/,
+    'an open tracker with no close events has nothing to judge: the reopen is the remediation, not the violation',
+  );
+});
+
+test('the runbook records the per-close-event contract', () => {
+  // The doc half: a responder reading "trackers: 5, closes: 48,
+  // violations: 45" in a patrol record must find the paragraph that
+  // explains why closes exceeds trackers and why a reopened
+  // tracker's past closes are judged at all. Without it the next
+  // reader assumes the finally-closed-only contract and reads the
+  // violation count as a bug.
+  const section = runbook.split(
+    '### Closing the loop: the tracker\'s close condition',
+    2,
+  )[1]?.split('\n### ', 1)[0];
+  assert.ok(
+    section,
+    'the Closing the loop section must exist',
+  );
+  assert.match(
+    section,
+    /judges every close a tracker's history carries/,
+    'the runbook must carry the per-close-event paragraph (the #4131 contract port)',
+  );
+  assert.match(
+    section,
+    /one verdict per close event/,
+    'the runbook must state the per-close verdict rule in those words',
+  );
+  assert.match(
+    section,
+    /walks an\s+open-state listing beside the closed one/,
+    'the runbook must record the open-state walk: the mechanism that sees a reopened tracker\'s past closes',
+  );
+  assert.match(
+    section,
+    /N trackers, M closes/,
+    'the runbook must explain the record\'s closes field and what it distinguishes',
   );
 });

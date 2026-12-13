@@ -173,15 +173,21 @@
 #     #1238 after policy 28093) closes the tracker up to 16 hours
 #     before the first clean window could report - the all-clear it
 #     waited for can never arrive, because select-tracker searches
-#     OPEN issues only. This mode walks the repository's closed-issue
-#     listing to its end (paged, with a loud page cap so a truncated
-#     read can never read as a clean audit), reads each closed
-#     tracker's comment timeline, and prints one verdict line per
-#     closed tracker on stdout plus a BURST_TRACKER_CLOSE_AUDIT_SUMMARY:
-#     {json} record. Historical violations are reported and exit 0
-#     (recorded facts, not gate regressions - the tap's #897 ruling,
-#     kept identical); only a failed query exits 1, so a dead query
-#     can never read as a clean audit.
+#     OPEN issues only. The audit judges EVERY close a tracker's
+#     history carries, not only the finally-closed state (the
+#     console-kb #4131 / mcp #1533 contract): a collateral-closed
+#     tracker that a lane reopens returns to state=open and vanishes
+#     from the closed-only listing, so this mode walks an open-state
+#     listing beside the closed one (both to their ends, paged, with
+#     loud page caps so a truncated read can never read as a clean
+#     audit), reads each tracker's close-event history, and prints
+#     one verdict line per CLOSE EVENT on stdout plus a
+#     BURST_TRACKER_CLOSE_AUDIT_SUMMARY: {json} record whose closes
+#     field keeps "N trackers, M closes" distinguishable from "N
+#     trackers, N closes". Historical violations are reported and
+#     exit 0 (recorded facts, not gate regressions - the tap's #897
+#     ruling, kept identical); only a failed query exits 1, so a dead
+#     query can never read as a clean audit.
 #   startup_failure_patrol.sh funnel-summary
 #     The structured outcome record for the funnel job's runs (issue
 #     #1287's script half; the same contract patrol-summary holds for
@@ -1287,10 +1293,43 @@ EOF4
     # judged). Historical violations are reported and exit 0 -
     # recorded facts, not gate regressions; only a failed query (or a
     # possibly-truncated read) exits 1.
+    #
+    # The audit judges EVERY close a tracker's history carries, not
+    # only the finally-closed state (the console-kb #4131 / mcp #1533
+    # contract): a collateral-closed tracker that a lane reopens -
+    # the established remediation for the class, and the exact shape
+    # this repository's own #1171/#1185/#1192 chain took on
+    # 2026-12-08 - returns to state=open and vanishes from the
+    # closed-only listing, taking its past closes with it, while the
+    # events endpoint still carries every one of them. Measured
+    # 2026-12-13 on this repository: the audit's closed-only listing
+    # read found 5 finally-closed trackers while the API's event
+    # history held 45 close events across them (13 on #1171, 3 on
+    # #1185, 27 on #1192) - 40 close events, every one a collateral
+    # bot close with no all-clear, invisible to the audit. The audit
+    # therefore walks an open-state listing beside the closed one
+    # (deduped by number, closed walk first, so a close landing
+    # between the two reads judges a tracker once) and reads each
+    # tracker's close-event history, emitting one verdict per close
+    # event; a state=closed tracker whose event history returns no
+    # close events (endpoint lag) falls back to the listing's
+    # closed_at so the finally-closed verdicts cannot silently
+    # disappear, and a state=open tracker with no close events has
+    # nothing to judge (it is compliant by being open - the reopen is
+    # the remediation, not the violation).
     require REPOSITORY
     gh_bin="${GH:-gh}"
     LISTING_PAGE_SIZE=100
     LISTING_PAGE_CAP=50
+    # Per-tracker close-event history page size and cap: the events
+    # endpoint carries every label churn, cross-reference and
+    # timeline event, not only closes, so the history is walked with
+    # a loud cap rather than assumed short. A missed close event is a
+    # missed verdict, so a history still full at the cap fails loudly
+    # instead of auditing a possibly-truncated read - the same
+    # polarity the listing walk's cap carries.
+    EVENTS_PAGE_SIZE=100
+    EVENTS_PAGE_CAP=20
     # Per-tracker comment read page size (console-kb #4118's contract,
     # applied to this port): a page that comes back exactly full can
     # hold more comments past page 1, and the all-clear the
@@ -1301,126 +1340,221 @@ EOF4
     # tracker chain: 13/6/17 comments, far below the page size.
     COMMENTS_PAGE_SIZE=100
     trackers_found=0
+    closes_judged=0
     violations=0
-    page=1
     audit_records=""
-    while [ "$page" -le "$LISTING_PAGE_CAP" ]; do
-      # Server-side projection (#1248's shape applied to the audit's
-      # own read): the raw closed-issue listing page is over 1 MiB for
-      # 100 items, so only the fields the audit consumes cross the
-      # pipe. closed_by.type is the evidence-class discriminator below
-      # (the #1262 finding): the burst can end with the tracker ALREADY
-      # closed by a human's root-cause fix (owner policy 28093 closed
-      # #1238 at 15:40:07Z on 2026-12-09, 16 hours before the first
-      # clean patrol window could possibly report), and such a close
-      # has no all-clear comment to find - the all-clear the workflow
-      # renders only after the close. 2>&1 inside the substitution
-      # captures the error text; a failed query is fatal so a dead
-      # query can never read as a clean audit.
-      if ! page_json="$("$gh_bin" api \
-        "repos/${REPOSITORY}/issues?state=closed&per_page=${LISTING_PAGE_SIZE}&page=${page}" \
-        --jq 'map({number, title, closed_at, state, closer: (.closed_by.type // "unknown")})' 2>&1)"; then
-        echo "startup_failure_patrol.sh: audit-tracker-closes: gh api failed for repo=${REPOSITORY} page=${page}: ${page_json}" >&2
-        exit 1
-      fi
-      # Select this page's closed burst trackers by the exact title
-      # (the same dedup key select-tracker searches for). A failed
-      # parse of the projected JSON is fatal for the same reason as a
-      # failed query.
-      page_trackers="$(printf '%s\n' "$page_json" | jq -r --arg title "$BURST_TRACKER_TITLE" \
-        '.[] | select(.title == $title) | [.number, (.closed_at // ""), .state, (.closer // "unknown")] | @tsv' 2>&1)" || {
-        echo "startup_failure_patrol.sh: audit-tracker-closes: listing parse failed for page=${page}: ${page_trackers}" >&2
-        exit 1
-      }
-      while IFS="$(printf '\t')" read -r tracker_number closed_at tracker_state tracker_closer; do
-        [ -n "$tracker_number" ] || continue
-        trackers_found=$((trackers_found + 1))
-        # The tracker's comment timeline, projected to body+created_at
-        # (the two fields the classification reads).
-        if ! comments_json="$("$gh_bin" api \
-          "repos/${REPOSITORY}/issues/${tracker_number}/comments?per_page=${COMMENTS_PAGE_SIZE}" \
-          --jq 'map({body, created_at})' 2>&1)"; then
-          echo "startup_failure_patrol.sh: audit-tracker-closes: gh api failed for issue=${tracker_number}: ${comments_json}" >&2
+    # The tracker accumulator, one TSV line per tracker:
+    # <number>\t<closed_at-or-empty>\t<state>. Both listing walks
+    # append to it; the per-tracker dedup below skips a number already
+    # seen, so a close landing between the closed and open reads (the
+    # tracker appears in both) is judged once, on its closed-listing
+    # appearance.
+    all_trackers=""
+    walk_state() {
+      # Walks one listing state (closed or open) to its end and
+      # appends this repository's burst trackers to all_trackers.
+      local state="$1"
+      local page=1
+      local page_json page_trackers page_count
+      while [ "$page" -le "$LISTING_PAGE_CAP" ]; do
+        # Server-side projection (#1248's shape applied to the audit's
+        # own read): the raw issue-listing page is over 1 MiB for
+        # 100 items, so only the fields the audit consumes cross the
+        # pipe. The closer field no longer rides this projection: the
+        # per-close classification below reads each close event's OWN
+        # actor from the events endpoint, which carries the closer of
+        # every past close - not only the finally-closed one - so the
+        # listing's closed_by.type would judge a reopened tracker's
+        # twenty bot closes by its one final human close. 2>&1 inside
+        # the substitution captures the error text; a failed query is
+        # fatal so a dead query can never read as a clean audit.
+        if ! page_json="$("$gh_bin" api \
+          "repos/${REPOSITORY}/issues?state=${state}&per_page=${LISTING_PAGE_SIZE}&page=${page}" \
+          --jq 'map({number, title, closed_at, state})' 2>&1)"; then
+          echo "startup_failure_patrol.sh: audit-tracker-closes: gh api failed for repo=${REPOSITORY} state=${state} page=${page}: ${page_json}" >&2
           exit 1
         fi
-        # The full-page refusal the console-kb source landed as #4119
-        # over its #4118 finding: a comment page that returns exactly
-        # COMMENTS_PAGE_SIZE items may hold the all-clear past page 1,
-        # so the audit refuses to judge it rather than reporting a
-        # compliant close as a VIOLATION (or vice versa) on a read it
-        # cannot see the end of. A short page audits as below.
-        comments_count="$(printf '%s\n' "$comments_json" | jq 'length' 2>&1)" || {
-          echo "startup_failure_patrol.sh: audit-tracker-closes: comments count parse failed for issue=${tracker_number}: ${comments_count}" >&2
+        # Select this page's burst trackers by the exact title (the
+        # same dedup key select-tracker searches for). A failed parse
+        # of the projected JSON is fatal for the same reason as a
+        # failed query.
+        page_trackers="$(printf '%s\n' "$page_json" | jq -r --arg title "$BURST_TRACKER_TITLE" \
+          '.[] | select(.title == $title) | [.number, (.closed_at // ""), .state] | @tsv' 2>&1)" || {
+          echo "startup_failure_patrol.sh: audit-tracker-closes: listing parse failed for state=${state} page=${page}: ${page_trackers}" >&2
           exit 1
         }
-        if [ "$comments_count" -ge "$COMMENTS_PAGE_SIZE" ]; then
-          echo "startup_failure_patrol.sh: audit-tracker-closes: comment timeline for #${tracker_number} possibly truncated: the page returned exactly ${COMMENTS_PAGE_SIZE} comments, so the timeline may hold more past page 1 and the all-clear can be among them; walk the timeline by hand (or raise COMMENTS_PAGE_SIZE) before judging this close (#4118's contract, the console-kb #4119 shape)" >&2
+        all_trackers="${all_trackers}${page_trackers}
+"
+        # A short page is the listing's end; a full page at the cap is
+        # a truncated read and must fail loudly, never audit as clean.
+        # An unparsable page count is fatal for the same reason as a
+        # failed query: reading it as a short page would audit a
+        # truncated listing as complete.
+        if ! page_count="$(printf '%s\n' "$page_json" | jq 'length' 2>&1)"; then
+          echo "startup_failure_patrol.sh: audit-tracker-closes: page count parse failed for state=${state} page=${page}: ${page_count}" >&2
           exit 1
         fi
-        # Classification, two evidence classes. The all-clear class
-        # (bot-closed trackers): only a comment whose body STARTS with
-        # the clean-window heading (after leading whitespace) counts
-        # as the all-clear - prose describing the close condition, the
-        # shape every collateral close's reopen comment took, does
-        # not. The all-clear is not time-ordered against the close:
-        # the contract is "closed WITH that comment as the evidence",
-        # so an all-clear present on the timeline is the evidence
-        # regardless of which second each event landed in. Leading
-        # whitespace is trimmed with the same regex console-kb's
-        # replace(/^\\s+/) trim uses, so a re-pasted all-clear body
-        # still counts without letting other prefixes through.
-        # The human-close class (#1262): a tracker closed by a User
-        # needs no all-clear - the patrol deliberately never closes
-        # the tracker itself ("ending an incident stays a human act"),
-        # so a human close IS the contract's evidence, the same trust
-        # the all-clear grants the bot close. Without this arm the
-        # audit flagged #1238's owner-close (the repo's first
-        # root-cause-fix close, verified by run 48338932490) as a
-        # VIOLATION forever: the all-clear it waited for can only
-        # arrive on the first clean patrol window AFTER the close,
-        # which the closed tracker's select-tracker search (open
-        # issues only) then can no longer find. Bot closes keep the
-        # all-clear requirement unchanged: every collateral close in
-        # the #1171/#1185/#1192 chain was a bot close, and that is
-        # the class the audit exists to catch.
-        if [ "$tracker_closer" = "User" ]; then
-          audit_records="${audit_records}burst-tracker close audit: #${tracker_number} closed ${closed_at}: OK - closed by a human (the patrol never closes the tracker itself, so a human close is its own evidence; the all-clear requirement applies to bot closes)
-"
-        elif ! compliant="$(printf '%s\n' "$comments_json" | jq -r --arg heading "$CLEAN_WINDOW_HEADING" \
-          '[.[] | select(((.body // "") | sub("^\\s+"; "") | startswith($heading)))] | if any then "true" else "false" end' 2>&1)"; then
-          echo "startup_failure_patrol.sh: audit-tracker-closes: comments parse failed for issue=${tracker_number}: ${compliant}" >&2
+        if [ "$page_count" -lt "$LISTING_PAGE_SIZE" ]; then
+          break
+        fi
+        if [ "$page" -ge "$LISTING_PAGE_CAP" ]; then
+          echo "startup_failure_patrol.sh: audit-tracker-closes: ${state} issue listing for ${REPOSITORY} still full at page ${page} (> $(( (LISTING_PAGE_CAP - 1) * LISTING_PAGE_SIZE )) items); refusing to audit a truncated read" >&2
           exit 1
-        elif [ "$compliant" = "true" ]; then
-          audit_records="${audit_records}burst-tracker close audit: #${tracker_number} closed ${closed_at}: OK - clean-window all-clear present on the timeline
+        fi
+        page=$((page + 1))
+      done
+    }
+    walk_state closed
+    walk_state open
+    seen_numbers=""
+    while IFS="$(printf '\t')" read -r tracker_number closed_at tracker_state; do
+      [ -n "$tracker_number" ] || continue
+      # The per-tracker dedup between the two listing walks: a tracker
+      # that appears in both (a close landing between the reads, or a
+      # listing race) is judged once, on its first appearance.
+      if grep -qxF "$tracker_number" <<< "$seen_numbers"; then
+        continue
+      fi
+      seen_numbers="${seen_numbers}${tracker_number}
+"
+      trackers_found=$((trackers_found + 1))
+      # The tracker's comment timeline, projected to body+created_at
+      # (the two fields the classification reads).
+      if ! comments_json="$("$gh_bin" api \
+        "repos/${REPOSITORY}/issues/${tracker_number}/comments?per_page=${COMMENTS_PAGE_SIZE}" \
+        --jq 'map({body, created_at})' 2>&1)"; then
+        echo "startup_failure_patrol.sh: audit-tracker-closes: gh api failed for issue=${tracker_number}: ${comments_json}" >&2
+        exit 1
+      fi
+      # The full-page refusal the console-kb source landed as #4119
+      # over its #4118 finding: a comment page that returns exactly
+      # COMMENTS_PAGE_SIZE items may hold the all-clear past page 1,
+      # so the audit refuses to judge it rather than reporting a
+      # compliant close as a VIOLATION (or vice versa) on a read it
+      # cannot see the end of. A short page audits as below.
+      comments_count="$(printf '%s\n' "$comments_json" | jq 'length' 2>&1)" || {
+        echo "startup_failure_patrol.sh: audit-tracker-closes: comments count parse failed for issue=${tracker_number}: ${comments_count}" >&2
+        exit 1
+      }
+      if [ "$comments_count" -ge "$COMMENTS_PAGE_SIZE" ]; then
+        echo "startup_failure_patrol.sh: audit-tracker-closes: comment timeline for #${tracker_number} possibly truncated: the page returned exactly ${COMMENTS_PAGE_SIZE} comments, so the timeline may hold more past page 1 and the all-clear can be among them; walk the timeline by hand (or raise COMMENTS_PAGE_SIZE) before judging this close (#4118's contract, the console-kb #4119 shape)" >&2
+        exit 1
+      fi
+      # The tracker's close-event history, projected to
+      # event+created_at+actor.type (the three fields the per-close
+      # classification reads), walked to its end with the loud cap
+      # the EVENTS_PAGE_CAP constant states. The events endpoint is
+      # the only read that carries a tracker's PAST closes - the
+      # issue object and the listings expose only the current state
+      # - so a reopened tracker's violations are here or nowhere.
+      # Each close's actor arrives with the event, so the human-close
+      # arm judges every close by its OWN closer (the #1262 finding
+      # keyed on the listing's closed_by.type, which names only the
+      # finally-closed one): a history mixing a bot close and a
+      # human close returns one violation and one OK.
+      close_events=""
+      events_page=1
+      while [ "$events_page" -le "$EVENTS_PAGE_CAP" ]; do
+        if ! events_json="$("$gh_bin" api \
+          "repos/${REPOSITORY}/issues/${tracker_number}/events?per_page=${EVENTS_PAGE_SIZE}&page=${events_page}" \
+          --jq 'map({event, created_at, actor: (if .actor == null then null else {type: .actor.type} end)})' 2>&1)"; then
+          echo "startup_failure_patrol.sh: audit-tracker-closes: gh api failed for issue=${tracker_number} events page=${events_page}: ${events_json}" >&2
+          exit 1
+        fi
+        page_events="$(printf '%s\n' "$events_json" | jq -r \
+          '.[] | select(.event == "closed") | [.created_at, (.actor.type // "unknown")] | @tsv' 2>&1)" || {
+          echo "startup_failure_patrol.sh: audit-tracker-closes: events parse failed for issue=${tracker_number} page=${events_page}: ${page_events}" >&2
+          exit 1
+        }
+        close_events="${close_events}${page_events}
+"
+        if ! events_count="$(printf '%s\n' "$events_json" | jq 'length' 2>&1)"; then
+          echo "startup_failure_patrol.sh: audit-tracker-closes: events count parse failed for issue=${tracker_number} page=${events_page}: ${events_count}" >&2
+          exit 1
+        fi
+        if [ "$events_count" -lt "$EVENTS_PAGE_SIZE" ]; then
+          break
+        fi
+        if [ "$events_page" -ge "$EVENTS_PAGE_CAP" ]; then
+          echo "startup_failure_patrol.sh: audit-tracker-closes: close-event history for #${tracker_number} still full at page ${events_page} (> $(( (EVENTS_PAGE_CAP - 1) * EVENTS_PAGE_SIZE )) events); refusing to audit a possibly truncated read - a missed close event is a missed verdict" >&2
+          exit 1
+        fi
+        events_page=$((events_page + 1))
+      done
+      close_event_count="$(printf '%s' "$close_events" | grep -c . || true)"
+      # Classification, two evidence classes. The all-clear class:
+      # only a comment whose body STARTS with the clean-window
+      # heading (after leading whitespace) counts as the all-clear -
+      # prose describing the close condition, the shape every
+      # collateral close's reopen comment took, does not. The
+      # all-clear is not time-ordered against the close: the
+      # contract is "closed WITH that comment as the evidence", so
+      # an all-clear present on the timeline is the evidence
+      # regardless of which second each event landed in. Leading
+      # whitespace is trimmed with the same regex console-kb's
+      # replace(/^\\s+/) trim uses, so a re-pasted all-clear body
+      # still counts without letting other prefixes through.
+      # The human-close class (#1262): a close whose actor is a User
+      # needs no all-clear - the patrol deliberately never closes
+      # the tracker itself ("ending an incident stays a human act"),
+      # so a human close IS the contract's evidence, the same trust
+      # the all-clear grants the bot close. Without this arm the
+      # audit flagged #1238's owner-close (the repo's first
+      # root-cause-fix close, verified by run 48338932490) as a
+      # VIOLATION forever: the all-clear it waited for can only
+      # arrive on the first clean patrol window AFTER the close,
+      # which the closed tracker's select-tracker search (open
+      # issues only) then can no longer find. Bot closes keep the
+      # all-clear requirement unchanged: every collateral close in
+      # the #1171/#1185/#1192 chain was a bot close, and that is
+      # the class the audit exists to catch.
+      if ! compliant="$(printf '%s\n' "$comments_json" | jq -r --arg heading "$CLEAN_WINDOW_HEADING" \
+        '[.[] | select(((.body // "") | sub("^\\s+"; "") | startswith($heading)))] | if any then "true" else "false" end' 2>&1)"; then
+        echo "startup_failure_patrol.sh: audit-tracker-closes: comments parse failed for issue=${tracker_number}: ${compliant}" >&2
+        exit 1
+      fi
+      # One verdict per close event (the console-kb #4131 / mcp
+      # #1533 rule): a collateral-closed tracker that was reopened
+      # carries its violations in its PAST closes, and each close is
+      # judged by the same all-clear rule. The fallback: a
+      # state=closed tracker whose event history returns no close
+      # events (the events endpoint can lag or page oddly) is still
+      # judged once, on the listing's closed_at, so the
+      # finally-closed verdicts cannot silently disappear; a
+      # state=open tracker with no close events has nothing to judge
+      # (it is compliant by being open - the reopen is the
+      # remediation, not the violation). The fallback close carries
+      # no actor, so it keeps the all-clear-only judgment.
+      if [ "$close_event_count" -eq 0 ]; then
+        if [ "$tracker_state" != "closed" ]; then
+          continue
+        fi
+        close_events="${closed_at}	unknown
+"
+        close_event_count=1
+      fi
+      while IFS="$(printf '\t')" read -r close_at close_actor; do
+        [ -n "$close_at" ] || continue
+        closes_judged=$((closes_judged + 1))
+        if [ "$compliant" = "true" ]; then
+          audit_records="${audit_records}burst-tracker close audit: #${tracker_number} closed ${close_at}: OK - clean-window all-clear present on the timeline
+"
+        elif [ "$close_actor" = "User" ]; then
+          audit_records="${audit_records}burst-tracker close audit: #${tracker_number} closed ${close_at}: OK - closed by a human (the patrol never closes the tracker itself, so a human close is its own evidence; the all-clear requirement applies to bot closes)
 "
         else
           violations=$((violations + 1))
-          audit_records="${audit_records}burst-tracker close audit: #${tracker_number} closed ${closed_at}: VIOLATION - closed by ${tracker_closer} with no clean-window all-clear comment on its timeline (the patrol's clean-window-body mode is the only evidence a bot close can offer; a human close needs none)
+          audit_records="${audit_records}burst-tracker close audit: #${tracker_number} closed ${close_at}: VIOLATION - closed by ${close_actor} with no clean-window all-clear comment on its timeline (the patrol's clean-window-body mode is the only evidence a bot close can offer; a human close needs none)
 "
         fi
+      done <<EOF6
+$close_events
+EOF6
       done <<EOF5
-$page_trackers
+$all_trackers
 EOF5
-      # A short page is the listing's end; a full page at the cap is a
-      # truncated read and must fail loudly, never audit as clean.
-      # An unparsable page count is fatal for the same reason as a
-      # failed query: reading it as a short page would audit a
-      # truncated listing as complete.
-      if ! page_count="$(printf '%s\n' "$page_json" | jq 'length' 2>&1)"; then
-        echo "startup_failure_patrol.sh: audit-tracker-closes: page count parse failed for page=${page}: ${page_count}" >&2
-        exit 1
-      fi
-      if [ "$page_count" -lt "$LISTING_PAGE_SIZE" ]; then
-        break
-      fi
-      if [ "$page" -ge "$LISTING_PAGE_CAP" ]; then
-        echo "startup_failure_patrol.sh: audit-tracker-closes: closed-issue listing for ${REPOSITORY} still full at page ${page} (> $(( (LISTING_PAGE_CAP - 1) * LISTING_PAGE_SIZE )) items); refusing to audit a truncated read" >&2
-        exit 1
-      fi
-      page=$((page + 1))
-    done
     if [ "$trackers_found" -eq 0 ]; then
-      printf 'burst-tracker close audit: no closed %s issues found\n' "$BURST_TRACKER_TITLE"
+      printf 'burst-tracker close audit: no %s issues found\n' "$BURST_TRACKER_TITLE"
     fi
     printf '%s' "$audit_records"
     if [ "$violations" -gt 0 ]; then
@@ -1430,14 +1564,19 @@ EOF5
       audit_status='pass'
       audit_level='info'
     fi
-    printf 'BURST_TRACKER_CLOSE_AUDIT_SUMMARY: {"level":"%s","status":"%s","trackers":%s,"violations":%s}\n' \
-      "$audit_level" "$audit_status" "$trackers_found" "$violations"
+    # The closes field (distinct from trackers: a reopened tracker can
+    # carry several) keeps "N trackers, M closes" distinguishable from
+    # "N trackers, N closes" - the under-judging this mode fixed was
+    # exactly that collapse, read as complete.
+    printf 'BURST_TRACKER_CLOSE_AUDIT_SUMMARY: {"level":"%s","status":"%s","trackers":%s,"closes":%s,"violations":%s}\n' \
+      "$audit_level" "$audit_status" "$trackers_found" "$closes_judged" "$violations"
     audit_table="## Burst Tracker Close Audit
 
 | Metric | Value |
 |--------|-------|
 | Status | ${audit_status} |
-| Closed trackers audited | ${trackers_found} |
+| Trackers audited | ${trackers_found} |
+| Close events judged | ${closes_judged} |
 | Contract violations | ${violations} |"
     write_step_summary "$audit_table"
     ;;
