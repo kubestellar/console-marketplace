@@ -188,6 +188,20 @@
 #    u3. a non-zero count (the live instance's shape: 13 zero-job runs
 #        at PR #1305's merge) is the detected state, not a failure:
 #        exit 0, run_count plus status=detected lines;
+#   u12. the head comparison (issue #1361, the docs #7953 / kb #4213
+#        port): a zero-job run at the PR's FINAL head counts (the
+#        classifier's final_head_zero_jobs verdict);
+#   u13. a zero-job run at a SUPERSEDED head (the PR's current head
+#        differs) does NOT count - the approved-mid-flight shape;
+#   u14. a zero-job run whose PR closed unmerged (empty merged_at)
+#        does NOT count - the content never landed;
+#   u15. a zero-job run whose commits-association query answers
+#        EMPTY resolves through the pulls?head=<owner>:<branch>&state=all
+#        fork recovery (the fork-PR blind spot), and the recovered
+#        PR's head decides;
+#   u16. a zero-job run whose BOTH resolution queries die still
+#        counts (the unresolved verdict - a dead lookup never reads
+#        as an exclusion);
 #    u4. a zero count is a clean window: exit 0, status=clean;
 #    u5. a failed candidates query is fatal (exit 1), prints NO count
 #        line, and the diagnostic names the repo, the status filter
@@ -2921,6 +2935,212 @@ code=$?
 assert_exit_code "merged-fork-unvalidated page-cap exit" 1 "$code"
 assert_contains "merged-fork-unvalidated page-cap diagnostic" "refusing to report a partial count" "$output"
 assert_not_contains "merged-fork-unvalidated page-cap prints no count line" "run_count=" "$output"
+
+# --- The head comparison (issue #1361, the docs #7953 / console-kb
+# #4213 port): a zero-job run counts only at the PR's final head ---
+# The stubs below answer the candidates page with the FULL TSV
+# projection the mode now reads (id, head_branch, head_repo,
+# head_sha), the per-run jobs query with 0 (the zero-job signature),
+# and the PR-resolution queries with scripted rows keyed on the URL -
+# the same multi-call numbered-argv shape stub_unval uses.
+#
+# u12: a run at the PR's final head counts. The candidates row
+# carries head_sha aaa111; the commits-association query answers one
+# PR row whose head.sha is aaa111 with a non-empty merged_at (PR
+# 1305's live shape at its final head b8c22b0).
+stub_unval_final="$work_dir/stub_unval_final"
+mkdir -p "$stub_unval_final"
+cat > "$stub_unval_final/gh" <<'STUB'
+#!/usr/bin/env bash
+stub_dir="$(cd "$(dirname "$0")" && pwd)"
+printf '%s\n' "$*" > "$stub_dir/gh.argv.$(ls "$stub_dir" | grep -c '^gh\.argv\.' | xargs -I{} expr {} + 1)"
+if [ "$1" != "api" ]; then
+  echo "unexpected gh invocation: $*" >&2
+  exit 99
+fi
+for arg in "$@"; do
+  case "$arg" in
+    repos/*/actions/runs?status=failure*)
+      printf '48860987514\tfix/issue-1304\tflaviomartil/kubestellar-console-marketplace\taaa1111111111111111111111111111111111111111\n'
+      exit 0 ;;
+    repos/*/actions/runs/48860987514/jobs*)
+      printf '0'
+      exit 0 ;;
+    repos/*/commits/aaa1111111111111111111111111111111111111111/pulls*)
+      printf '1305\taaa1111111111111111111111111111111111111111\t2026-12-11T19:43:40Z\n'
+      exit 0 ;;
+  esac
+done
+echo "unexpected gh api target: $*" >&2
+exit 99
+STUB
+chmod +x "$stub_unval_final/gh"
+output=$(GH="$stub_unval_final/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" merged-fork-unvalidated-count 2>&1)
+code=$?
+assert_exit_code "merged-fork-unvalidated final-head exit" 0 "$code"
+assert_contains "merged-fork-unvalidated final-head counts" "run_count=1" "$output"
+assert_contains "merged-fork-unvalidated final-head detected" "status=detected" "$output"
+
+# u13: a run at a SUPERSEDED head does not count. The candidates row
+# carries head_sha bbb222 (a pre-approval push); the
+# commits-association query answers the PR whose CURRENT head is
+# ccc333 (the approved final head) - the approved-mid-flight shape
+# docs #7953 measured at 18 false positives on one clean window.
+stub_unval_super="$work_dir/stub_unval_super"
+mkdir -p "$stub_unval_super"
+cat > "$stub_unval_super/gh" <<'STUB'
+#!/usr/bin/env bash
+if [ "$1" != "api" ]; then
+  echo "unexpected gh invocation: $*" >&2
+  exit 99
+fi
+for arg in "$@"; do
+  case "$arg" in
+    repos/*/actions/runs?status=failure*)
+      printf '48859503593\tfix/issue-1304\tflaviomartil/kubestellar-console-marketplace\tbbb2222222222222222222222222222222222222222\n'
+      exit 0 ;;
+    repos/*/actions/runs/48859503593/jobs*)
+      printf '0'
+      exit 0 ;;
+    repos/*/commits/bbb2222222222222222222222222222222222222222/pulls*)
+      printf '1305\tccc3333333333333333333333333333333333333333\t2026-12-11T19:43:40Z\n'
+      exit 0 ;;
+  esac
+done
+echo "unexpected gh api target: $*" >&2
+exit 99
+STUB
+chmod +x "$stub_unval_super/gh"
+output=$(GH="$stub_unval_super/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" merged-fork-unvalidated-count 2>&1)
+code=$?
+assert_exit_code "merged-fork-unvalidated superseded-head exit" 0 "$code"
+assert_contains "merged-fork-unvalidated superseded-head does not count" "run_count=0" "$output"
+assert_contains "merged-fork-unvalidated superseded-head clean" "status=clean" "$output"
+
+# u14: a run whose PR closed unmerged does not count. The
+# commits-association query answers one PR row with an EMPTY
+# merged_at (content never landed), even at the run's own head.
+stub_unval_closed="$work_dir/stub_unval_closed"
+mkdir -p "$stub_unval_closed"
+cat > "$stub_unval_closed/gh" <<'STUB'
+#!/usr/bin/env bash
+if [ "$1" != "api" ]; then
+  echo "unexpected gh invocation: $*" >&2
+  exit 99
+fi
+for arg in "$@"; do
+  case "$arg" in
+    repos/*/actions/runs?status=failure*)
+      printf '48999999999\tabandoned-branch\tsomefork/kubestellar-console-marketplace\tddd44444444444444444444444444444444444444\n'
+      exit 0 ;;
+    repos/*/actions/runs/48999999999/jobs*)
+      printf '0'
+      exit 0 ;;
+    repos/*/commits/ddd44444444444444444444444444444444444444/pulls*)
+      printf '1240\tddd44444444444444444444444444444444444444\t\n'
+      exit 0 ;;
+  esac
+done
+echo "unexpected gh api target: $*" >&2
+exit 99
+STUB
+chmod +x "$stub_unval_closed/gh"
+output=$(GH="$stub_unval_closed/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" merged-fork-unvalidated-count 2>&1)
+code=$?
+assert_exit_code "merged-fork-unvalidated closed-unmerged exit" 0 "$code"
+assert_contains "merged-fork-unvalidated closed-unmerged does not count" "run_count=0" "$output"
+assert_contains "merged-fork-unvalidated closed-unmerged clean" "status=clean" "$output"
+
+# u15: the fork recovery. The commits-association query answers EMPTY
+# (the documented fork-PR blind spot), and the
+# pulls?head=<owner>:<branch>&state=all query answers the PR - whose
+# head (eee555, equal to the run's head) decides: counts.
+stub_unval_fork="$work_dir/stub_unval_fork"
+mkdir -p "$stub_unval_fork"
+cat > "$stub_unval_fork/gh" <<'STUB'
+#!/usr/bin/env bash
+stub_dir="$(cd "$(dirname "$0")" && pwd)"
+printf '%s\n' "$*" > "$stub_dir/gh.argv.$(ls "$stub_dir" | grep -c '^gh\.argv\.' | xargs -I{} expr {} + 1)"
+if [ "$1" != "api" ]; then
+  echo "unexpected gh invocation: $*" >&2
+  exit 99
+fi
+for arg in "$@"; do
+  case "$arg" in
+    repos/*/actions/runs?status=failure*)
+      printf '48860987515\tfix/issue-1304\tflaviomartil/kubestellar-console-marketplace\teee55555555555555555555555555555555555555\n'
+      exit 0 ;;
+    repos/*/actions/runs/48860987515/jobs*)
+      printf '0'
+      exit 0 ;;
+    repos/*/commits/eee55555555555555555555555555555555555555/pulls*)
+      exit 0 ;;
+    repos/*/pulls?head=*)
+      printf '1305\teee55555555555555555555555555555555555555\t2026-12-11T19:43:40Z\n'
+      exit 0 ;;
+  esac
+done
+echo "unexpected gh api target: $*" >&2
+exit 99
+STUB
+chmod +x "$stub_unval_fork/gh"
+output=$(GH="$stub_unval_fork/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" merged-fork-unvalidated-count 2>&1)
+code=$?
+assert_exit_code "merged-fork-unvalidated fork-recovery exit" 0 "$code"
+assert_contains "merged-fork-unvalidated fork-recovery final head counts" "run_count=1" "$output"
+# The stub numbers every call: 1 = candidates, 2 = jobs,
+# 3 = commits-association (answers empty - the fork blind spot),
+# 4 = the pulls-by-head recovery.
+fork_argv="$(cat "$stub_unval_fork/gh.argv.4")"
+# The head ref's owner segment is the fork's OWNER only (verified
+# live: pulls?head=flaviomartil:fix/issue-1304 answers PR #1305;
+# the full-name form answers empty), percent-encoded per the query
+# spec.
+assert_contains "merged-fork-unvalidated fork recovery reads pulls-by-head" \
+  "pulls?head=flaviomartil%3Afix%2Fissue-1304&state=all&per_page=10" "$fork_argv"
+assert_contains "merged-fork-unvalidated fork recovery resolves all PR states" "state=all" "$fork_argv"
+
+# u16: a run whose BOTH resolution queries die still counts (the
+# unresolved verdict - the polarity contract: a dead lookup never
+# reads as an exclusion).
+stub_unval_deadres="$work_dir/stub_unval_deadres"
+mkdir -p "$stub_unval_deadres"
+cat > "$stub_unval_deadres/gh" <<'STUB'
+#!/usr/bin/env bash
+if [ "$1" != "api" ]; then
+  echo "unexpected gh invocation: $*" >&2
+  exit 99
+fi
+for arg in "$@"; do
+  case "$arg" in
+    repos/*/actions/runs?status=failure*)
+      printf '48860987516\tfix/issue-1304\tflaviomartil/kubestellar-console-marketplace\tfff66666666666666666666666666666666666666\n'
+      exit 0 ;;
+    repos/*/actions/runs/48860987516/jobs*)
+      printf '0'
+      exit 0 ;;
+    repos/*/commits/*/pulls*)
+      echo "gh: authentication failed" >&2
+      exit 1 ;;
+    repos/*/pulls?head=*)
+      echo "gh: rate limit exceeded" >&2
+      exit 1 ;;
+  esac
+done
+echo "unexpected gh api target: $*" >&2
+exit 99
+STUB
+chmod +x "$stub_unval_deadres/gh"
+output=$(GH="$stub_unval_deadres/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" merged-fork-unvalidated-count 2>&1)
+code=$?
+assert_exit_code "merged-fork-unvalidated dead-resolution exit" 0 "$code"
+assert_contains "merged-fork-unvalidated dead-resolution still counts" "run_count=1" "$output"
+assert_contains "merged-fork-unvalidated dead-resolution detected" "status=detected" "$output"
 
 echo
 echo "==================================="
