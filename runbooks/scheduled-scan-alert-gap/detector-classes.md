@@ -551,6 +551,28 @@ checks complete leaves pending or cancelled checks on the PR, visible
 in the merge box; a fork PR held back by GitHub leaves only the
 zero-job `failure` runs this section's mode counts.
 
+**The second instance (PR #1367, merged 2026-12-14T14:26:42Z).** The
+class landed again while this section's alarm half stayed unwired,
+the same shape at a smaller blast radius: a fork PR
+(`ayushdwivedi-stack/console-marketplace`, branch
+`docs/registry-format-table-1363`) whose `lgtm` and `approved`
+labels landed at 14:25:53-54Z and whose merge followed 49 seconds
+later, before any `pull_request` workflow could start. All 6
+`pull_request` workflows at its final head `dcde9a69` (created
+11:14:45Z) flipped to `failure` with zero jobs at 14:26:44Z
+(49273402621 CodeQL Analysis, 49273402504 JSON Fuzzing, 49273402701
+Validate JSON, 49273402713 Python Unit Tests, 49273402569
+Marketplace Quality Gate, 49273403057 Copilot DCO; run_attempt 1,
+logs 404). Its head carried workflow-file changes against then-main
+(the fork's older dependabot setup-node pins in three workflow
+files), the exact shape the fork-workflow-change protection holds
+back. The post-merge `push` runs on merge commit `d697638` covered
+only CodeQL, Python Unit Tests and OpenSSF Scorecard - the
+`pull_request`-only validation workflows never ran on that content
+anywhere, the same no-post-merge-net gap. The mode caught it by hand
+the same day (detected reading below); nothing on cron ran the mode,
+which is the SLO 22 gap this section's unwired alarm half is.
+
 **Script half (landed).** `scripts/startup_failure_patrol.sh
 merged-fork-unvalidated-count` (the fold on #1109, the port of
 kubestellar/docs#7929 and kubestellar/console-kb#4199, with the
@@ -631,17 +653,23 @@ REPOSITORY=kubestellar/console-marketplace \
   GH=gh scripts/startup_failure_patrol.sh merged-fork-unvalidated-count
 ```
 
-The default 26h window reads `run_count=0, status=clean` today (the
-landed instance is older). To measure the landed instance's
-full extent, widen the window:
+The default 26h window's reading moves with the residue, so re-read
+the mode before trusting any recorded number: the reading recorded
+here at 2026-12-14T22:00Z is `run_count=6, status=detected` (PR
+#1367's six zero-job runs at its final head, the second instance,
+merged inside the window at 14:26:42Z). The earlier instance's
+residue reads clean on the default window (PR #1305 merged 2026-12-11,
+older than 26h); widen the window to measure both:
 
 ```bash
 REPOSITORY=kubestellar/console-marketplace \
   UNVALIDATED_WINDOW_HOURS=168 \
   GH=gh scripts/startup_failure_patrol.sh merged-fork-unvalidated-count
-# -> run_count=6, status=detected (the PR #1305 merge residue at its
-#    final head; the mode counted 13 before the #1361 head comparison
-#    landed, which also counted the superseded pre-approval head)
+# -> run_count=12, status=detected at 2026-12-14T22:00Z (both
+#    instances' final-head residue: 6 from PR #1305, 6 from PR #1367;
+#    the mode counted 13 for #1305 alone before the #1361 head
+#    comparison landed, which also counted the superseded
+#    pre-approval head)
 ```
 
 ### Triage

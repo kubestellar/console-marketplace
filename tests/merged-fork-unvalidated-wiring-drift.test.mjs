@@ -257,3 +257,79 @@ test('the runbook index and pages table list the new section', () => {
     'the pages table must name the merged-without-validation class among detector-classes.md\'s sections',
   );
 });
+
+// ── The recorded window reading stays dated and concrete ──
+// (the second instance, the fold on #1325): PR #1367 merged
+// 2026-12-14 while this suite's wiring half stayed unwired, and the
+// manual-command paragraph's evidence line - "The default 26h window
+// reads `run_count=0, status=clean` today (the landed instance is
+// older)" - had been false since the moment that merge landed. The
+// number moves with the residue every 26h, so no machine check can
+// hold it current; what CAN be held is the FORM: the paragraph must
+// state a reading as of a DATED, CONCRETE measurement (a
+// run_count=/status= pair attributed to a date), never a timeless
+// "reads clean" claim, and the SLO 22 note must carry the same dated
+// shape. A reader who sees a date knows how fresh the number is; a
+// reader who sees "today" believes a clean window that may be three
+// instances stale.
+test('the manual-command paragraph records a DATED window reading, not a timeless claim', () => {
+  const section = unvalidatedSection();
+  assert.ok(section, 'the merged-without-validation section must exist');
+  const para = section
+    .split('### Detecting it manually', 2)[1]
+    ?.split('\n### ', 1)[0];
+  assert.ok(
+    para,
+    'the manual-command paragraph must exist below the "### Detecting it manually" heading',
+  );
+  // A concrete reading: both legs of the run_count=/status= pair.
+  assert.match(
+    para,
+    /run_count=\d+, status=(clean|detected)/,
+    'the manual-command paragraph must record a concrete run_count=/status= reading for the default window: an undated "reads clean" claim is how the second instance (PR #1367) went undetected for hours while the recorded line said clean',
+  );
+  // The reading is attributed to a date, so a reader can judge its
+  // freshness (the number itself moves every 26h; the date is the
+  // only stable freshness signal).
+  assert.match(
+    para,
+    /at 20\d{2}-\d{2}-\d{2}T\d{2}:\d{2}Z/,
+    'the recorded reading must carry its measurement timestamp (an ISO-8601 UTC instant): the count moves with the 26h window, so a reading with no date reads as current forever',
+  );
+  // The re-read instruction is the durable half of the fix: the
+  // paragraph must tell the reader to re-read before trusting the
+  // recorded number (whitespace-tolerant: the runbook wraps lines).
+  assert.match(
+    para,
+    /re-read\s+the mode/i,
+    'the manual-command paragraph must instruct the reader to re-read the mode before trusting the recorded number: the recorded reading is a snapshot, and the detector itself is one command away',
+  );
+});
+
+test('the SLO 22 note records the same dated-reading shape for its live evidence', () => {
+  const note = slo
+    .split('## Reviewing These SLOs', 2)[0]
+    .split('- **SLO 22**', 2)[1];
+  assert.ok(note, 'the SLO 22 status note must exist');
+  const noteBody = note.split('- **SLO')[0];
+  // The note's live-evidence claim must be dated the same way: it
+  // names what the default window read at a recorded instant, not
+  // what it "reads" timelessly.
+  assert.match(
+    noteBody,
+    /read\s+`run_count=\d+, status=(clean|detected)`\s+at 20\d{2}-\d{2}-\d{2}T\d{2}:\d{2}Z/,
+    'the SLO 22 note must record its default-window reading as a dated instant (read `run_count=N, status=...` at <timestamp>): an undated "a daily run reads clean" claim is exactly the sentence that went false on 2026-12-14 when PR #1367 merged',
+  );
+  // Both landed instances are named, so the class's frequency is
+  // visible in the note (the row names them; the note must too).
+  assert.match(
+    noteBody,
+    /PR #1305's 13 zero-job runs/,
+    "the note must keep PR #1305's census (13 zero-job runs, 6 at the final head)",
+  );
+  assert.match(
+    noteBody,
+    /PR #1367's 6 at its final head/,
+    "the note must name PR #1367's final-head count (the second instance, merged 2026-12-14 while the alarm half stayed unwired)",
+  );
+});
