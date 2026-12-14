@@ -239,6 +239,14 @@ jobs:
           echo "count=$COUNT" >> "$GITHUB_OUTPUT"
           if [ "$COUNT" -eq 0 ]; then
             echo "status=clean" >> "$GITHUB_OUTPUT"
+            # The stuck arm's action leg (issue #1335, the console
+            # #25766 class): this branch measured a clean window and
+            # filed nothing, and the output must say so on the same
+            # exit path - the summary step's STUCK_ACTION binding must
+            # never read a clean window as "unknown" (not measured)
+            # when the step ran, the same absent-measurement polarity
+            # the status and count legs carry.
+            echo "action=none" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           echo "status=stuck" >> "$GITHUB_OUTPUT"
@@ -262,12 +270,14 @@ jobs:
           } > "$BODY_FILE"
           if [ -n "$EXISTING" ]; then
             gh issue comment "$EXISTING" --repo "$REPOSITORY" --body-file "$BODY_FILE"
+            echo "action=comment" >> "$GITHUB_OUTPUT"
           else
             gh label create "workflow-failure" --repo "$REPOSITORY" \
               --description "Automated: a workflow-failure class the alert gates cannot see" \
               --color "d93f0b" 2>/dev/null || true
             gh issue create --repo "$REPOSITORY" --title "$TITLE" \
               --label "workflow-failure,bug,lifecycle/frozen" --body-file "$BODY_FILE"
+            echo "action=issue" >> "$GITHUB_OUTPUT"
           fi
           rm -f "$BODY_FILE"
           exit 1
@@ -297,6 +307,17 @@ jobs:
           # neither leg can ever read as clean/0 by absence.
           STUCK_STATUS: ${{ steps.stuck.outputs.status || (steps.stuck.outcome == 'failure' && 'query_error' || 'unknown') }}
           STUCK_RUN_COUNT: ${{ steps.stuck.outputs.count || 'unknown' }}
+          # The stuck arm's action leg (issue #1335): what the stuck
+          # step's own branch did - none on the clean window, comment
+          # or issue on the filing arms, both written before the exit
+          # they precede. The step's exit-1-by-design alarm cannot
+          # reach an env var, so the output is the carrier; a step
+          # that failed before publishing (the dead-query arm) has no
+          # output and reads query_error through the outcome mapping,
+          # never a silent none; a skipped step stays unknown (not
+          # measured), the same absent-measurement polarity the two
+          # measurement legs above carry.
+          STUCK_ACTION: ${{ steps.stuck.outputs.action || (steps.stuck.outcome == 'failure' && 'query_error' || 'unknown') }}
           PATROL_ACTION: ${{ env.PATROL_ACTION || 'unknown' }}
         run: scripts/startup_failure_patrol.sh patrol-summary
 

@@ -448,6 +448,37 @@ legs from the stuck step's `count=`/`status=` outputs before its alarm
 branch, so a detected zombie is recorded even though the step's own
 exit 1 already reds the job.
 
+**The stuck arm's action has its own leg (issue #1335, the console
+#25766 class).** The `action` leg names what the *burst* arm's steps
+did (`PATROL_ACTION`); the stuck arm's steps - the comment-on and
+create-tracker branches of the `Check for stuck queued runs` step -
+write no action, so before this leg a run that detected a zombie and
+filed the stuck tracker recorded `action: "none"` one second after
+doing it, its own filing invisible in the one grep-able outcome line.
+`stuck_action` (`none` - measured clean, filed nothing;
+`issue`/`comment` - the stuck tracker's two filings; `unknown` when
+unset, never `none`) names what the stuck arm's own branch did, the
+same leg console landed as `stuck_action` (issue
+kubestellar/console#25766, merged through
+kubestellar/console#25765). Read `stuck_status: stuck` together with
+`stuck_action`: a stuck window with `stuck_action: unknown` means the
+action binding is missing from the workflow's summary step (a wiring
+gap, not a did-nothing), while `stuck_action: comment`/`issue` is the
+filing itself recorded. The workflow half is wired: the stuck step's
+clean branch writes `action=none`, the comment and issue branches
+write `action=comment`/`action=issue` ahead of the exit each precedes,
+and the `Write patrol outcome record` step binds `STUCK_ACTION` from
+the stuck step's output (a step that failed before publishing maps to
+`query_error`, a skipped step stays `unknown`, so no path reads a
+measured window as `none` by absence). The summary step also refuses
+incoherent pairs (the option-A gate, the kubestellar-mcp #1595 shape):
+a `clean` window must carry `stuck_action: none`, a `stuck` window
+must carry a filing action (never `none` - the arm that measured a
+zombie always files), and a `query_error` window never carries a
+measured action, because the dead query cannot have filed. The
+refusal fires after the record line is emitted, so the rejected pair
+stays grep-able while the step reds.
+
 ### Detecting it manually
 
 ```bash
@@ -522,24 +553,54 @@ zero-job `failure` runs this section's mode counts.
 
 **Script half (landed).** `scripts/startup_failure_patrol.sh
 merged-fork-unvalidated-count` (the fold on #1109, the port of
-kubestellar/docs#7929 and kubestellar/console-kb#4199): a two-stage
-query - a candidates page (`status=failure&event=pull_request`,
-server-side `created=<since>..*` window, `UNVALIDATED_WINDOW_HOURS`
-default 26h, walked to a partial page with a 10-page cap that fails
-loudly rather than report a partial count), then one
+kubestellar/docs#7929 and kubestellar/console-kb#4199, with the
+#1361 head comparison): a three-stage query - a candidates page
+(`status=failure&event=pull_request`, server-side
+`created=<since>..*` window, `UNVALIDATED_WINDOW_HOURS` default 26h,
+walked to a partial page with a 10-page cap that fails loudly rather
+than report a partial count), then one
 `repos/<repo>/actions/runs/<id>/jobs` `total_count` per candidate
-(`per_page=1`, the ceiling bypass) - and prints `run_count=<N>` plus
-`status=clean|detected`. A non-zero count is the detected state, not a
-mode failure: exit 0 (the alarm branch belongs to the caller - the
+(`per_page=1`, the ceiling bypass), then - for each zero-job run -
+the PR resolution that compares the run's head to the PR's current
+head (issue #1361, the docs #7953 / console-kb #4213 false-positive
+fix): `repos/<repo>/commits/<sha>/pulls` first, the
+`repos/<repo>/pulls?head=<owner>:<branch>&state=all` fork recovery
+when that answers empty or dies (a dead first query's stderr reaches
+the log before the retry reuses the scratch file; the
+commits-association endpoint returns an
+empty array for fork-PR head commits - the documented blind spot;
+fork PRs are the entire class this mode targets; the head ref's
+owner segment is the fork's OWNER only, verified live: the
+full-name form answers empty). A zero-job run at a SUPERSEDED head
+(the approved-mid-flight shape: pre-approval pushes leave identical
+zero-job records while the merged content ran the full suite green
+at its final head) and a run whose PR closed unmerged (content never
+landed) do NOT count; a dead or empty PR resolution still counts, so
+an unresolved lookup never reads as an exclusion. The mode prints
+`run_count=<N>` plus `status=clean|detected` where N is the count of
+runs at PR final heads. A non-zero count is the detected state, not
+a mode failure: exit 0 (the alarm branch belongs to the caller - the
 same polarity stuck-queued-count carries). Exits 1 on a dead or
-unparsable query at either stage, a capped candidate walk, or a
-non-numeric window, so a dead query can never read as a clean window.
-The eleven-case regression section (`u1`-`u11`) in
-`scripts/test_startup_failure_patrol.sh` pins every arm: the
-candidates query shape, the per-run jobs classification, the detected
-and clean outputs, the dead-query and dead-jobs-query refusals, the
-unparsable-total refusal, the malformed-window refusal, the missing-env
-refusal, the window override, and the page-cap refusal.
+unparsable query at the first two stages, a capped candidate walk,
+or a non-numeric window, so a dead query can never read as a clean
+window. The seventeen-case regression section (`u1`-`u17`, `u12`-`u17`
+the #1361 classifier cases) in `scripts/test_startup_failure_patrol.sh`
+pins every arm: the candidates query shape, the per-run jobs
+classification, the detected and clean outputs, the dead-query and
+dead-jobs-query refusals, the unparsable-total refusal, the
+malformed-window refusal, the missing-env refusal, the window
+override, the page-cap refusal, the four head-comparison
+verdicts (final-head counts, superseded-head and closed-unmerged do
+not, fork recovery resolves, unresolved counts), and the
+query-parameter encoding of the recovery's head value (u17: a branch
+name carrying `&` cannot inject a second `head=` key - GitHub
+applies last-wins to repeated keys - and steer the resolution at
+another PR, and a dead first resolution query's stderr reaches the
+log rather than being truncated by the retry's redirect). The
+recovery's head value is percent-encoded as a QUERY PARAMETER (`%`,
+`:`, `/`, `&`, `=`, `;`, `#` and `+` escaped): both segments come
+from the Actions API's `head_repository`/`head_branch` columns,
+i.e. from the PR author, so neither may be trusted as pre-encoded.
 
 **Workflow half (not yet landed; spec for a workflows-permission
 lane).** The mode is not yet invoked by any workflow. The spec, the
@@ -571,14 +632,16 @@ REPOSITORY=kubestellar/console-marketplace \
 ```
 
 The default 26h window reads `run_count=0, status=clean` today (the
-13 landed instances are all older). To measure the landed instance's
+landed instance is older). To measure the landed instance's
 full extent, widen the window:
 
 ```bash
 REPOSITORY=kubestellar/console-marketplace \
   UNVALIDATED_WINDOW_HOURS=168 \
   GH=gh scripts/startup_failure_patrol.sh merged-fork-unvalidated-count
-# -> run_count=13, status=detected (the PR #1305 merge residue)
+# -> run_count=6, status=detected (the PR #1305 merge residue at its
+#    final head; the mode counted 13 before the #1361 head comparison
+#    landed, which also counted the superseded pre-approval head)
 ```
 
 ### Triage

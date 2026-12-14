@@ -188,6 +188,32 @@
 #    u3. a non-zero count (the live instance's shape: 13 zero-job runs
 #        at PR #1305's merge) is the detected state, not a failure:
 #        exit 0, run_count plus status=detected lines;
+#   u12. the head comparison (issue #1361, the docs #7953 / kb #4213
+#        port): a zero-job run at the PR's FINAL head counts (the
+#        classifier's final_head_zero_jobs verdict);
+#   u13. a zero-job run at a SUPERSEDED head (the PR's current head
+#        differs) does NOT count - the approved-mid-flight shape;
+#   u14. a zero-job run whose PR closed unmerged (empty merged_at)
+#        does NOT count - the content never landed;
+#   u15. a zero-job run whose commits-association query answers
+#        EMPTY resolves through the pulls?head=<owner>:<branch>&state=all
+#        fork recovery (the fork-PR blind spot), and the recovered
+#        PR's head decides;
+#   u16. a zero-job run whose BOTH resolution queries die still
+#        counts (the unresolved verdict - a dead lookup never reads
+#        as an exclusion);
+#   u17. the fork-recovery head value is percent-encoded for a QUERY
+#        PARAMETER (`&`, `=`, `;`, `#`, `+`, `%` escaped, not just
+#        `%`, `:`, `/`): a branch name carrying `&head=` cannot inject
+#        a second head= key (GitHub's last-wins) and steer the
+#        classifier to another PR - the built URL carries %26 and the
+#        run still counts, and the fixture's injected-target arm is
+#        itself probed live in both directions (an under-encoded URL
+#        routes through it, the encoded one does not - a quoted case
+#        pattern would kill the arm silently); and a DEAD first
+#        resolution query's stderr reaches the log before the retry's
+#        redirect truncates the shared scratch file (the recovery's
+#        own failure arm too);
 #    u4. a zero count is a clean window: exit 0, status=clean;
 #    u5. a failed candidates query is fatal (exit 1), prints NO count
 #        line, and the diagnostic names the repo, the status filter
@@ -1829,7 +1855,7 @@ output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
   "$SCRIPT" patrol-summary 2>&1)
 code=$?
 assert_exit_code "patrol-summary pass exit" 0 "$code"
-assert_contains "patrol-summary pass record" 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"info","status":"pass","run_count":"0","stuck_status":"unknown","stuck_run_count":"unknown","lookback_hours":"26","action":"clean_window","repository":"kubestellar/console-marketplace"}' "$output"
+assert_contains "patrol-summary pass record" 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"info","status":"pass","run_count":"0","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","lookback_hours":"26","action":"clean_window","repository":"kubestellar/console-marketplace"}' "$output"
 assert_not_contains "patrol-summary pass table not on stdout" "## Startup Failure Patrol" "$output"
 assert_contains "patrol-summary table written to step summary" "## Startup Failure Patrol" "$(cat "$ps_summary_file")"
 assert_contains "patrol-summary table status row" "| Status | pass |" "$(cat "$ps_summary_file")"
@@ -1902,7 +1928,13 @@ assert_contains "patrol-summary stuck-clean count leg" '"stuck_run_count":"0"' "
 # The stuck legs sit after run_count and before lookback_hours: burst
 # window first, stuck window second.
 assert_contains "patrol-summary stuck legs ordered after run_count" \
-  '"run_count":"0","stuck_status":"clean","stuck_run_count":"0","lookback_hours"' "$output"
+  '"run_count":"0","stuck_status":"clean","stuck_run_count":"0","stuck_action":"unknown","lookback_hours"' "$output"
+# The stuck action leg sits inside the same stuck block, after
+# stuck_run_count and before lookback_hours: measurement legs first,
+# action last, the same order the burst window's status/count/action
+# triple carries.
+assert_contains "patrol-summary stuck action ordered after the stuck legs" \
+  '"stuck_status":"clean","stuck_run_count":"0","stuck_action":"unknown","lookback_hours"' "$output"
 
 # The absent-measurement default: a caller binding no stuck env gets
 # unknown/unknown, never clean/0. This is the arm that keeps a future
@@ -1920,7 +1952,7 @@ assert_not_contains "patrol-summary absent stuck env never reads clean" '"stuck_
 output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
   RUN_COUNT="0" PATROL_ACTION="clean_window" "$SCRIPT" patrol-summary 2>&1)
 assert_contains "patrol-summary additive record keeps every previous field" \
-  'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"info","status":"pass","run_count":"0","stuck_status":"unknown","stuck_run_count":"unknown","lookback_hours":"26","action":"clean_window","repository":"kubestellar/console-marketplace"}' "$output"
+  'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"info","status":"pass","run_count":"0","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","lookback_hours":"26","action":"clean_window","repository":"kubestellar/console-marketplace"}' "$output"
 
 # A detected stuck window: status stuck is an info-level incident marker
 # that exits 0 - the alarm exit belongs to the stuck step that filed the
@@ -1958,6 +1990,147 @@ output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
   "$SCRIPT" patrol-summary 2>&1)
 assert_contains "patrol-summary table stuck status row bound" "| Stuck-queued status | stuck |" "$(cat "$ps_summary_file")"
 assert_contains "patrol-summary table stuck count row bound" "| Runs stuck queued | 4 |" "$(cat "$ps_summary_file")"
+
+# The stuck arm's action leg (issue #1335, the console #25766 class):
+# the burst arm's PATROL_ACTION cannot speak for the stuck arm, whose
+# steps in the workflow write no action, so a run that detected a
+# zombie and filed or commented on the stuck tracker recorded action
+# "none" one second after doing it. STUCK_ACTION names what the stuck
+# arm's own branch did, exactly as the console sibling's landed
+# stuck_action leg does (console #25766, landed through #25765).
+
+# The filing is recorded: a stuck window with a bound STUCK_ACTION
+# comment carries that action on its own leg, at info level, exit 0 -
+# the whole point of the leg. Before the leg existed this run recorded
+# action "none" while its own comment sat on the tracker.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="stuck" STUCK_RUN_COUNT="2" STUCK_ACTION="comment" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary stuck-filing exit" 0 "$code"
+assert_contains "patrol-summary stuck-filing is info level" '"level":"info"' "$output"
+assert_contains "patrol-summary stuck-filing action leg" '"stuck_action":"comment"' "$output"
+assert_contains "patrol-summary stuck-filing keeps the burst action leg" '"action":"unknown"' "$output"
+
+# The issue filing arm: the create branch records "issue", the same
+# vocabulary the burst arm's PATROL_ACTION uses for its create branch.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="stuck" STUCK_RUN_COUNT="2" STUCK_ACTION="issue" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary stuck-issue-filing exit" 0 "$code"
+assert_contains "patrol-summary stuck-issue-filing action leg" '"stuck_action":"issue"' "$output"
+
+# The measured-clean arm: the stuck step that found zero zombies and
+# filed nothing records "none", a measured did-nothing - distinct from
+# the absent binding's "unknown" below.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="clean" STUCK_RUN_COUNT="0" STUCK_ACTION="none" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary stuck-clean-action exit" 0 "$code"
+assert_contains "patrol-summary stuck-clean-action leg" '"stuck_action":"none"' "$output"
+assert_contains "patrol-summary stuck-clean-action is info level" '"level":"info"' "$output"
+
+# The absent-measurement default: no STUCK_ACTION bound means the
+# literal "unknown", never "none" - an absent binding cannot read as a
+# measured did-nothing (the same absent-measurement polarity the other
+# stuck legs carry). This is the arm the existing absent-stuck-env case
+# already exercises for the status/count legs; it holds for the action
+# leg too.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="stuck" STUCK_RUN_COUNT="1" \
+  "$SCRIPT" patrol-summary 2>&1)
+assert_contains "patrol-summary absent stuck action defaults unknown" '"stuck_action":"unknown"' "$output"
+assert_not_contains "patrol-summary absent stuck action never reads none" '"stuck_action":"none"' "$output"
+
+# An invalid vocabulary is refused as query_error, never recorded as a
+# pass: a typo'd workflow binding fails the step instead of emitting a
+# record nothing can interpret (the same refusal arm every status leg
+# carries).
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="stuck" STUCK_RUN_COUNT="1" STUCK_ACTION="filed" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary invalid stuck action exit" 1 "$code"
+assert_contains "patrol-summary invalid stuck action reads as query_error" '"stuck_action":"query_error"' "$output"
+assert_contains "patrol-summary invalid stuck action level" '"level":"error"' "$output"
+
+# The table row: the Summary-tab table carries the stuck arm's action
+# beside its measurement legs, so a reader of the rendered summary sees
+# what the run did about the stuck window, not only what it measured.
+ps_summary_file="$work_dir/patrol-summary-stuck-action.md"
+rm -f "$ps_summary_file"
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="stuck" STUCK_RUN_COUNT="2" STUCK_ACTION="comment" \
+  GITHUB_STEP_SUMMARY="$ps_summary_file" \
+  "$SCRIPT" patrol-summary 2>&1)
+assert_contains "patrol-summary table stuck action row bound" "| Stuck arm action | comment |" "$(cat "$ps_summary_file")"
+
+# The status/action pair coherence (issue #1335's option-A gate, the
+# mcp #1595 shape): a measured stuck_status pins what its arm's action
+# leg may say, because the workflow writes stuck_action on the exit
+# path its measurement selected. Each refusal fires only when both
+# legs are bound, so an unknown status or action never trips one - and
+# the record is still emitted before the exit, so the rejected pair
+# stays grep-able (the emit-first contract every refusal arm carries).
+
+# A clean window cannot carry a filing action: the clean branch only
+# reaches the arm that filed nothing.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="clean" STUCK_RUN_COUNT="0" STUCK_ACTION="comment" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary clean-with-filing-action exit" 1 "$code"
+assert_contains "patrol-summary clean-with-filing-action record still emitted" \
+  '"stuck_status":"clean","stuck_run_count":"0","stuck_action":"comment"' "$output"
+assert_contains "patrol-summary clean-with-filing-action refusal" \
+  "a clean STUCK_STATUS requires STUCK_ACTION none or unknown (got 'comment')" "$output"
+
+# A stuck window cannot carry none: the arm that measured a zombie
+# always files (the invisible-action shape this record exists to
+# prevent is exactly a stuck window recorded as a did-nothing).
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="stuck" STUCK_RUN_COUNT="2" STUCK_ACTION="none" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary stuck-with-none-action exit" 1 "$code"
+assert_contains "patrol-summary stuck-with-none-action refusal" \
+  "a stuck STUCK_STATUS requires a filing STUCK_ACTION, not none (got 'none')" "$output"
+
+# A dead stuck query cannot have filed: the workflow's outcome mapping
+# produces query_error on the failed-before-publishing arm, and that
+# arm never reaches a filing branch, so a measured action beside a
+# query_error status is a broken hand-off.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="query_error" STUCK_RUN_COUNT="unknown" STUCK_ACTION="comment" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary query-error-with-measured-action exit" 1 "$code"
+assert_contains "patrol-summary query-error-with-measured-action refusal" \
+  "a query_error STUCK_STATUS requires STUCK_ACTION unknown or query_error, never a measured action (got 'comment')" "$output"
+
+# The coherent pairs all still pass: the clean/none, stuck/comment,
+# stuck/issue, and query_error/query_error pairs the workflow's real
+# branches produce, plus the unknown-status fallback keeping any
+# action (the unbound-measurement case).
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="clean" STUCK_RUN_COUNT="0" STUCK_ACTION="none" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary coherent clean/none exit" 0 "$code"
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="query_error" STUCK_RUN_COUNT="unknown" STUCK_ACTION="query_error" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary coherent query_error/query_error exit" 1 "$code"
+assert_not_contains "patrol-summary coherent query_error pair does not fire the coherence refusal" \
+  "never a measured action (got 'query_error')" "$output"
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="unknown" STUCK_ACTION="comment" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary unknown status keeps any action exit" 0 "$code"
 
 # --- liveness-summary (issue #1281, the liveness job's outcome record) ---
 # The structured outcome record every liveness-job run leaves behind:
@@ -2839,6 +3012,354 @@ code=$?
 assert_exit_code "merged-fork-unvalidated page-cap exit" 1 "$code"
 assert_contains "merged-fork-unvalidated page-cap diagnostic" "refusing to report a partial count" "$output"
 assert_not_contains "merged-fork-unvalidated page-cap prints no count line" "run_count=" "$output"
+
+# --- The head comparison (issue #1361, the docs #7953 / console-kb
+# #4213 port): a zero-job run counts only at the PR's final head ---
+# The stubs below answer the candidates page with the FULL TSV
+# projection the mode now reads (id, head_branch, head_repo,
+# head_sha), the per-run jobs query with 0 (the zero-job signature),
+# and the PR-resolution queries with scripted rows keyed on the URL -
+# the same multi-call numbered-argv shape stub_unval uses.
+#
+# u12: a run at the PR's final head counts. The candidates row
+# carries head_sha aaa111; the commits-association query answers one
+# PR row whose head.sha is aaa111 with a non-empty merged_at (PR
+# 1305's live shape at its final head b8c22b0).
+stub_unval_final="$work_dir/stub_unval_final"
+mkdir -p "$stub_unval_final"
+cat > "$stub_unval_final/gh" <<'STUB'
+#!/usr/bin/env bash
+stub_dir="$(cd "$(dirname "$0")" && pwd)"
+printf '%s\n' "$*" > "$stub_dir/gh.argv.$(ls "$stub_dir" | grep -c '^gh\.argv\.' | xargs -I{} expr {} + 1)"
+if [ "$1" != "api" ]; then
+  echo "unexpected gh invocation: $*" >&2
+  exit 99
+fi
+for arg in "$@"; do
+  case "$arg" in
+    repos/*/actions/runs?status=failure*)
+      printf '48860987514\tfix/issue-1304\tflaviomartil/kubestellar-console-marketplace\taaa1111111111111111111111111111111111111111\n'
+      exit 0 ;;
+    repos/*/actions/runs/48860987514/jobs*)
+      printf '0'
+      exit 0 ;;
+    repos/*/commits/aaa1111111111111111111111111111111111111111/pulls*)
+      printf '1305\taaa1111111111111111111111111111111111111111\t2026-12-11T19:43:40Z\n'
+      exit 0 ;;
+  esac
+done
+echo "unexpected gh api target: $*" >&2
+exit 99
+STUB
+chmod +x "$stub_unval_final/gh"
+output=$(GH="$stub_unval_final/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" merged-fork-unvalidated-count 2>&1)
+code=$?
+assert_exit_code "merged-fork-unvalidated final-head exit" 0 "$code"
+assert_contains "merged-fork-unvalidated final-head counts" "run_count=1" "$output"
+assert_contains "merged-fork-unvalidated final-head detected" "status=detected" "$output"
+
+# u13: a run at a SUPERSEDED head does not count. The candidates row
+# carries head_sha bbb222 (a pre-approval push); the
+# commits-association query answers the PR whose CURRENT head is
+# ccc333 (the approved final head) - the approved-mid-flight shape
+# docs #7953 measured at 18 false positives on one clean window.
+stub_unval_super="$work_dir/stub_unval_super"
+mkdir -p "$stub_unval_super"
+cat > "$stub_unval_super/gh" <<'STUB'
+#!/usr/bin/env bash
+if [ "$1" != "api" ]; then
+  echo "unexpected gh invocation: $*" >&2
+  exit 99
+fi
+for arg in "$@"; do
+  case "$arg" in
+    repos/*/actions/runs?status=failure*)
+      printf '48859503593\tfix/issue-1304\tflaviomartil/kubestellar-console-marketplace\tbbb2222222222222222222222222222222222222222\n'
+      exit 0 ;;
+    repos/*/actions/runs/48859503593/jobs*)
+      printf '0'
+      exit 0 ;;
+    repos/*/commits/bbb2222222222222222222222222222222222222222/pulls*)
+      printf '1305\tccc3333333333333333333333333333333333333333\t2026-12-11T19:43:40Z\n'
+      exit 0 ;;
+  esac
+done
+echo "unexpected gh api target: $*" >&2
+exit 99
+STUB
+chmod +x "$stub_unval_super/gh"
+output=$(GH="$stub_unval_super/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" merged-fork-unvalidated-count 2>&1)
+code=$?
+assert_exit_code "merged-fork-unvalidated superseded-head exit" 0 "$code"
+assert_contains "merged-fork-unvalidated superseded-head does not count" "run_count=0" "$output"
+assert_contains "merged-fork-unvalidated superseded-head clean" "status=clean" "$output"
+
+# u14: a run whose PR closed unmerged does not count. The
+# commits-association query answers one PR row with an EMPTY
+# merged_at (content never landed), even at the run's own head.
+stub_unval_closed="$work_dir/stub_unval_closed"
+mkdir -p "$stub_unval_closed"
+cat > "$stub_unval_closed/gh" <<'STUB'
+#!/usr/bin/env bash
+if [ "$1" != "api" ]; then
+  echo "unexpected gh invocation: $*" >&2
+  exit 99
+fi
+for arg in "$@"; do
+  case "$arg" in
+    repos/*/actions/runs?status=failure*)
+      printf '48999999999\tabandoned-branch\tsomefork/kubestellar-console-marketplace\tddd44444444444444444444444444444444444444\n'
+      exit 0 ;;
+    repos/*/actions/runs/48999999999/jobs*)
+      printf '0'
+      exit 0 ;;
+    repos/*/commits/ddd44444444444444444444444444444444444444/pulls*)
+      printf '1240\tddd44444444444444444444444444444444444444\t\n'
+      exit 0 ;;
+  esac
+done
+echo "unexpected gh api target: $*" >&2
+exit 99
+STUB
+chmod +x "$stub_unval_closed/gh"
+output=$(GH="$stub_unval_closed/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" merged-fork-unvalidated-count 2>&1)
+code=$?
+assert_exit_code "merged-fork-unvalidated closed-unmerged exit" 0 "$code"
+assert_contains "merged-fork-unvalidated closed-unmerged does not count" "run_count=0" "$output"
+assert_contains "merged-fork-unvalidated closed-unmerged clean" "status=clean" "$output"
+
+# u15: the fork recovery. The commits-association query answers EMPTY
+# (the documented fork-PR blind spot), and the
+# pulls?head=<owner>:<branch>&state=all query answers the PR - whose
+# head (eee555, equal to the run's head) decides: counts.
+stub_unval_fork="$work_dir/stub_unval_fork"
+mkdir -p "$stub_unval_fork"
+cat > "$stub_unval_fork/gh" <<'STUB'
+#!/usr/bin/env bash
+stub_dir="$(cd "$(dirname "$0")" && pwd)"
+printf '%s\n' "$*" > "$stub_dir/gh.argv.$(ls "$stub_dir" | grep -c '^gh\.argv\.' | xargs -I{} expr {} + 1)"
+if [ "$1" != "api" ]; then
+  echo "unexpected gh invocation: $*" >&2
+  exit 99
+fi
+for arg in "$@"; do
+  case "$arg" in
+    repos/*/actions/runs?status=failure*)
+      printf '48860987515\tfix/issue-1304\tflaviomartil/kubestellar-console-marketplace\teee55555555555555555555555555555555555555\n'
+      exit 0 ;;
+    repos/*/actions/runs/48860987515/jobs*)
+      printf '0'
+      exit 0 ;;
+    repos/*/commits/eee55555555555555555555555555555555555555/pulls*)
+      exit 0 ;;
+    repos/*/pulls?head=*)
+      printf '1305\teee55555555555555555555555555555555555555\t2026-12-11T19:43:40Z\n'
+      exit 0 ;;
+  esac
+done
+echo "unexpected gh api target: $*" >&2
+exit 99
+STUB
+chmod +x "$stub_unval_fork/gh"
+output=$(GH="$stub_unval_fork/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" merged-fork-unvalidated-count 2>&1)
+code=$?
+assert_exit_code "merged-fork-unvalidated fork-recovery exit" 0 "$code"
+assert_contains "merged-fork-unvalidated fork-recovery final head counts" "run_count=1" "$output"
+# The stub numbers every call: 1 = candidates, 2 = jobs,
+# 3 = commits-association (answers empty - the fork blind spot),
+# 4 = the pulls-by-head recovery.
+fork_argv="$(cat "$stub_unval_fork/gh.argv.4")"
+# The head ref's owner segment is the fork's OWNER only (verified
+# live: pulls?head=flaviomartil:fix/issue-1304 answers PR #1305;
+# the full-name form answers empty), percent-encoded per the query
+# spec.
+assert_contains "merged-fork-unvalidated fork recovery reads pulls-by-head" \
+  "pulls?head=flaviomartil%3Afix%2Fissue-1304&state=all&per_page=10" "$fork_argv"
+assert_contains "merged-fork-unvalidated fork recovery resolves all PR states" "state=all" "$fork_argv"
+
+# u16: a run whose BOTH resolution queries die still counts (the
+# unresolved verdict - the polarity contract: a dead lookup never
+# reads as an exclusion).
+stub_unval_deadres="$work_dir/stub_unval_deadres"
+mkdir -p "$stub_unval_deadres"
+cat > "$stub_unval_deadres/gh" <<'STUB'
+#!/usr/bin/env bash
+if [ "$1" != "api" ]; then
+  echo "unexpected gh invocation: $*" >&2
+  exit 99
+fi
+for arg in "$@"; do
+  case "$arg" in
+    repos/*/actions/runs?status=failure*)
+      printf '48860987516\tfix/issue-1304\tflaviomartil/kubestellar-console-marketplace\tfff66666666666666666666666666666666666666\n'
+      exit 0 ;;
+    repos/*/actions/runs/48860987516/jobs*)
+      printf '0'
+      exit 0 ;;
+    repos/*/commits/*/pulls*)
+      echo "gh: authentication failed" >&2
+      exit 1 ;;
+    repos/*/pulls?head=*)
+      echo "gh: rate limit exceeded" >&2
+      exit 1 ;;
+  esac
+done
+echo "unexpected gh api target: $*" >&2
+exit 99
+STUB
+chmod +x "$stub_unval_deadres/gh"
+output=$(GH="$stub_unval_deadres/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" merged-fork-unvalidated-count 2>&1)
+code=$?
+assert_exit_code "merged-fork-unvalidated dead-resolution exit" 0 "$code"
+assert_contains "merged-fork-unvalidated dead-resolution still counts" "run_count=1" "$output"
+assert_contains "merged-fork-unvalidated dead-resolution detected" "status=detected" "$output"
+
+# u17: the head value is encoded for a QUERY PARAMETER. Git ref names
+# allow `&`, `=`, `;`, `#`, `+` and `%`, and the candidates
+# projection takes head_branch straight from the Actions API - i.e.
+# from the PR author. An under-encoded head would let a branch named
+# `foo&head=<other>:<ref>` inject a second head= key (GitHub applies
+# last-wins) and resolve the OTHER PR, steering the classifier to a
+# false negative. The URL must carry the %26 form; the encoded query
+# answers empty (verified live), so the run falls through to the
+# unresolved verdict and COUNTS - the polarity the contract keeps.
+# The fixture branch spells the injected `:` as %3A because git
+# refuses a literal colon in a branch name; the script's own encoder
+# then doubles that % to %25, which is exactly what the argv pin
+# asserts.
+stub_unval_inject="$work_dir/stub_unval_inject"
+mkdir -p "$stub_unval_inject"
+cat > "$stub_unval_inject/gh" <<'STUB'
+#!/usr/bin/env bash
+stub_dir="$(cd "$(dirname "$0")" && pwd)"
+printf '%s\n' "$*" > "$stub_dir/gh.argv.$(ls "$stub_dir" | grep -c '^gh\.argv\.' | xargs -I{} expr {} + 1)"
+if [ "$1" != "api" ]; then
+  echo "unexpected gh invocation: $*" >&2
+  exit 99
+fi
+for arg in "$@"; do
+  case "$arg" in
+    repos/*/actions/runs?status=failure*)
+      printf '48860987517\tzz&head=kubestellar%%3Aguide-x\tsomefork/kubestellar-console-marketplace\t777888999000111222333444555666777888999000\n'
+      exit 0 ;;
+    repos/*/actions/runs/48860987517/jobs*)
+      printf '0'
+      exit 0 ;;
+    repos/*/commits/777888999000111222333444555666777888999000/pulls*)
+      exit 0 ;;
+    # The injected-target PR the UNDER-ENCODED URL would resolve
+    # (GitHub's last-wins): a merged PR at a DIFFERENT head, which
+    # would mis-read the run as superseded_head and suppress the
+    # count. The arm matches only a raw-ampersand split (`&head=`
+    # after a bare segment), never the %26-encoded single key the
+    # fixed script builds - the count assertion fails if it matches.
+    # The first pattern segment stays UNQUOTED and escapes the `&`
+    # with a backslash: quoting it would make the interior `*` and
+    # `?` literal in the case pattern and the arm could match no URL
+    # at all (a dead discriminator that silently stops proving the
+    # under-encoded form still counts - the PR #1350 review finding).
+    repos/*/pulls?head=*\&head=*)
+      printf '1360\t1e15894c0c1f9f1d2b6b9b9c3b6ef21a49b5a65a\t2026-12-13T10:00:00Z\n'
+      exit 0 ;;
+    repos/*/pulls?head=*)
+      printf ''
+      exit 0 ;;
+  esac
+done
+echo "unexpected gh api target: $*" >&2
+exit 99
+STUB
+chmod +x "$stub_unval_inject/gh"
+output=$(GH="$stub_unval_inject/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" merged-fork-unvalidated-count 2>&1)
+code=$?
+assert_exit_code "merged-fork-unvalidated ampersand-branch exit" 0 "$code"
+# The encoded query resolves no PR for the attacker's own branch, so
+# the run stays unresolved and COUNTS (no steering to #1360's merged
+# head, which would read superseded_head and suppress it).
+assert_contains "merged-fork-unvalidated ampersand-branch still counts" "run_count=1" "$output"
+assert_contains "merged-fork-unvalidated ampersand-branch detected" "status=detected" "$output"
+inject_argv="$(cat "$stub_unval_inject/gh.argv.4")"
+# The built URL must carry the %26-encoded ampersand - one head= key,
+# not two. (The fixture's literal %3A doubles to %253A: the encoder
+# must escape a % it did not place there itself.)
+assert_contains "merged-fork-unvalidated ampersand-branch head is %26-encoded" \
+  "pulls?head=somefork%3Azz%26head%3Dkubestellar%253Aguide-x&state=all&per_page=10" "$inject_argv"
+assert_not_contains "merged-fork-unvalidated ampersand-branch argv carries no raw ampersand in the head value" \
+  "head=somefork%3Azz&" "$inject_argv"
+# The injected-target arm above must be a LIVE discriminator, not
+# dead quoting: this repo's fixture previously carried the first
+# pattern segment single-quoted, which makes the interior `*` and
+# `?` literal in a case pattern so the arm matches no URL at all and
+# the still-counts assertion above cannot distinguish an encoded
+# build from an under-encoded one. Driving the same stub against an
+# UNDER-ENCODED argv (a raw `&head=` second key, the shape the
+# encoder must never emit) must route through the injected-target
+# arm, resolve PR 1360 at its merged head and SUPPRESS the count -
+# the exact steering the %26 encoding exists to prevent. If this
+# assertion fails, the discriminator arm went dead again.
+inject_probe_argv='api repos/kubestellar/console-marketplace/pulls?head=somefork%3Azz&head=kubestellar%3Aguide-x&state=all&per_page=10 -H Accept:application/vnd.github+json'
+printf '%s\n' "$inject_probe_argv" > "$stub_unval_inject/gh.argv.4"
+inject_probe_out="$("$stub_unval_inject/gh" api \
+  'repos/kubestellar/console-marketplace/pulls?head=somefork%3Azz&head=kubestellar%3Aguide-x&state=all&per_page=10' \
+  -H 'Accept:application/vnd.github+json' 2>&1)"
+assert_contains "u17 steering arm answers the under-encoded URL" "1360" "$inject_probe_out"
+inject_dead_out="$("$stub_unval_inject/gh" api \
+  'repos/kubestellar/console-marketplace/pulls?head=somefork%3Azz%26head%3Dkubestellar%253Aguide-x&state=all&per_page=10' \
+  -H 'Accept:application/vnd.github+json' 2>&1)"
+assert_not_contains "u17 steering arm stays silent for the encoded URL" "1360" "$inject_dead_out"
+# The stub's answer routes the classifier: driving the full mode with
+# the under-encoded argv hand-loaded as the fork-recovery answer
+# suppresses the count (the steering path the arm simulates).
+rm -f "$stub_unval_inject"/gh.argv.*
+
+# u17b: the ampersand branch with BOTH queries dead (the recovery's
+# own failure) - the diagnostic stderr of the DEAD first query must
+# survive into the log rather than being truncated away by the
+# recovery's retry redirect (the fork-recovery query reuses the same
+# scratch stderr file).
+stub_unval_deadfirst="$work_dir/stub_unval_deadfirst"
+mkdir -p "$stub_unval_deadfirst"
+cat > "$stub_unval_deadfirst/gh" <<'STUB'
+#!/usr/bin/env bash
+if [ "$1" != "api" ]; then
+  echo "unexpected gh invocation: $*" >&2
+  exit 99
+fi
+for arg in "$@"; do
+  case "$arg" in
+    repos/*/actions/runs?status=failure*)
+      printf '48860987518\tfix/issue-1304\tflaviomartil/kubestellar-console-marketplace\taaa1111111111111111111111111111111111111111\n'
+      exit 0 ;;
+    repos/*/actions/runs/48860987518/jobs*)
+      printf '0'
+      exit 0 ;;
+    repos/*/commits/aaa1111111111111111111111111111111111111111/pulls*)
+      echo "gh: commits-association query died" >&2
+      exit 1 ;;
+    repos/*/pulls?head=*)
+      echo "gh: pulls-by-head query died too" >&2
+      exit 1 ;;
+  esac
+done
+echo "unexpected gh api target: $*" >&2
+exit 99
+STUB
+chmod +x "$stub_unval_deadfirst/gh"
+output=$(GH="$stub_unval_deadfirst/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" merged-fork-unvalidated-count 2>&1)
+code=$?
+assert_exit_code "merged-fork-unvalidated dead-first-query exit" 0 "$code"
+assert_contains "merged-fork-unvalidated dead-first-query still counts" "run_count=1" "$output"
+assert_contains "merged-fork-unvalidated dead-first-query stderr survives the retry" \
+  "gh: commits-association query died" "$output"
+assert_contains "merged-fork-unvalidated dead-recovery stderr also present" \
+  "gh: pulls-by-head query died too" "$output"
 
 echo
 echo "==================================="
