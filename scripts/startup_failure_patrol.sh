@@ -1962,6 +1962,16 @@ EOF5
         "repos/${REPOSITORY}/commits/${run_head_sha}/pulls?per_page=10" \
         --jq 'map([( .number | tostring), (.head.sha // ""), (.merged_at // "")] | @tsv) | .[]' 2>"$gh_stderr")"; then
         resolution_failed=1
+        # A dead commits-association query is not fatal here (the
+        # recovery below retries), but its stderr must reach the log
+        # before the retry's own 2>"$gh_stderr" truncates the scratch
+        # file - otherwise a transiently dead first query leaves zero
+        # trace, unlike every fatal stage of this mode. The verdict is
+        # unchanged either way: the recovered rows decide, and the
+        # polarity contract still counts an unresolved run.
+        if [ -s "$gh_stderr" ]; then
+          cat "$gh_stderr" >&2
+        fi
       elif [ -s "$gh_stderr" ]; then
         cat "$gh_stderr" >&2
       fi
@@ -1974,11 +1984,30 @@ EOF5
         if [ -z "$head_owner" ]; then
           head_owner="$(printf '%s' "$REPOSITORY" | cut -d/ -f1)"
         fi
-        encoded_head="$(printf '%s:%s' "$head_owner" "$run_head_branch" | sed 's/%/%25/g; s/:/%3A/g; s/\//%2F/g')"
+        # The head value is percent-encoded for a QUERY PARAMETER, not
+        # just a path segment: `&`, `=`, `;`, `#`, `+` and `%` are all
+        # legal in git ref names, and an unencoded one would split or
+        # steer the query (GitHub applies last-wins to repeated keys,
+        # so a branch named `foo&head=<other>:<ref>` would resolve the
+        # OTHER owner/ref's PR and let a fork-PR author choose which PR
+        # classifies this run - a false negative on the exact class
+        # this mode counts). The %26-encoded form answers empty and
+        # falls through to the unresolved verdict, the polarity the
+        # contract already keeps. Both segments come from the Actions
+        # API's head_repository/head_branch columns, i.e. from the PR
+        # author, so neither may be trusted as pre-encoded.
+        encoded_head="$(printf '%s:%s' "$head_owner" "$run_head_branch" | sed 's/%/%25/g; s/:/%3A/g; s/\//%2F/g; s/&/%26/g; s/=/%3D/g; s/;/%3B/g; s/#/%23/g; s/+/%2B/g')"
         if ! pull_rows="$("$gh_bin" api \
           "repos/${REPOSITORY}/pulls?head=${encoded_head}&state=all&per_page=10" \
           --jq 'map([( .number | tostring), (.head.sha // ""), (.merged_at // "")] | @tsv) | .[]' 2>"$gh_stderr")"; then
           pull_rows=""
+          # The recovery's stderr reaches the log on its own failure
+          # arm too (the shared scratch file is not reused after this
+          # point, but the dead-query trace belongs in the log whatever
+          # the verdict).
+          if [ -s "$gh_stderr" ]; then
+            cat "$gh_stderr" >&2
+          fi
         elif [ -s "$gh_stderr" ]; then
           cat "$gh_stderr" >&2
         fi

@@ -556,7 +556,9 @@ the PR resolution that compares the run's head to the PR's current
 head (issue #1361, the docs #7953 / console-kb #4213 false-positive
 fix): `repos/<repo>/commits/<sha>/pulls` first, the
 `repos/<repo>/pulls?head=<owner>:<branch>&state=all` fork recovery
-when that answers empty (the commits-association endpoint returns an
+when that answers empty or dies (a dead first query's stderr reaches
+the log before the retry reuses the scratch file; the
+commits-association endpoint returns an
 empty array for fork-PR head commits - the documented blind spot;
 fork PRs are the entire class this mode targets; the head ref's
 owner segment is the fork's OWNER only, verified live: the
@@ -572,15 +574,24 @@ a mode failure: exit 0 (the alarm branch belongs to the caller - the
 same polarity stuck-queued-count carries). Exits 1 on a dead or
 unparsable query at the first two stages, a capped candidate walk,
 or a non-numeric window, so a dead query can never read as a clean
-window. The sixteen-case regression section (`u1`-`u16`, `u12`-`u16`
+window. The seventeen-case regression section (`u1`-`u17`, `u12`-`u17`
 the #1361 classifier cases) in `scripts/test_startup_failure_patrol.sh`
 pins every arm: the candidates query shape, the per-run jobs
 classification, the detected and clean outputs, the dead-query and
 dead-jobs-query refusals, the unparsable-total refusal, the
 malformed-window refusal, the missing-env refusal, the window
-override, the page-cap refusal, and the four head-comparison
+override, the page-cap refusal, the four head-comparison
 verdicts (final-head counts, superseded-head and closed-unmerged do
-not, fork recovery resolves, unresolved counts).
+not, fork recovery resolves, unresolved counts), and the
+query-parameter encoding of the recovery's head value (u17: a branch
+name carrying `&` cannot inject a second `head=` key - GitHub
+applies last-wins to repeated keys - and steer the resolution at
+another PR, and a dead first resolution query's stderr reaches the
+log rather than being truncated by the retry's redirect). The
+recovery's head value is percent-encoded as a QUERY PARAMETER (`%`,
+`:`, `/`, `&`, `=`, `;`, `#` and `+` escaped): both segments come
+from the Actions API's `head_repository`/`head_branch` columns,
+i.e. from the PR author, so neither may be trusted as pre-encoded.
 
 **Workflow half (not yet landed; spec for a workflows-permission
 lane).** The mode is not yet invoked by any workflow. The spec, the

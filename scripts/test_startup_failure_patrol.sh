@@ -202,6 +202,14 @@
 #   u16. a zero-job run whose BOTH resolution queries die still
 #        counts (the unresolved verdict - a dead lookup never reads
 #        as an exclusion);
+#   u17. the fork-recovery head value is percent-encoded for a QUERY
+#        PARAMETER (`&`, `=`, `;`, `#`, `+`, `%` escaped, not just
+#        `%`, `:`, `/`): a branch name carrying `&head=` cannot inject
+#        a second head= key (GitHub's last-wins) and steer the
+#        classifier to another PR - the built URL carries %26 and the
+#        run still counts; and a DEAD first resolution query's stderr
+#        reaches the log before the retry's redirect truncates the
+#        shared scratch file (the recovery's own failure arm too);
 #    u4. a zero count is a clean window: exit 0, status=clean;
 #    u5. a failed candidates query is fatal (exit 1), prints NO count
 #        line, and the diagnostic names the repo, the status filter
@@ -3141,6 +3149,118 @@ code=$?
 assert_exit_code "merged-fork-unvalidated dead-resolution exit" 0 "$code"
 assert_contains "merged-fork-unvalidated dead-resolution still counts" "run_count=1" "$output"
 assert_contains "merged-fork-unvalidated dead-resolution detected" "status=detected" "$output"
+
+# u17: the head value is encoded for a QUERY PARAMETER. Git ref names
+# allow `&`, `=`, `;`, `#`, `+` and `%`, and the candidates
+# projection takes head_branch straight from the Actions API - i.e.
+# from the PR author. An under-encoded head would let a branch named
+# `foo&head=<other>:<ref>` inject a second head= key (GitHub applies
+# last-wins) and resolve the OTHER PR, steering the classifier to a
+# false negative. The URL must carry the %26 form; the encoded query
+# answers empty (verified live), so the run falls through to the
+# unresolved verdict and COUNTS - the polarity the contract keeps.
+# The fixture branch spells the injected `:` as %3A because git
+# refuses a literal colon in a branch name; the script's own encoder
+# then doubles that % to %25, which is exactly what the argv pin
+# asserts.
+stub_unval_inject="$work_dir/stub_unval_inject"
+mkdir -p "$stub_unval_inject"
+cat > "$stub_unval_inject/gh" <<'STUB'
+#!/usr/bin/env bash
+stub_dir="$(cd "$(dirname "$0")" && pwd)"
+printf '%s\n' "$*" > "$stub_dir/gh.argv.$(ls "$stub_dir" | grep -c '^gh\.argv\.' | xargs -I{} expr {} + 1)"
+if [ "$1" != "api" ]; then
+  echo "unexpected gh invocation: $*" >&2
+  exit 99
+fi
+for arg in "$@"; do
+  case "$arg" in
+    repos/*/actions/runs?status=failure*)
+      printf '48860987517\tzz&head=kubestellar%%3Aguide-x\tsomefork/kubestellar-console-marketplace\t777888999000111222333444555666777888999000\n'
+      exit 0 ;;
+    repos/*/actions/runs/48860987517/jobs*)
+      printf '0'
+      exit 0 ;;
+    repos/*/commits/777888999000111222333444555666777888999000/pulls*)
+      exit 0 ;;
+    # The injected-target PR the UNDER-ENCODED URL would resolve
+    # (GitHub's last-wins): a merged PR at a DIFFERENT head, which
+    # would mis-read the run as superseded_head and suppress the
+    # count. The arm matches only a raw-ampersand split (`&head=`
+    # after a bare segment), never the %26-encoded single key the
+    # fixed script builds - the count assertion fails if it matches.
+    'repos/*/pulls?head=*&head='*)
+      printf '1360\t1e15894c0c1f9f1d2b6b9b9c3b6ef21a49b5a65a\t2026-12-13T10:00:00Z\n'
+      exit 0 ;;
+    repos/*/pulls?head=*)
+      printf ''
+      exit 0 ;;
+  esac
+done
+echo "unexpected gh api target: $*" >&2
+exit 99
+STUB
+chmod +x "$stub_unval_inject/gh"
+output=$(GH="$stub_unval_inject/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" merged-fork-unvalidated-count 2>&1)
+code=$?
+assert_exit_code "merged-fork-unvalidated ampersand-branch exit" 0 "$code"
+# The encoded query resolves no PR for the attacker's own branch, so
+# the run stays unresolved and COUNTS (no steering to #1360's merged
+# head, which would read superseded_head and suppress it).
+assert_contains "merged-fork-unvalidated ampersand-branch still counts" "run_count=1" "$output"
+assert_contains "merged-fork-unvalidated ampersand-branch detected" "status=detected" "$output"
+inject_argv="$(cat "$stub_unval_inject/gh.argv.4")"
+# The built URL must carry the %26-encoded ampersand - one head= key,
+# not two. (The fixture's literal %3A doubles to %253A: the encoder
+# must escape a % it did not place there itself.)
+assert_contains "merged-fork-unvalidated ampersand-branch head is %26-encoded" \
+  "pulls?head=somefork%3Azz%26head%3Dkubestellar%253Aguide-x&state=all&per_page=10" "$inject_argv"
+assert_not_contains "merged-fork-unvalidated ampersand-branch argv carries no raw ampersand in the head value" \
+  "head=somefork%3Azz&" "$inject_argv"
+
+# u17b: the ampersand branch with BOTH queries dead (the recovery's
+# own failure) - the diagnostic stderr of the DEAD first query must
+# survive into the log rather than being truncated away by the
+# recovery's retry redirect (the fork-recovery query reuses the same
+# scratch stderr file).
+stub_unval_deadfirst="$work_dir/stub_unval_deadfirst"
+mkdir -p "$stub_unval_deadfirst"
+cat > "$stub_unval_deadfirst/gh" <<'STUB'
+#!/usr/bin/env bash
+if [ "$1" != "api" ]; then
+  echo "unexpected gh invocation: $*" >&2
+  exit 99
+fi
+for arg in "$@"; do
+  case "$arg" in
+    repos/*/actions/runs?status=failure*)
+      printf '48860987518\tfix/issue-1304\tflaviomartil/kubestellar-console-marketplace\taaa1111111111111111111111111111111111111111\n'
+      exit 0 ;;
+    repos/*/actions/runs/48860987518/jobs*)
+      printf '0'
+      exit 0 ;;
+    repos/*/commits/aaa1111111111111111111111111111111111111111/pulls*)
+      echo "gh: commits-association query died" >&2
+      exit 1 ;;
+    repos/*/pulls?head=*)
+      echo "gh: pulls-by-head query died too" >&2
+      exit 1 ;;
+  esac
+done
+echo "unexpected gh api target: $*" >&2
+exit 99
+STUB
+chmod +x "$stub_unval_deadfirst/gh"
+output=$(GH="$stub_unval_deadfirst/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" merged-fork-unvalidated-count 2>&1)
+code=$?
+assert_exit_code "merged-fork-unvalidated dead-first-query exit" 0 "$code"
+assert_contains "merged-fork-unvalidated dead-first-query still counts" "run_count=1" "$output"
+assert_contains "merged-fork-unvalidated dead-first-query stderr survives the retry" \
+  "gh: commits-association query died" "$output"
+assert_contains "merged-fork-unvalidated dead-recovery stderr also present" \
+  "gh: pulls-by-head query died too" "$output"
 
 echo
 echo "==================================="
