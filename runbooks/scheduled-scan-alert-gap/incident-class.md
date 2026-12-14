@@ -997,6 +997,42 @@ REPOSITORY=kubestellar/console-marketplace GH=gh \
   scripts/startup_failure_patrol.sh audit-tracker-closes
 ```
 
+**How to read the audit's own record: settled debt versus a fresh breach
+(the #1365 fix).** The audit has carried exactly two standing violations
+since the day it landed - #1171 (closed 2026-12-07T23:40:54Z) and #1185
+(closed 2026-12-08T01:56:56Z), both bot closes from the collateral-close
+war - and nothing can ever change them: the all-clear the contract
+demands can only be posted on an OPEN tracker, so a finally-closed bot
+close without one is a violation forever. A bare count therefore cannot
+distinguish the recorded war debt from a NEW collateral close, the one
+event the audit exists to catch. The `BURST_TRACKER_CLOSE_AUDIT_SUMMARY`
+record and the Summary-tab table therefore carry the settled census in a
+committed baseline (`AUDIT_BASELINE_VIOLATIONS`, default `2` in
+`scripts/startup_failure_patrol.sh`, the #1334 badge-ratchet shape) and
+report the breach beside it:
+
+- `"level":"warn","status":"violations","violations":2,"baseline":2,"breach":0`
+  is the recorded war debt: the standing pair, unchanged census. Nothing
+  to respond to; this is the audit's steady state over an unchanged
+  tracker chain.
+- `"level":"error",...,"breach":1` (any `breach > 0`) is a NEW
+  uncontracted close - a third bot close without an all-clear, the class
+  the audit exists to catch. Follow this section's close-discipline
+  response: reopen the tracker (the established remediation), find the
+  closing vector on its timeline, and record the vector here.
+- `"violations"` below the baseline (a reopened-then-human-closed tracker
+  re-auditing OK, or a recount after GitHub prunes a closed issue) is the
+  recorded state getting better: lower `AUDIT_BASELINE_VIOLATIONS` in the
+  same change, the ratchet-down move the badge ratchet's own note
+  prescribes.
+
+The verdict lines are unchanged by the baseline: every closed tracker
+still prints its own `OK`/`VIOLATION` line, so the recorded facts stay
+complete; only the summary record separates settled debt from a fresh
+breach. The baseline is overridable by env for a by-hand re-audit
+(`AUDIT_BASELINE_VIOLATIONS=<n>`), and a malformed value is refused
+(exit 1) rather than read as an at-baseline pass.
+
 **The patrol run leaves a record.** The "Write patrol outcome record" step
 (`if: always()`) emits the `STARTUP_FAILURE_PATROL_SUMMARY: {...}` line and
 the Summary-tab table on every exit path - clean window, burst, or dead
