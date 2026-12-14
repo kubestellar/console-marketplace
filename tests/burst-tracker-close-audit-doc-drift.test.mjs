@@ -241,3 +241,82 @@ test('the runbook records the human-close evidence class (issue #1262)', () => {
     'the runbook must record WHY a closed tracker can never receive the all-clear (the mechanism behind #1262)',
   );
 });
+
+test('the breach leg separates settled war debt from a fresh close (issue #1365)', () => {
+  // The #1365 finding: the audit's two standing violations (#1171,
+  // #1185, both finally-closed bot closes whose all-clear can never
+  // arrive) had read warn/violations on every patrol run since the
+  // wiring landed, over an unchanged census - so a NEW collateral
+  // close, the one event the mode exists to catch, was
+  // indistinguishable in the summary record without a hand-computed
+  // count diff. The #1334 badge-ratchet shape is the fix: the settled
+  // census lives in a committed constant, the record reports the
+  // breach beside it. These pins hold the code to that contract in
+  // both directions.
+  assert.match(
+    script,
+    /AUDIT_BASELINE_VIOLATIONS_DEFAULT=2/,
+    'the settled-violation census must live in the AUDIT_BASELINE_VIOLATIONS constant (2 at the landing: #1171 and #1185)',
+  );
+  assert.match(
+    script,
+    /AUDIT_BASELINE_VIOLATIONS must be a non-negative integer/,
+    'a malformed baseline must be refused (exit 1), never read as an at-baseline pass',
+  );
+  // The record's breach leg: the summary line must carry the baseline
+  // and breach keys, and a breach must carry the error level - the one
+  // way a fresh collateral close differs from the standing pair in the
+  // structured record.
+  assert.match(
+    script,
+    /"violations":%s,"baseline":%s,"breach":%s/,
+    'the BURST_TRACKER_CLOSE_AUDIT_SUMMARY record must carry the baseline and breach legs beside the violations count',
+  );
+  assert.match(
+    script,
+    /if \[ "\$audit_breach" -gt 0 \]; then\n      audit_level='error'/,
+    'a fresh breach (breach > 0) must carry the error level so it cannot read as the settled census',
+  );
+  assert.match(
+    script,
+    /\| Settled-violation baseline \| \$\{audit_baseline\} \|/,
+    'the Summary-tab table must carry the baseline row beside the violations row',
+  );
+});
+
+test('the runbook records the how-to-read rule for the breach leg (issue #1365)', () => {
+  // The doc half of #1365: a responder reading the audit's record must
+  // know what to compare against. The paragraph names the baseline
+  // constant, the steady-state reading (breach 0 over the standing
+  // pair), the fresh-breach reading (breach > 0, follow the response
+  // ladder), and the ratchet-down move (a census below the constant is
+  // lowered in the same change).
+  const section = runbook.split(
+    '### Closing the loop: the tracker\'s close condition',
+    2,
+  )[1]?.split('\n### ', 1)[0];
+  assert.ok(
+    section,
+    'the Closing the loop section must exist (checked by the sibling tests; kept here for the section slice)',
+  );
+  assert.match(
+    section,
+    /How to read the audit's own record: settled debt versus a fresh breach/,
+    'the runbook must carry the #1365 how-to-read paragraph for the audit record',
+  );
+  assert.match(
+    section,
+    /AUDIT_BASELINE_VIOLATIONS/,
+    'the paragraph must name the baseline constant a responder diffs against',
+  );
+  assert.match(
+    section,
+    /breach > 0/,
+    'the paragraph must state the fresh-breach discriminator (breach > 0 is a new collateral close)',
+  );
+  assert.match(
+    section,
+    /lower `AUDIT_BASELINE_VIOLATIONS` in\s+the\s+same change/,
+    'the paragraph must prescribe the ratchet-down move for a census below the constant (the runbook wraps lines, so the pin matches across the wrap)',
+  );
+});

@@ -157,7 +157,13 @@ aspirational, already-healthy state:
   step delivered while every post-list step was gated on a non-zero window),
   every run leaves a `STARTUP_FAILURE_PATROL_SUMMARY` record, and the
   audit-tracker-closes step re-derives the tracker's close contract post-hoc
-  (see [Closing the loop](./scheduled-scan-alert-gap/incident-class.md#closing-the-loop-the-trackers-close-condition)).
+  (see [Closing the loop](./scheduled-scan-alert-gap/incident-class.md#closing-the-loop-the-trackers-close-condition));
+  since issue
+  [#1365](https://github.com/kubestellar/console-marketplace/issues/1365)
+  the audit's own record separates the settled war debt (the committed
+  two-violation baseline, #1171/#1185) from a fresh breach (a new
+  uncontracted close reads error-level `breach > 0`), so the close
+  contract's observer can actually signal the event it exists to catch.
   The
   three dates in row 12 were originally written as
   2026-12-05, the sibling tap repository's landing date for the same patrol
