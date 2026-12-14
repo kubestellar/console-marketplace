@@ -320,22 +320,28 @@ outer="$(mktemp -d)"
   printf 'real readme\n' > README.md
   git add README.md
   git commit -q -m "real history"
-  outer_head="$(git rev-parse HEAD)"
 )
+# Captured outside the seeding subshell: the head BEFORE the helpers
+# run, so the untouched check below compares against it rather than
+# re-deriving HEAD after the fact (which could not see a seed commit
+# that moved the branch and then moved it back, and made shellcheck
+# flag the in-subshell capture as unused - SC2034).
+outer_head="$(git -C "$outer" rev-parse HEAD)"
 # Run the case-building helpers with TMPDIR inside the outer repo.
 hermetic_case="$(TMPDIR="$outer" make_case)"
 add_card "$hermetic_case" "HermeticCard" none
 commit_head "$hermetic_case" "add"
 run_script "$hermetic_case" "main"
 assert_contains "12a gap=1 (case repo works under a nested TMPDIR)" "gap_count=1" "$OUT"
-# The outer repo must be untouched: same HEAD, same README, no seed
-# commit, no feature branch, nothing tracked changed or staged. The
-# case repo's own tmp.* directory shows as untracked there — that is
-# mktemp's doing, not the helpers' — so the status check ignores it.
+# The outer repo must be untouched: same HEAD as the subshell captured
+# before the helpers ran, same README, no seed commit, no feature
+# branch, nothing tracked changed or staged. The case repo's own tmp.*
+# directory shows as untracked there (that is mktemp's doing, not the
+# helpers'), so the status check ignores it.
 outer_head_after="$(git -C "$outer" rev-parse HEAD)"
 outer_status="$(git -C "$outer" status --porcelain | grep -v '^?? tmp\.' || true)"
 outer_readme="$(cat "$outer/README.md")"
-if [ "$outer_head_after" = "$(cd "$outer" && git rev-parse HEAD)" ] \
+if [ "$outer_head_after" = "$outer_head" ] \
   && [ "$outer_readme" = "real readme" ] \
   && [ -z "$(git -C "$outer" log --oneline | grep -F 'seed' || true)" ] \
   && [ -z "$(git -C "$outer" branch --list feature)" ] \

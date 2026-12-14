@@ -1773,10 +1773,10 @@ assert_not_contains "check-issue-urls hostile no raw backtick span breakout" '`e
 # compliant close evidence, so the two modes cannot drift apart.
 
 # The rendered body: heading first, repository, window, timestamp, the
-# optional patrol run link, and the human-closes rule.
-cw_dir="$work_dir/clean_window"
-mkdir -p "$cw_dir"
-cw_summary_file="$cw_dir/step-summary.md"
+# optional patrol run link, and the human-closes rule. The mode writes
+# to stdout only (the workflow step redirects it into $BODY_FILE), so
+# unlike the patrol-summary cases below there is no step-summary file
+# to point GITHUB_STEP_SUMMARY at.
 output=$(REPOSITORY="kubestellar/console-marketplace" \
   NOW="2026-12-09 08:24 UTC" \
   PATROL_RUN_URL="https://github.com/kubestellar/console-marketplace/actions/runs/48200000001" \
@@ -2214,7 +2214,7 @@ assert_contains "audit-tracker-closes ok line" "burst-tracker close audit: #1233
 assert_contains "audit-tracker-closes human-close ok line" "burst-tracker close audit: #1238 closed 2026-12-09T15:40:07Z: OK - closed by a human" "$output"
 assert_not_contains "audit-tracker-closes human-close not a violation" "#1238 closed 2026-12-09T15:40:07Z: VIOLATION" "$output"
 assert_not_contains "audit-tracker-closes skips other titles" "#1140" "$output"
-assert_contains "audit-tracker-closes summary record" 'BURST_TRACKER_CLOSE_AUDIT_SUMMARY: {"level":"warn","status":"violations","trackers":3,"violations":1}' "$output"
+assert_contains "audit-tracker-closes summary record" 'BURST_TRACKER_CLOSE_AUDIT_SUMMARY: {"level":"warn","status":"violations","trackers":3,"violations":1,"baseline":2,"breach":0}' "$output"
 # The argv shape: the listing query carries state, page size and page.
 audit_argv="$(cat "$audit_dir/gh.argv.1")"
 assert_contains "audit-tracker-closes listing argv" "repos/kubestellar/console-marketplace/issues?state=closed&per_page=100&page=1" "$audit_argv"
@@ -2233,7 +2233,7 @@ output=$(GH="$audit_clean_dir/gh" REPOSITORY="kubestellar/console-marketplace" \
 code=$?
 assert_exit_code "audit-tracker-closes clean exit" 0 "$code"
 assert_contains "audit-tracker-closes no trackers line" "no closed Workflow failure: pull_request_target startup_failure burst issues found" "$output"
-assert_contains "audit-tracker-closes clean record" 'BURST_TRACKER_CLOSE_AUDIT_SUMMARY: {"level":"info","status":"pass","trackers":0,"violations":0}' "$output"
+assert_contains "audit-tracker-closes clean record" 'BURST_TRACKER_CLOSE_AUDIT_SUMMARY: {"level":"info","status":"pass","trackers":0,"violations":0,"baseline":2,"breach":0}' "$output"
 
 # Prose describing the close condition does not count as the all-clear
 # (every collateral close's reopen comment described it); only the
@@ -2361,7 +2361,7 @@ code=$?
 assert_exit_code "audit-tracker-closes human-close exit" 0 "$code"
 assert_contains "audit-tracker-closes human close is OK" "#1238 closed 2026-12-09T15:40:07Z: OK - closed by a human" "$output"
 assert_not_contains "audit-tracker-closes human close not a violation" "#1238 closed 2026-12-09T15:40:07Z: VIOLATION" "$output"
-assert_contains "audit-tracker-closes human-close summary record" 'BURST_TRACKER_CLOSE_AUDIT_SUMMARY: {"level":"info","status":"pass","trackers":1,"violations":0}' "$output"
+assert_contains "audit-tracker-closes human-close summary record" 'BURST_TRACKER_CLOSE_AUDIT_SUMMARY: {"level":"info","status":"pass","trackers":1,"violations":0,"baseline":2,"breach":0}' "$output"
 
 # The human-close arm must NOT swallow a bot close that lacks the
 # all-clear: the same timeline with a Bot closer stays a violation
@@ -2398,6 +2398,106 @@ output=$("$SCRIPT" audit-tracker-closes 2>&1)
 code=$?
 assert_exit_code "audit-tracker-closes missing env exit" 1 "$code"
 assert_contains "audit-tracker-closes missing env message" "missing required env var REPOSITORY" "$output"
+
+# --- audit-tracker-closes breach leg (issue #1365, the #1334 ratchet shape) ---
+# The two standing violations are settled war debt (finally-closed bot
+# closes whose all-clear can never arrive), so a bare count cannot
+# distinguish the recorded debt from a NEW collateral close. The
+# committed baseline (AUDIT_BASELINE_VIOLATIONS, default 2) carries the
+# settled census; the breach is the excess over it. These fixtures hold
+# the three states a responder needs to tell apart: at-baseline (the
+# recorded debt, warn level, breach 0), a fresh breach (error level,
+# breach > 0, exit still 0 - the detected state, not a gate regression),
+# and below-baseline (the recorded state getting better, breach 0).
+
+# The live census shape (issue #1365's landing measurement): 5 closed
+# trackers - 2 standing bot-close violations + 3 human closes - reads
+# AT-baseline: warn level (violations > 0), breach 0, and the two new
+# record legs present so a responder can diff against the baseline.
+audit_atbase_dir="$work_dir/audit_atbase"
+make_stub_gh_audit "$audit_atbase_dir" \
+  "[{\"number\":1276,\"title\":\"Workflow failure: pull_request_target startup_failure burst\",\"closed_at\":\"2026-12-10T14:34:52Z\",\"state\":\"closed\",\"closer\":\"User\"},{\"number\":1238,\"title\":\"Workflow failure: pull_request_target startup_failure burst\",\"closed_at\":\"2026-12-09T15:40:07Z\",\"state\":\"closed\",\"closer\":\"User\"},{\"number\":1192,\"title\":\"Workflow failure: pull_request_target startup_failure burst\",\"closed_at\":\"2026-12-08T23:32:34Z\",\"state\":\"closed\",\"closer\":\"User\"},{\"number\":1185,\"title\":\"Workflow failure: pull_request_target startup_failure burst\",\"closed_at\":\"2026-12-08T01:56:56Z\",\"state\":\"closed\",\"closer\":\"Bot\"},{\"number\":1171,\"title\":\"Workflow failure: pull_request_target startup_failure burst\",\"closed_at\":\"2026-12-07T23:40:54Z\",\"state\":\"closed\",\"closer\":\"Bot\"}]" \
+  "$audit_no_allclear_comments" \
+  "$audit_no_allclear_comments" \
+  "$audit_no_allclear_comments" \
+  "$audit_no_allclear_comments" \
+  "$audit_no_allclear_comments"
+audit_atbase_summary_file="$audit_atbase_dir/step-summary.md"
+output=$(GH="$audit_atbase_dir/gh" REPOSITORY="kubestellar/console-marketplace" \
+  GITHUB_STEP_SUMMARY="$audit_atbase_summary_file" "$SCRIPT" audit-tracker-closes 2>&1)
+code=$?
+assert_exit_code "audit-tracker-closes at-baseline exit" 0 "$code"
+assert_contains "audit-tracker-closes at-baseline record" 'BURST_TRACKER_CLOSE_AUDIT_SUMMARY: {"level":"warn","status":"violations","trackers":5,"violations":2,"baseline":2,"breach":0}' "$output"
+assert_contains "audit-tracker-closes at-baseline verdict lines unchanged" "#1185 closed 2026-12-08T01:56:56Z: VIOLATION" "$output"
+assert_contains "audit-tracker-closes at-baseline table baseline row" "| Settled-violation baseline | 2 |" "$(cat "$audit_atbase_summary_file")"
+assert_contains "audit-tracker-closes at-baseline table breach row" "| New violations (breach) | 0 |" "$(cat "$audit_atbase_summary_file")"
+
+# A fresh breach (issue #1365's event class): a THIRD uncontracted bot
+# close - the one event the mode exists to catch - reads breach 1 at
+# error level. Before the breach leg this fixture was byte-identical in
+# shape to the at-baseline record above except the violations count
+# (3 vs 2), same warn level, same status: indistinguishable without a
+# hand-computed diff. Exit stays 0 (the tap's #897 ruling: the detected
+# state is not a gate regression).
+audit_breach_dir="$work_dir/audit_breach"
+make_stub_gh_audit "$audit_breach_dir" \
+  "[{\"number\":1301,\"title\":\"Workflow failure: pull_request_target startup_failure burst\",\"closed_at\":\"2026-12-14T09:00:00Z\",\"state\":\"closed\",\"closer\":\"Bot\"},{\"number\":1185,\"title\":\"Workflow failure: pull_request_target startup_failure burst\",\"closed_at\":\"2026-12-08T01:56:56Z\",\"state\":\"closed\",\"closer\":\"Bot\"},{\"number\":1171,\"title\":\"Workflow failure: pull_request_target startup_failure burst\",\"closed_at\":\"2026-12-07T23:40:54Z\",\"state\":\"closed\",\"closer\":\"Bot\"}]" \
+  "$audit_no_allclear_comments" \
+  "$audit_no_allclear_comments" \
+  "$audit_no_allclear_comments"
+audit_breach_summary_file="$audit_breach_dir/step-summary.md"
+output=$(GH="$audit_breach_dir/gh" REPOSITORY="kubestellar/console-marketplace" \
+  GITHUB_STEP_SUMMARY="$audit_breach_summary_file" "$SCRIPT" audit-tracker-closes 2>&1)
+code=$?
+assert_exit_code "audit-tracker-closes fresh-breach exit" 0 "$code"
+assert_contains "audit-tracker-closes fresh-breach record" 'BURST_TRACKER_CLOSE_AUDIT_SUMMARY: {"level":"error","status":"violations","trackers":3,"violations":3,"baseline":2,"breach":1}' "$output"
+assert_contains "audit-tracker-closes fresh-breach verdict names the new close" "#1301 closed 2026-12-14T09:00:00Z: VIOLATION" "$output"
+assert_contains "audit-tracker-closes fresh-breach table breach row" "| New violations (breach) | 1 |" "$(cat "$audit_breach_summary_file")"
+
+# Below baseline (the ratchet-down direction): a census of ONE
+# violation against the committed TWO is the recorded state getting
+# better (e.g. a reopened-then-human-closed tracker re-auditing OK),
+# never a breach; the constant is lowered in the same change per the
+# badge-ratchet's ratchet-down note, asserted by the doc-drift pin.
+audit_below_dir="$work_dir/audit_below"
+make_stub_gh_audit "$audit_below_dir" \
+  "[{\"number\":1171,\"title\":\"Workflow failure: pull_request_target startup_failure burst\",\"closed_at\":\"2026-12-07T23:40:54Z\",\"state\":\"closed\",\"closer\":\"Bot\"},{\"number\":1238,\"title\":\"Workflow failure: pull_request_target startup_failure burst\",\"closed_at\":\"2026-12-09T15:40:07Z\",\"state\":\"closed\",\"closer\":\"User\"}]" \
+  "$audit_no_allclear_comments" \
+  "$audit_no_allclear_comments"
+output=$(GH="$audit_below_dir/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" audit-tracker-closes 2>&1)
+code=$?
+assert_exit_code "audit-tracker-closes below-baseline exit" 0 "$code"
+assert_contains "audit-tracker-closes below-baseline record" 'BURST_TRACKER_CLOSE_AUDIT_SUMMARY: {"level":"warn","status":"violations","trackers":2,"violations":1,"baseline":2,"breach":0}' "$output"
+
+# The baseline is overridable by env (the BADGE_RATCHET_BASELINE
+# shape): an operator re-auditing after a ratchet-down passes the new
+# census, and the record echoes it. A zero baseline turns every
+# violation into a breach (the strictest reading).
+audit_env_dir="$work_dir/audit_env"
+make_stub_gh_audit "$audit_env_dir" \
+  "[{\"number\":1185,\"title\":\"Workflow failure: pull_request_target startup_failure burst\",\"closed_at\":\"2026-12-08T01:56:56Z\",\"state\":\"closed\",\"closer\":\"Bot\"}]" \
+  "$audit_no_allclear_comments"
+output=$(GH="$audit_env_dir/gh" REPOSITORY="kubestellar/console-marketplace" \
+  AUDIT_BASELINE_VIOLATIONS=0 "$SCRIPT" audit-tracker-closes 2>&1)
+code=$?
+assert_exit_code "audit-tracker-closes env-baseline exit" 0 "$code"
+assert_contains "audit-tracker-closes env-baseline record" 'BURST_TRACKER_CLOSE_AUDIT_SUMMARY: {"level":"error","status":"violations","trackers":1,"violations":1,"baseline":0,"breach":1}' "$output"
+
+# A malformed baseline is the malformed-BADGE_RATCHET_BASELINE refusal
+# shape: a broken comparison must not read as an at-baseline pass. The
+# stub dir is fresh (the audit stub advances its cursor per call, so a
+# reused dir answers the listing query with an empty page and the walk
+# fails for the wrong reason).
+audit_malformed_dir="$work_dir/audit_malformed"
+make_stub_gh_audit "$audit_malformed_dir" \
+  "[{\"number\":1185,\"title\":\"Workflow failure: pull_request_target startup_failure burst\",\"closed_at\":\"2026-12-08T01:56:56Z\",\"state\":\"closed\",\"closer\":\"Bot\"}]" \
+  "$audit_no_allclear_comments"
+output=$(GH="$audit_malformed_dir/gh" REPOSITORY="kubestellar/console-marketplace" \
+  AUDIT_BASELINE_VIOLATIONS="two" "$SCRIPT" audit-tracker-closes 2>&1)
+code=$?
+assert_exit_code "audit-tracker-closes malformed-baseline exit" 1 "$code"
+assert_contains "audit-tracker-closes malformed-baseline diagnostic" "AUDIT_BASELINE_VIOLATIONS must be a non-negative integer (got 'two')" "$output"
 
 # The cross-mode pin: the heading clean-window-body renders is the
 # heading audit-tracker-closes accepts. Both constants live in the

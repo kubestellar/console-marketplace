@@ -181,7 +181,13 @@
 #     {json} record. Historical violations are reported and exit 0
 #     (recorded facts, not gate regressions - the tap's #897 ruling,
 #     kept identical); only a failed query exits 1, so a dead query
-#     can never read as a clean audit.
+#     can never read as a clean audit. The record's breach leg (issue
+#     #1365, the #1334 badge-ratchet shape) separates the settled war
+#     debt (the committed AUDIT_BASELINE_VIOLATIONS census of
+#     finally-closed bot closes whose all-clear can never arrive)
+#     from a NEW uncontracted close - the one event the mode exists
+#     to catch - so a fresh breach reads error-level with breach > 0
+#     while the settled census stays warn-level with breach 0.
 #   startup_failure_patrol.sh funnel-summary
 #     The structured outcome record for the funnel job's runs (issue
 #     #1287's script half; the same contract patrol-summary holds for
@@ -533,6 +539,23 @@ BADGE_RATCHET_BASELINE_DEFAULT=1
 # green release window, in the same change that records the flip's
 # evidence (the #1200 precedent recorded 13 consecutive green runs).
 BADGE_RATCHET_WARNING_ONLY_DEFAULT=true
+# The committed settled-violation census for the close audit (issue
+# #1365, the #1334 ratchet shape applied to the audit's own record):
+# the count of finally-closed burst trackers whose close violated the
+# contract and can never be remediated (the all-clear the contract
+# demands can only be posted on an OPEN tracker, so a finally-closed
+# bot close without an all-clear is a violation forever). At the
+# constant's landing the census held exactly two: #1171 (closed
+# 2026-12-07T23:40:54Z) and #1185 (closed 2026-12-08T01:56:56Z), both
+# bot closes from the 2026-12-07/08 collateral-close war. The audit
+# reports the breach leg beside this census leg, so a NEW uncontracted
+# close - the event the mode exists to catch - is distinguishable from
+# the settled war debt in the summary record. A census below the
+# constant (a reopened-then-human-closed tracker re-auditing OK, or a
+# recount after GitHub prunes a closed issue) is the recorded state
+# getting better: lower this constant in the same change (the
+# badge-ratchet's ratchet-down note).
+AUDIT_BASELINE_VIOLATIONS_DEFAULT=2
 # Fallback burst cutoff (ISO-8601, whole seconds UTC), used only when
 # neither the repository's Actions policy API nor POLICY_CUTOFF yields
 # an instant: the earliest activation instant recorded for the fleet's
@@ -1370,12 +1393,17 @@ EOF4
       # (the same dedup key select-tracker searches for). A failed
       # parse of the projected JSON is fatal for the same reason as a
       # failed query.
+      # The listing query already filters state=closed, so the
+      # projection needs only the fields the classification reads;
+      # carrying .state through here made shellcheck flag the read
+      # variable as unused (SC2034, the standalone-scripts lint that
+      # landed with the shellcheck gate proposal on this class).
       page_trackers="$(printf '%s\n' "$page_json" | jq -r --arg title "$BURST_TRACKER_TITLE" \
-        '.[] | select(.title == $title) | [.number, (.closed_at // ""), .state, (.closer // "unknown")] | @tsv' 2>&1)" || {
+        '.[] | select(.title == $title) | [.number, (.closed_at // ""), (.closer // "unknown")] | @tsv' 2>&1)" || {
         echo "startup_failure_patrol.sh: audit-tracker-closes: listing parse failed for page=${page}: ${page_trackers}" >&2
         exit 1
       }
-      while IFS="$(printf '\t')" read -r tracker_number closed_at tracker_state tracker_closer; do
+      while IFS="$(printf '\t')" read -r tracker_number closed_at tracker_closer; do
         [ -n "$tracker_number" ] || continue
         trackers_found=$((trackers_found + 1))
         # The tracker's comment timeline, projected to body+created_at
@@ -1466,22 +1494,57 @@ EOF5
       printf 'burst-tracker close audit: no closed %s issues found\n' "$BURST_TRACKER_TITLE"
     fi
     printf '%s' "$audit_records"
+    # The breach leg (issue #1365, the #1334 badge-ratchet shape): the
+    # two standing violations are settled war debt - finally-closed
+    # bot closes whose all-clear can never arrive - so a bare count
+    # cannot distinguish the recorded debt from a NEW collateral
+    # close, the one event the mode exists to catch. The committed
+    # baseline carries the settled census; the breach is the excess
+    # over it. The verdict lines above are unchanged (every close
+    # stays a recorded fact); only the summary record and the table
+    # learn the baseline/breach split. An unparsable baseline is the
+    # malformed-BADGE_RATCHET_BASELINE refusal shape: a broken
+    # comparison must not read as an at-baseline pass.
+    audit_baseline="${AUDIT_BASELINE_VIOLATIONS:-$AUDIT_BASELINE_VIOLATIONS_DEFAULT}"
+    case "$audit_baseline" in
+      ''|*[!0-9]*)
+        echo "startup_failure_patrol.sh: audit-tracker-closes: AUDIT_BASELINE_VIOLATIONS must be a non-negative integer (got '${audit_baseline}')" >&2
+        exit 1
+        ;;
+    esac
+    if [ "$violations" -gt "$audit_baseline" ]; then
+      audit_breach=$((violations - audit_baseline))
+    else
+      audit_breach=0
+    fi
     if [ "$violations" -gt 0 ]; then
       audit_status='violations'
-      audit_level='warn'
     else
       audit_status='pass'
+    fi
+    # A fresh breach is the detected state, not a job failure (the
+    # audit's exit-0-on-violations contract, the tap's #897 ruling
+    # kept by this port), but it carries the error level so the one
+    # structured line every patrol run leaves can never read the war
+    # debt and a new collateral close as the same signal.
+    if [ "$audit_breach" -gt 0 ]; then
+      audit_level='error'
+    elif [ "$violations" -gt 0 ]; then
+      audit_level='warn'
+    else
       audit_level='info'
     fi
-    printf 'BURST_TRACKER_CLOSE_AUDIT_SUMMARY: {"level":"%s","status":"%s","trackers":%s,"violations":%s}\n' \
-      "$audit_level" "$audit_status" "$trackers_found" "$violations"
+    printf 'BURST_TRACKER_CLOSE_AUDIT_SUMMARY: {"level":"%s","status":"%s","trackers":%s,"violations":%s,"baseline":%s,"breach":%s}\n' \
+      "$audit_level" "$audit_status" "$trackers_found" "$violations" "$audit_baseline" "$audit_breach"
     audit_table="## Burst Tracker Close Audit
 
 | Metric | Value |
 |--------|-------|
 | Status | ${audit_status} |
 | Closed trackers audited | ${trackers_found} |
-| Contract violations | ${violations} |"
+| Contract violations | ${violations} |
+| Settled-violation baseline | ${audit_baseline} |
+| New violations (breach) | ${audit_breach} |"
     write_step_summary "$audit_table"
     ;;
   stuck-queued-count)
