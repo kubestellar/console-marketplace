@@ -138,7 +138,15 @@
 #     class) - as the stuck_status/stuck_run_count legs read from the
 #     optional STUCK_STATUS/STUCK_RUN_COUNT: absent means the literal
 #     "unknown", never "clean"/"0", so a dropped binding can never turn
-#     every patrol run into an all-clear for the stuck class.
+#     every patrol run into an all-clear for the stuck class. And it
+#     carries the stuck arm's own action (issue #1335, the console
+#     #25766 class) as the stuck_action leg read from the optional
+#     STUCK_ACTION: the burst arm's PATROL_ACTION cannot speak for the
+#     stuck arm, whose steps in the workflow write no action, so a run
+#     that detected a zombie and filed or commented on the stuck
+#     tracker would record action "none" one second after doing it.
+#     Absent means the literal "unknown", never "none" - the same
+#     absent-measurement polarity the other stuck legs carry.
 #   startup_failure_patrol.sh liveness-summary
 #     The structured outcome record for the liveness job's runs (issue
 #     #1281; the same contract patrol-summary holds for the patrol
@@ -273,32 +281,46 @@
 #   startup_failure_patrol.sh merged-fork-unvalidated-count
 #     The merged-without-validation observer (the fold on #1109, the
 #     console-marketplace port of kubestellar/docs#7929 and
-#     kubestellar/console-kb#4199): counts this repository's
-#     `pull_request` runs concluded `failure` whose jobs endpoint
-#     reports zero jobs - the record a fork PR leaves when tide merges
-#     it while its workflows were never approved to start (never
-#     started, flipped to `failure` at merge time; PR #1305's merge
-#     left 13 such runs on 2026-12-11, including runs of the six
-#     pull_request-only validation workflows that have no post-merge
-#     net: TypeScript Unit Tests, Marketplace Quality Gate, JSON
-#     Fuzzing, Validate JSON, Lint Workflows, Card Test Coverage). No
-#     existing mode or workflow can observe the class (list-runs
-#     queries `startup_failure`, stuck-queued-count queries runs
-#     still `queued`, check-liveness reads the newest run's age, and
-#     the monitor/watcher fire on `workflow_run` completed events - a
+#     kubestellar/console-kb#4199, with the #1361 head comparison):
+#     counts this repository's `pull_request` runs concluded `failure`
+#     whose jobs endpoint reports zero jobs AT THE PR'S FINAL HEAD -
+#     the record a fork PR leaves when tide merges it while its
+#     workflows were never approved to start (never started, flipped
+#     to `failure` at merge time; PR #1305's merge left 13 such runs
+#     on 2026-12-11 - 6 at the final head, 7 at the superseded
+#     pre-approval head - including runs of the six pull_request-only
+#     validation workflows that have no post-merge net: TypeScript
+#     Unit Tests, Marketplace Quality Gate, JSON Fuzzing, Validate
+#     JSON, Lint Workflows, Card Test Coverage). No existing mode or
+#     workflow can observe the class (list-runs queries
+#     `startup_failure`, stuck-queued-count queries runs still
+#     `queued`, check-liveness reads the newest run's age, and the
+#     monitor/watcher fire on `workflow_run` completed events - a
 #     run that never starts never completes), the same argument that
-#     forced the patrol shape. Two-stage query: a candidates page
+#     forced the patrol shape. Three-stage query: a candidates page
 #     (`status=failure&event=pull_request&created=<since>..*`,
 #     UNVALIDATED_WINDOW_HOURS default 26) walked to a partial page
 #     under MAX_PAGES (a capped walk is fatal, never a truncated
 #     count), then one `repos/<repo>/actions/runs/<id>/jobs`
-#     total_count per candidate. Prints `run_count=<N>` plus
-#     `status=clean|detected`; a non-zero count is the detected state
-#     and still exits 0 (the alarm branch belongs to the caller - the
-#     same polarity stuck-queued-count carries); exits 1 on a dead or
-#     unparsable query at either stage, a capped candidate walk, or a
-#     non-numeric UNVALIDATED_WINDOW_HOURS, so a dead query can never
-#     read as a clean window.
+#     total_count per candidate, then - for each zero-job run - the
+#     PR resolution that compares the run's head to the PR's current
+#     head (issue #1361, the docs #7953 / console-kb #4213
+#     false-positive fix: `repos/<repo>/commits/<sha>/pulls` first,
+#     the `pulls?head=<owner>:<branch>&state=all` fork recovery when
+#     that answers empty, the fork-PR blind spot the commits-
+#     association endpoint carries). A zero-job run at a SUPERSEDED
+#     head (a fork PR approved mid-flight: pre-approval pushes leave
+#     the same zero-job records while the merged content ran green at
+#     its final head) and a run whose PR closed unmerged (content
+#     never landed) do NOT count; a dead or empty PR resolution still
+#     counts, so an unresolved lookup never reads as an exclusion.
+#     Prints `run_count=<N>` plus `status=clean|detected`; a non-zero
+#     count is the detected state and still exits 0 (the alarm branch
+#     belongs to the caller - the same polarity stuck-queued-count
+#     carries); exits 1 on a dead or unparsable query at the first
+#     two stages, a capped candidate walk, or a non-numeric
+#     UNVALIDATED_WINDOW_HOURS, so a dead query can never read as a
+#     clean window.
 #   startup_failure_patrol.sh select-tracker
 #     The dedup-selection leg (issue #1245): the four alerting sites
 #     (this workflow's burst job and liveness job, and
@@ -402,6 +424,19 @@
 #                       output; optional, and absent means the literal
 #                       "unknown" so the record can never be read as a
 #                       clean zero
+#   STUCK_ACTION      - patrol-summary only: what the stuck arm did
+#                       about ITS window ("none" - measured clean,
+#                       filed nothing; "issue"/"comment" - the stuck
+#                       tracker's two filings; "unknown" when unset,
+#                       never "none"). Optional, and absent means the
+#                       literal "unknown": the burst arm's PATROL_ACTION
+#                       cannot speak for the stuck arm, whose steps
+#                       write no action today (issue #1335, the console
+#                       #25766 class - the run that filed the stuck
+#                       tracker recorded action "none" one second after
+#                       doing it). A value outside the vocabulary is
+#                       treated as "query_error", the same refusal arm
+#                       every status leg carries.
 #   LIVENESS_STATUS   - liveness-summary only: "pass" (the check
 #                       succeeded, zero late workflows), "late" (the
 #                       check succeeded, one or more workflows late -
@@ -468,7 +503,13 @@
 # tracker, the same way a detected burst carries it), while
 # STUCK_STATUS "query_error" - or any value outside the vocabulary -
 # sets the record level to error and exits 1, so the summary step never
-# washes the stuck step's own red out.
+# washes the stuck step's own red out. STUCK_ACTION follows the same
+# refusal arm: a value outside its vocabulary sets the record level to
+# error and exits 1 (a typo'd workflow binding must fail the step, not
+# emit a record nothing can interpret), while a measured action on a
+# stuck window - the leg's whole point, issue #1335 - keeps the run at
+# info level and exits 0: the filing already happened and the record
+# now says so.
 # liveness-summary exit status: 0 when LIVENESS_STATUS is "pass" or
 # "late", 1 on "query_error" or any other value (the record is emitted
 # first so the failure stays grep-able, then the exit status carries it
@@ -507,6 +548,63 @@ lookback_hours="${LOOKBACK_HOURS:-26}"
 
 # The stable title the patrol files under (the dedup key select-tracker
 # searches for and the close audit selects closed trackers by).
+
+# classify_unvalidated_candidate <run_head_sha> <rows...> - the
+# merged-fork-unvalidated-count head-comparison verdict (issue #1361,
+# the docs #7953 / console-kb #4213 port): whether a zero-job
+# `failure` run counts as the merged-without-validation class.
+#
+# Input rows are TSV lines from either PR-resolution query
+# (commits/<sha>/pulls or pulls?head=...&state=all), each
+# `number<TAB>head.sha<TAB>merged_at`:
+#   - `final_head_zero_jobs` - the run sits at the PR's current head,
+#     so no later head exists and the zero-job failure at this head
+#     is the record the merge left. COUNTS.
+#   - `superseded_head` - the PR's current head differs from the
+#     run's head, so a later head exists (the approval and the green
+#     runs it produced); the merged content was validated at that
+#     head. Does NOT count.
+#   - `closed_unmerged` - the PR never merged (an empty merged_at):
+#     its content did not land, so nothing landed unvalidated. Does
+#     NOT count; checked FIRST so it wins over final_head at any head
+#     - a PR that never merged cannot leave unvalidated merged
+#     content whatever head the run sat at.
+#   - `unresolved` - no usable row: the polarity contract keeps the
+#     COUNT (a dead lookup must never read as an exclusion, the same
+#     rule the mode's fatal-query stages carry).
+# The verdict is printed on stdout; the caller counts on
+# final_head_zero_jobs and unresolved.
+classify_unvalidated_candidate() {
+  local run_head_sha="$1"
+  shift
+  local row pr_head_sha merged_at
+  # Pass 1: closed-unmerged wins at any head.
+  for row in "$@"; do
+    merged_at="$(printf '%s' "$row" | awk -F'\t' '{print $3}')"
+    if [ "$merged_at" = "" ]; then
+      printf 'closed_unmerged\n'
+      return 0
+    fi
+  done
+  # Pass 2: a row whose head equals the run's head is the final head.
+  for row in "$@"; do
+    pr_head_sha="$(printf '%s' "$row" | awk -F'\t' '{print $2}')"
+    if [ -n "$pr_head_sha" ] && [ "$pr_head_sha" = "$run_head_sha" ]; then
+      printf 'final_head_zero_jobs\n'
+      return 0
+    fi
+  done
+  # Pass 3: a row whose head differs is a superseded head.
+  for row in "$@"; do
+    pr_head_sha="$(printf '%s' "$row" | awk -F'\t' '{print $2}')"
+    if [ -n "$pr_head_sha" ] && [ "$pr_head_sha" != "$run_head_sha" ]; then
+      printf 'superseded_head\n'
+      return 0
+    fi
+  done
+  printf 'unresolved\n'
+}
+
 BURST_TRACKER_TITLE="Workflow failure: pull_request_target startup_failure burst"
 
 # The heading the clean-window-body mode renders as the first line of
@@ -1240,10 +1338,50 @@ EOF4
       level='error'
     fi
     stuck_run_count="${STUCK_RUN_COUNT:-unknown}"
+    # The stuck arm's action leg (issue #1335, the console #25766
+    # class): the burst arm's PATROL_ACTION cannot speak for the stuck
+    # arm, whose steps write no action, so a run that detected a
+    # zombie and filed or commented on the stuck tracker recorded
+    # action "none" one second after doing it - the run's own filing
+    # invisible in the one grep-able outcome line. STUCK_ACTION names
+    # what the stuck arm's own branch did. Unset or empty means no
+    # stuck action was bound in this run's wiring and the record
+    # carries "unknown" - never "none" - so an absent binding cannot
+    # read as a measured did-nothing (the same absent-measurement
+    # polarity the other stuck legs carry). A bound value outside the
+    # vocabulary is query_error, the same refusal arm every status leg
+    # carries: a typo'd workflow binding fails the step instead of
+    # emitting a record nothing can interpret.
+    stuck_action="${STUCK_ACTION:-unknown}"
+    case "$stuck_action" in
+      none|issue|comment|unknown) ;;
+      *) stuck_action='query_error'; level='error' ;;
+    esac
+    if [ "$stuck_action" = "query_error" ]; then
+      level='error'
+    fi
+    # The status/action pair coherence (issue #1335's option-A gate,
+    # the mcp #1595 shape): a measured stuck_status pins what its
+    # arm's action leg may say, because the workflow writes
+    # stuck_action on the exit path its measurement selected - a
+    # clean window only reaches the branch that filed nothing
+    # (none), and a stuck window always reaches a filing branch
+    # (never none: the arm that measured a stuck window and did
+    # nothing about it is the invisible-action shape this record
+    # exists to prevent). An unknown status keeps any action (the
+    # unbound-measurement case the fallback arms deliver), the same
+    # one-sided rule every fallback leg carries. A query_error
+    # status (the dead-query arm the workflow's outcome mapping
+    # produces) pairs with unknown or query_error, never with a
+    # measured action: the dead query cannot have filed. The refusal
+    # lands after the record is emitted (the same emit-first contract
+    # the other refusal arms carry), so the rejected pair stays
+    # grep-able.
     action="${PATROL_ACTION:-unknown}"
-    printf 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"%s","status":"%s","run_count":"%s","stuck_status":"%s","stuck_run_count":"%s","lookback_hours":"%s","action":"%s","repository":"%s"}\n' \
+    printf 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"%s","status":"%s","run_count":"%s","stuck_status":"%s","stuck_run_count":"%s","stuck_action":"%s","lookback_hours":"%s","action":"%s","repository":"%s"}\n' \
       "$level" "$status" "$(json_escape "$RUN_COUNT")" \
       "$(json_escape "$stuck_status")" "$(json_escape "$stuck_run_count")" \
+      "$(json_escape "$stuck_action")" \
       "$(json_escape "$lookback_hours")" "$(json_escape "$action")" \
       "$(json_escape "$REPOSITORY")"
     summary_table="## Startup Failure Patrol
@@ -1254,13 +1392,34 @@ EOF4
 | Runs in window | ${RUN_COUNT} |
 | Stuck-queued status | ${stuck_status} |
 | Runs stuck queued | ${stuck_run_count} |
+| Stuck arm action | ${stuck_action} |
 | Lookback (h) | ${lookback_hours} |
 | Action | ${action} |"
     write_step_summary "$summary_table"
     if [ "$status" != "pass" ] && [ "$status" != "burst" ]; then
       exit 1
     fi
+    # The pair-coherence refusals (the arms the comment block above
+    # the record describes): each fires only when its measurement leg
+    # is bound, so an unknown status or action never trips one. They
+    # run before the bare status/action query_error exits so the
+    # refusal message names the broken pair, not only the dead leg.
+    if [ "$stuck_status" = "clean" ] && [ "$stuck_action" != "unknown" ] && [ "$stuck_action" != "none" ]; then
+      echo "startup_failure_patrol.sh: patrol-summary: a clean STUCK_STATUS requires STUCK_ACTION none or unknown (got '${stuck_action}')" >&2
+      exit 1
+    fi
+    if [ "$stuck_status" = "stuck" ] && [ "$stuck_action" = "none" ]; then
+      echo "startup_failure_patrol.sh: patrol-summary: a stuck STUCK_STATUS requires a filing STUCK_ACTION, not none (got '${stuck_action}')" >&2
+      exit 1
+    fi
+    if [ "$stuck_status" = "query_error" ] && [ "$stuck_action" != "unknown" ] && [ "$stuck_action" != "query_error" ]; then
+      echo "startup_failure_patrol.sh: patrol-summary: a query_error STUCK_STATUS requires STUCK_ACTION unknown or query_error, never a measured action (got '${stuck_action}')" >&2
+      exit 1
+    fi
     if [ "$stuck_status" = "query_error" ]; then
+      exit 1
+    fi
+    if [ "$stuck_action" = "query_error" ]; then
       exit 1
     fi
     ;;
@@ -1719,23 +1878,27 @@ EOF5
     gh_bin="${GH:-gh}"
     unvalidated_since="$(date -u -d "${unvalidated_window_hours} hours ago" '+%Y-%m-%dT%H:%M:%SZ')"
     # Stage 1: the candidates page - `pull_request` runs concluded
-    # `failure` created inside the window, ids only (the mode needs no
-    # other field: the classification is one jobs query per candidate).
-    # The window is bounded server-side (`created=<since>..*`) so a
-    # young failure cannot enter it client-side. A failed query is
-    # fatal: a dead query must never read as a clean window. gh's
-    # stderr goes to a scratch file, NOT into the captured ids, because
-    # gh can exit 0 while warning on stderr and merging the streams
-    # would make the captured value multi-line.
+    # `failure` created inside the window, projected to
+    # `id<TAB>head_branch<TAB>head_repo<TAB>head_sha` TSV lines (the
+    # head columns are issue #1361's classifier inputs: the class is
+    # defined on the runs at the PR's head, so each candidate row
+    # must carry the sha it ran at and the head repository the fork
+    # recovery needs). The window is bounded server-side
+    # (`created=<since>..*`) so a young failure cannot enter it
+    # client-side. A failed query is fatal: a dead query must never
+    # read as a clean window. gh's stderr goes to a scratch file,
+    # NOT into the captured rows, because gh can exit 0 while warning
+    # on stderr and merging the streams would make the captured value
+    # multi-line.
     gh_stderr="$(mktemp)"
     trap 'rm -f "$gh_stderr"' EXIT
-    candidate_ids=""
+    candidate_rows=""
     page=1
     while [ "$page" -le 10 ]; do
       page_ids=""
       if ! page_ids="$("$gh_bin" api \
         "repos/${REPOSITORY}/actions/runs?status=failure&event=pull_request&created=${unvalidated_since}..*&per_page=100&page=${page}" \
-        --jq '.workflow_runs[] | (.id | tostring)' 2>"$gh_stderr")"; then
+        --jq '.workflow_runs[] | [(.id | tostring), (.head_branch // ""), (.head_repository.full_name // ""), (.head_sha // "")] | @tsv' 2>"$gh_stderr")"; then
         echo "startup_failure_patrol.sh: merged-fork-unvalidated-count: gh api failed for repo=${REPOSITORY} status=failure event=pull_request window=${unvalidated_since}..* (page ${page}): $(cat "$gh_stderr")" >&2
         exit 1
       fi
@@ -1748,7 +1911,7 @@ EOF5
       if [ -z "$page_ids" ]; then
         page_count=0
       fi
-      candidate_ids="${candidate_ids}${page_ids}"$'\n'
+      candidate_rows="${candidate_rows}${page_ids}"$'\n'
       # A short page is the listing's end; a full page at the cap is a
       # truncated walk and must fail loudly, never count as a partial
       # detection (a partial count reads as a smaller detection or,
@@ -1771,8 +1934,34 @@ EOF5
     # appears at a fork merge). A dead or unparsable jobs query on ANY
     # candidate is fatal: one corrupt row must never silently
     # undercount the class.
+    #
+    # Stage 3 (issue #1361, the docs #7953 / console-kb #4213 head
+    # comparison): each ZERO-JOB run resolves its PR before counting,
+    # because the class is defined on the runs at the PR's final
+    # head. Two resolution queries, both read through the same
+    # scratch-stderr shape the earlier stages use:
+    #   1. `repos/<repo>/commits/<sha>/pulls` - the PR(s) whose head
+    #      is exactly the run's head. Answers for same-repo heads;
+    #      returns an EMPTY array for fork-PR head commits (the
+    #      documented blind spot the docs sibling verified live on
+    #      docs#7954 - and fork PRs are the entire class this mode
+    #      targets), so an empty answer falls through to stage 2,
+    #      never "no PR exists".
+    #   2. `repos/<repo>/pulls?head=<owner>:<branch>&state=all` - the
+    #      one PR whose head ref is exactly that pair, merged or not.
+    #      This is how a fork PR resolves.
+    # Both projections emit `number<TAB>head.sha<TAB>merged_at` rows
+    # (merged_at, not the boolean merged, is the merged/closed
+    # discriminator: non-empty on a PR that merged, the empty string
+    # on one that closed unmerged). A DEAD query on either stage is
+    # NOT fatal here - the polarity contract counts the run
+    # (unresolved): a dead PR resolution must never read as an
+    # exclusion, the same one-sided rule every other stage of this
+    # mode inverts (there a dead query is fatal because it could hide
+    # the whole window; here it could only hide one exclusion, and
+    # the class's detection polarity is to count).
     unvalidated_count=0
-    while IFS= read -r run_id; do
+    while IFS=$'\t' read -r run_id run_head_branch run_head_repo run_head_sha; do
       [ -z "$run_id" ] && continue
       jobs_count=""
       if ! jobs_count="$("$gh_bin" api \
@@ -1790,11 +1979,106 @@ EOF5
           exit 1
           ;;
       esac
-      if [ "$jobs_count" -eq 0 ]; then
-        unvalidated_count=$((unvalidated_count + 1))
+      if [ "$jobs_count" -ne 0 ]; then
+        continue
       fi
+      # Zero jobs: resolve the PR and classify by head (issue #1361).
+      # A run with an empty head sha (a malformed candidate row - the
+      # projection guarantees the column) has no basis to exclude the
+      # run, so it counts.
+      if [ -z "$run_head_sha" ]; then
+        unvalidated_count=$((unvalidated_count + 1))
+        continue
+      fi
+      pull_rows=""
+      resolution_failed=0
+      if ! pull_rows="$("$gh_bin" api \
+        "repos/${REPOSITORY}/commits/${run_head_sha}/pulls?per_page=10" \
+        --jq 'map([( .number | tostring), (.head.sha // ""), (.merged_at // "")] | @tsv) | .[]' 2>"$gh_stderr")"; then
+        resolution_failed=1
+        # A dead commits-association query is not fatal here (the
+        # recovery below retries), but its stderr must reach the log
+        # before the retry's own 2>"$gh_stderr" truncates the scratch
+        # file - otherwise a transiently dead first query leaves zero
+        # trace, unlike every fatal stage of this mode. The verdict is
+        # unchanged either way: the recovered rows decide, and the
+        # polarity contract still counts an unresolved run.
+        if [ -s "$gh_stderr" ]; then
+          cat "$gh_stderr" >&2
+        fi
+      elif [ -s "$gh_stderr" ]; then
+        cat "$gh_stderr" >&2
+      fi
+      if [ "$resolution_failed" -eq 1 ] || [ -z "$pull_rows" ]; then
+        # The fork recovery (stage 2 of the resolution): the
+        # commits-association endpoint answers empty for fork-PR head
+        # commits, and a dead first query retries here before the
+        # polarity rule counts the run.
+        head_owner="$(printf '%s' "$run_head_repo" | cut -d/ -f1)"
+        if [ -z "$head_owner" ]; then
+          head_owner="$(printf '%s' "$REPOSITORY" | cut -d/ -f1)"
+        fi
+        # The head value is percent-encoded for a QUERY PARAMETER, not
+        # just a path segment: `&`, `=`, `;`, `#`, `+` and `%` are all
+        # legal in git ref names, and an unencoded one would split or
+        # steer the query (GitHub applies last-wins to repeated keys,
+        # so a branch named `foo&head=<other>:<ref>` would resolve the
+        # OTHER owner/ref's PR and let a fork-PR author choose which PR
+        # classifies this run - a false negative on the exact class
+        # this mode counts). The %26-encoded form answers empty and
+        # falls through to the unresolved verdict, the polarity the
+        # contract already keeps. Both segments come from the Actions
+        # API's head_repository/head_branch columns, i.e. from the PR
+        # author, so neither may be trusted as pre-encoded.
+        encoded_head="$(printf '%s:%s' "$head_owner" "$run_head_branch" | sed 's/%/%25/g; s/:/%3A/g; s/\//%2F/g; s/&/%26/g; s/=/%3D/g; s/;/%3B/g; s/#/%23/g; s/+/%2B/g')"
+        if ! pull_rows="$("$gh_bin" api \
+          "repos/${REPOSITORY}/pulls?head=${encoded_head}&state=all&per_page=10" \
+          --jq 'map([( .number | tostring), (.head.sha // ""), (.merged_at // "")] | @tsv) | .[]' 2>"$gh_stderr")"; then
+          pull_rows=""
+          # The recovery's stderr reaches the log on its own failure
+          # arm too (the shared scratch file is not reused after this
+          # point, but the dead-query trace belongs in the log whatever
+          # the verdict).
+          if [ -s "$gh_stderr" ]; then
+            cat "$gh_stderr" >&2
+          fi
+        elif [ -s "$gh_stderr" ]; then
+          cat "$gh_stderr" >&2
+        fi
+      fi
+      verdict=""
+      if [ -z "$pull_rows" ]; then
+        # Neither resolution query answered a usable row: the polarity
+        # contract counts the run (a dead lookup never reads as an
+        # exclusion).
+        verdict="unresolved"
+      else
+        # Each TSV row must reach the classifier as ONE argument
+        # (a row's tabs would otherwise word-split into three args,
+        # the first of which - the bare PR number - reads as an
+        # empty merged_at and mis-classifies as closed_unmerged), so
+        # the rows are collected into an array line-by-line and
+        # expanded quoted.
+        pull_row_args=()
+        while IFS= read -r pull_row; do
+          [ -z "$pull_row" ] && continue
+          pull_row_args+=("$pull_row")
+        done <<EOF7
+$pull_rows
+EOF7
+        verdict="$(classify_unvalidated_candidate "$run_head_sha" "${pull_row_args[@]}")"
+      fi
+      case "$verdict" in
+        superseded_head|closed_unmerged)
+          # The approved-mid-flight shape or a PR that never landed:
+          # not this class (issue #1361's classifier).
+          ;;
+        *)
+          unvalidated_count=$((unvalidated_count + 1))
+          ;;
+      esac
     done <<EOF6
-$candidate_ids
+$candidate_rows
 EOF6
     # A non-zero count is the DETECTED state and still exits 0: the
     # alarm branch (filing the unvalidated-merge issue, exiting 1 to

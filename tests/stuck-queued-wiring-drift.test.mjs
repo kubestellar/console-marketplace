@@ -319,6 +319,85 @@ test('a doc cannot claim stuck legs the record does not carry', () => {
   );
 });
 
+// ── The stuck arm's action leg (issue #1335, the console #25766 class) ──
+// The burst arm's PATROL_ACTION cannot speak for the stuck arm, whose
+// steps in the workflow write no action, so before the leg a run that
+// filed the stuck tracker recorded action "none" one second after doing
+// it. The script half (the STUCK_ACTION env read, the stuck_action
+// record leg, the vocabulary refusal) landed with the leg's regression
+// cases; the workflow half (the stuck step's branches writing the
+// output, the summary step binding it) stays with a workflows-capable
+// lane. These pins hold the script leg and the doc how-to-read together
+// in both directions, the same shape the stuck-legs pins above use.
+
+// The record carries the stuck action leg: the field name in the
+// summary printf, not merely a comment mentioning it.
+const recordCarriesStuckAction = () =>
+  /"stuck_action":"%s",/.test(script);
+
+// The workflow-side binding key: the summary step binds STUCK_ACTION
+// from the stuck step. A comment or a script-side env doc block does
+// not bind it.
+const stuckActionBoundInWorkflow = () =>
+  workflow
+    .split('\n')
+    .filter((line) => line.trim() !== '' && !line.trim().startsWith('#'))
+    .some((line) => line.includes('STUCK_ACTION'));
+
+test('the record carries the stuck action leg and the runbook documents it', () => {
+  assert.equal(
+    recordCarriesStuckAction(),
+    true,
+    'the patrol-summary record must carry the stuck_action leg beside the stuck measurement legs (issue #1335, the console #25766 class): a run that files the stuck tracker must not record its own filing as an absent action',
+  );
+  const section = stuckSection();
+  assert.ok(section, 'the stuck-queued section must exist');
+  assert.match(
+    section.replace(/\s+/g, ' '),
+    /stuck_action/,
+    'the stuck-queued section must name stuck_action so a reader knows the stuck arm\'s filing has its own leg (the burst arm\'s action leg cannot speak for it)',
+  );
+});
+
+test('the stuck action wiring state cannot lie in either direction', () => {
+  // While the workflow does not bind STUCK_ACTION, the runbook must say
+  // the binding is missing (every run reads unknown, the honest
+  // not-bound reading) - and once a workflows-capable lane lands the
+  // binding, the caveat must drop in the same change.
+  const section = stuckSection();
+  assert.ok(section, 'the stuck-queued section must exist');
+  if (stuckActionBoundInWorkflow()) {
+    assert.doesNotMatch(
+      section.replace(/\s+/g, ' '),
+      /remains for a workflows-capable lane/,
+      'startup-failure-patrol.yml now binds STUCK_ACTION, so the stuck-queued section must drop the workflow-half-remaining caveat and describe the bound state in the same change (the #1281 flip shape; issue #1335)',
+    );
+  } else {
+    assert.match(
+      section.replace(/\s+/g, ' '),
+      /remains for a workflows-capable lane/,
+      'while no executed line of startup-failure-patrol.yml binds STUCK_ACTION, the stuck-queued section must say the workflow half remains: a reader who assumes the leg is bound on every run reads unknown as a did-nothing',
+    );
+  }
+});
+
+test('a doc cannot claim a stuck action leg the record does not carry', () => {
+  // The inverse direction, asserted directly: strip the record's
+  // stuck_action leg and the positive pin's shape key must stop
+  // matching, the same honesty arm the stuck-legs pin carries.
+  const scriptWithoutActionLeg = script.replace(/"stuck_action":"%s",/, '');
+  assert.notEqual(
+    scriptWithoutActionLeg,
+    script,
+    'the record shape this pin strips must exist (otherwise the pin is vacuous)',
+  );
+  assert.equal(
+    /"stuck_action":"%s",/.test(scriptWithoutActionLeg),
+    false,
+    'stripping the stuck_action leg from the record must flip the shape key: the positive pin above is what holds the doc to the record',
+  );
+});
+
 test('the README runbooks table indexes the stuck-queued row with its unwired state', () => {
   const row = readme
     .split('\n')
