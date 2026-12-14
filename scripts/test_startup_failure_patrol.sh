@@ -2422,14 +2422,15 @@ make_stub_gh_audit "$audit_atbase_dir" \
   "$audit_no_allclear_comments" \
   "$audit_no_allclear_comments" \
   "$audit_no_allclear_comments"
+audit_atbase_summary_file="$audit_atbase_dir/step-summary.md"
 output=$(GH="$audit_atbase_dir/gh" REPOSITORY="kubestellar/console-marketplace" \
-  "$SCRIPT" audit-tracker-closes 2>&1)
+  GITHUB_STEP_SUMMARY="$audit_atbase_summary_file" "$SCRIPT" audit-tracker-closes 2>&1)
 code=$?
 assert_exit_code "audit-tracker-closes at-baseline exit" 0 "$code"
 assert_contains "audit-tracker-closes at-baseline record" 'BURST_TRACKER_CLOSE_AUDIT_SUMMARY: {"level":"warn","status":"violations","trackers":5,"violations":2,"baseline":2,"breach":0}' "$output"
 assert_contains "audit-tracker-closes at-baseline verdict lines unchanged" "#1185 closed 2026-12-08T01:56:56Z: VIOLATION" "$output"
-assert_contains "audit-tracker-closes at-baseline table baseline row" "| Settled-violation baseline | 2 |" "$output"
-assert_contains "audit-tracker-closes at-baseline table breach row" "| New violations (breach) | 0 |" "$output"
+assert_contains "audit-tracker-closes at-baseline table baseline row" "| Settled-violation baseline | 2 |" "$(cat "$audit_atbase_summary_file")"
+assert_contains "audit-tracker-closes at-baseline table breach row" "| New violations (breach) | 0 |" "$(cat "$audit_atbase_summary_file")"
 
 # A fresh breach (issue #1365's event class): a THIRD uncontracted bot
 # close - the one event the mode exists to catch - reads breach 1 at
@@ -2444,13 +2445,14 @@ make_stub_gh_audit "$audit_breach_dir" \
   "$audit_no_allclear_comments" \
   "$audit_no_allclear_comments" \
   "$audit_no_allclear_comments"
+audit_breach_summary_file="$audit_breach_dir/step-summary.md"
 output=$(GH="$audit_breach_dir/gh" REPOSITORY="kubestellar/console-marketplace" \
-  "$SCRIPT" audit-tracker-closes 2>&1)
+  GITHUB_STEP_SUMMARY="$audit_breach_summary_file" "$SCRIPT" audit-tracker-closes 2>&1)
 code=$?
 assert_exit_code "audit-tracker-closes fresh-breach exit" 0 "$code"
 assert_contains "audit-tracker-closes fresh-breach record" 'BURST_TRACKER_CLOSE_AUDIT_SUMMARY: {"level":"error","status":"violations","trackers":3,"violations":3,"baseline":2,"breach":1}' "$output"
 assert_contains "audit-tracker-closes fresh-breach verdict names the new close" "#1301 closed 2026-12-14T09:00:00Z: VIOLATION" "$output"
-assert_contains "audit-tracker-closes fresh-breach table breach row" "| New violations (breach) | 1 |" "$output"
+assert_contains "audit-tracker-closes fresh-breach table breach row" "| New violations (breach) | 1 |" "$(cat "$audit_breach_summary_file")"
 
 # Below baseline (the ratchet-down direction): a census of ONE
 # violation against the committed TWO is the recorded state getting
