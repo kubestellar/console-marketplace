@@ -111,13 +111,20 @@ The `registry.json` file is the source of truth for the marketplace UI. Each ent
 | `name` | string | Display name |
 | `description` | string | Short description (1-2 sentences) |
 | `author` | string | GitHub username or org |
+| `authorGithub` | string? | GitHub username when a human authored the submission; drives the author badge and recognition score (see the attribution rule in [CONTRIBUTING.md](CONTRIBUTING.md)) |
 | `version` | string | Semver version |
-| `screenshot` | string? | URL to a screenshot image |
+| `sha256` | string | SHA-256 digest (64 lowercase hex chars) of the file `downloadUrl` points at. Mandatory: Console's installer refuses to install without it (`MissingIntegrityError`) |
+| `screenshot` | string? | URL to a screenshot image. Never used in this repository: no entry has ever carried it. For dashboards, add a `screenshot.png` next to the asset instead (see [CONTRIBUTING.md](CONTRIBUTING.md)); the Console UI renders this field only if a future entry sets it |
 | `downloadUrl` | string | URL to the JSON file |
 | `tags` | string[] | Searchable tags |
 | `cardCount` | number | Number of cards (0 for themes) |
 | `type` | string | One of: `dashboard`, `card-preset`, `theme` |
 | `themeColors` | string[]? | Preview hex colors for theme items |
+| `status` | string? | One of: `available`, `help-wanted`. Drives the help-wanted card styling and the Get-involved lane |
+| `cncfProject` | object? | `{ maturity: graduated \| incubating, category: string, website?: string }`. Drives the CNCF badge and the category filter chip |
+| `difficulty` | string? | One of: `beginner`, `intermediate`, `advanced`. Drives the difficulty badge color |
+| `skills` | string[]? | Skill names shown as the skills pill row on help-wanted entries |
+| `issueUrl` | string? | GitHub issue URL the Get-involved link opens (must point at a `kubestellar/*` repository issue) |
 
 ## Content Formats
 
