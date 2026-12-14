@@ -457,10 +457,17 @@ Before submitting, verify the following in a running Console:
 
 PRs that touch `registry.json`, `dashboards/**`, `presets/**`, `card-presets/**`, `themes/**`, or `scripts/**` trigger CI validation.
 
-Current checks include:
+Current checks include (with the path filters that decide whether a given PR runs them):
 
-- **Validate JSON** (`.github/workflows/validate-json.yml`)
-- **Marketplace Quality Gate** (`.github/workflows/marketplace-quality.yml`)
+- **Validate JSON** (`.github/workflows/validate-json.yml`) — every PR
+- **Marketplace Quality Gate** (`.github/workflows/marketplace-quality.yml`) — every PR; runs `validate_marketplace.py --mode static`
+- **Python Unit Tests** (`.github/workflows/python-unit-tests.yml`) — `scripts/**`, `tests/**`, registry/asset paths, `runbooks/**`, `README.md`, `.github/**`; runs pytest, the two shell suites (`scripts/test_apply-branch-protection.sh`, `scripts/test_startup_failure_patrol.sh`), and the node drift suites with a hard 100% coverage gate over `scripts/**`
+- **TypeScript Unit Tests** (`.github/workflows/ts-unit-tests.yml`) — `web/src/**` and the shared config files
+- **JSON Fuzzing** (`.github/workflows/fuzz.yml`) — every PR, plus a weekly schedule
+- **Card Test Coverage Check** (`.github/workflows/card-test-coverage-check.yml`) — `web/src/components/cards/**` and the coverage gate's own scripts
+- **Lint Workflows** (`.github/workflows/actionlint.yml`) — `.github/workflows/**` only
+- **Shellcheck** (`.github/workflows/shellcheck.yml`) — `scripts/**.sh` and the workflow file itself. Phase 1 advisory per the ruling recorded on [#1356](https://github.com/kubestellar/console-marketplace/issues/1356) (the job carries `continue-on-error: true`, so findings annotate the PR without blocking it); the ShellCheck version is pinned at `v0.11.0` with `severity: warning`, and the tree is clean at that pin
+- **CodeQL Analysis** (`.github/workflows/codeql.yml`) — every PR plus a weekly scheduled security scan
 
 Run the local validation commands above before you open the PR so CI findings are limited to genuine review issues.
 
