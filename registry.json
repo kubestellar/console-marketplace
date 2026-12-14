@@ -1,6 +1,6 @@
 {
   "version": "2.0.0",
-  "updatedAt": "2026-12-13T08:38:44Z",
+  "updatedAt": "2026-12-14T23:50:00Z",
   "items": [
     {
       "id": "sre-overview",
@@ -53,6 +53,23 @@
       "cardCount": 5,
       "type": "dashboard",
       "sha256": "3d884c6340fb9375c4ad30b233da0d333275d21da98e05ab9fa90e719240ddf6"
+    },
+    {
+      "id": "gpu-reservations",
+      "name": "GPU Reservations",
+      "description": "GPU allocation and utilization across clusters: fleet overview, health, inventory, utilization ratio, usage trend, and per-pod workload assignments.",
+      "author": "kubestellar",
+      "authorGithub": "clubanderson",
+      "version": "1.0.0",
+      "downloadUrl": "https://raw.githubusercontent.com/kubestellar/console-marketplace/main/dashboards/gpu-reservations/dashboard.json",
+      "tags": [
+        "gpu",
+        "monitoring",
+        "capacity"
+      ],
+      "cardCount": 6,
+      "type": "dashboard",
+      "sha256": "146dca4fff34f5911ee64d1e21badb52b3b2afecd6e87281450ca7ce735cf74d"
     }
   ],
   "presets": [
