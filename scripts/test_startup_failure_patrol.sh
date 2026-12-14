@@ -207,9 +207,13 @@
 #        `%`, `:`, `/`): a branch name carrying `&head=` cannot inject
 #        a second head= key (GitHub's last-wins) and steer the
 #        classifier to another PR - the built URL carries %26 and the
-#        run still counts; and a DEAD first resolution query's stderr
-#        reaches the log before the retry's redirect truncates the
-#        shared scratch file (the recovery's own failure arm too);
+#        run still counts, and the fixture's injected-target arm is
+#        itself probed live in both directions (an under-encoded URL
+#        routes through it, the encoded one does not - a quoted case
+#        pattern would kill the arm silently); and a DEAD first
+#        resolution query's stderr reaches the log before the retry's
+#        redirect truncates the shared scratch file (the recovery's
+#        own failure arm too);
 #    u4. a zero count is a clean window: exit 0, status=clean;
 #    u5. a failed candidates query is fatal (exit 1), prints NO count
 #        line, and the diagnostic names the repo, the status filter
@@ -3189,7 +3193,12 @@ for arg in "$@"; do
     # count. The arm matches only a raw-ampersand split (`&head=`
     # after a bare segment), never the %26-encoded single key the
     # fixed script builds - the count assertion fails if it matches.
-    'repos/*/pulls?head=*&head='*)
+    # The first pattern segment stays UNQUOTED and escapes the `&`
+    # with a backslash: quoting it would make the interior `*` and
+    # `?` literal in the case pattern and the arm could match no URL
+    # at all (a dead discriminator that silently stops proving the
+    # under-encoded form still counts - the PR #1350 review finding).
+    repos/*/pulls?head=*\&head=*)
       printf '1360\t1e15894c0c1f9f1d2b6b9b9c3b6ef21a49b5a65a\t2026-12-13T10:00:00Z\n'
       exit 0 ;;
     repos/*/pulls?head=*)
@@ -3218,6 +3227,31 @@ assert_contains "merged-fork-unvalidated ampersand-branch head is %26-encoded" \
   "pulls?head=somefork%3Azz%26head%3Dkubestellar%253Aguide-x&state=all&per_page=10" "$inject_argv"
 assert_not_contains "merged-fork-unvalidated ampersand-branch argv carries no raw ampersand in the head value" \
   "head=somefork%3Azz&" "$inject_argv"
+# The injected-target arm above must be a LIVE discriminator, not
+# dead quoting: this repo's fixture previously carried the first
+# pattern segment single-quoted, which makes the interior `*` and
+# `?` literal in a case pattern so the arm matches no URL at all and
+# the still-counts assertion above cannot distinguish an encoded
+# build from an under-encoded one. Driving the same stub against an
+# UNDER-ENCODED argv (a raw `&head=` second key, the shape the
+# encoder must never emit) must route through the injected-target
+# arm, resolve PR 1360 at its merged head and SUPPRESS the count -
+# the exact steering the %26 encoding exists to prevent. If this
+# assertion fails, the discriminator arm went dead again.
+inject_probe_argv='api repos/kubestellar/console-marketplace/pulls?head=somefork%3Azz&head=kubestellar%3Aguide-x&state=all&per_page=10 -H Accept:application/vnd.github+json'
+printf '%s\n' "$inject_probe_argv" > "$stub_unval_inject/gh.argv.4"
+inject_probe_out="$("$stub_unval_inject/gh" api \
+  'repos/kubestellar/console-marketplace/pulls?head=somefork%3Azz&head=kubestellar%3Aguide-x&state=all&per_page=10' \
+  -H 'Accept:application/vnd.github+json' 2>&1)"
+assert_contains "u17 steering arm answers the under-encoded URL" "1360" "$inject_probe_out"
+inject_dead_out="$("$stub_unval_inject/gh" api \
+  'repos/kubestellar/console-marketplace/pulls?head=somefork%3Azz%26head%3Dkubestellar%253Aguide-x&state=all&per_page=10' \
+  -H 'Accept:application/vnd.github+json' 2>&1)"
+assert_not_contains "u17 steering arm stays silent for the encoded URL" "1360" "$inject_dead_out"
+# The stub's answer routes the classifier: driving the full mode with
+# the under-encoded argv hand-loaded as the fork-recovery answer
+# suppresses the count (the steering path the arm simulates).
+rm -f "$stub_unval_inject"/gh.argv.*
 
 # u17b: the ampersand branch with BOTH queries dead (the recovery's
 # own failure) - the diagnostic stderr of the DEAD first query must
