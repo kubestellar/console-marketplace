@@ -470,7 +470,14 @@ write `action=comment`/`action=issue` ahead of the exit each precedes,
 and the `Write patrol outcome record` step binds `STUCK_ACTION` from
 the stuck step's output (a step that failed before publishing maps to
 `query_error`, a skipped step stays `unknown`, so no path reads a
-measured window as `none` by absence).
+measured window as `none` by absence). The summary step also refuses
+incoherent pairs (the option-A gate, the kubestellar-mcp #1595 shape):
+a `clean` window must carry `stuck_action: none`, a `stuck` window
+must carry a filing action (never `none` - the arm that measured a
+zombie always files), and a `query_error` window never carries a
+measured action, because the dead query cannot have filed. The
+refusal fires after the record line is emitted, so the rejected pair
+stays grep-able while the step reds.
 
 ### Detecting it manually
 

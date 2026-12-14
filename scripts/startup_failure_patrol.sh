@@ -1360,6 +1360,23 @@ EOF4
     if [ "$stuck_action" = "query_error" ]; then
       level='error'
     fi
+    # The status/action pair coherence (issue #1335's option-A gate,
+    # the mcp #1595 shape): a measured stuck_status pins what its
+    # arm's action leg may say, because the workflow writes
+    # stuck_action on the exit path its measurement selected - a
+    # clean window only reaches the branch that filed nothing
+    # (none), and a stuck window always reaches a filing branch
+    # (never none: the arm that measured a stuck window and did
+    # nothing about it is the invisible-action shape this record
+    # exists to prevent). An unknown status keeps any action (the
+    # unbound-measurement case the fallback arms deliver), the same
+    # one-sided rule every fallback leg carries. A query_error
+    # status (the dead-query arm the workflow's outcome mapping
+    # produces) pairs with unknown or query_error, never with a
+    # measured action: the dead query cannot have filed. The refusal
+    # lands after the record is emitted (the same emit-first contract
+    # the other refusal arms carry), so the rejected pair stays
+    # grep-able.
     action="${PATROL_ACTION:-unknown}"
     printf 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"%s","status":"%s","run_count":"%s","stuck_status":"%s","stuck_run_count":"%s","stuck_action":"%s","lookback_hours":"%s","action":"%s","repository":"%s"}\n' \
       "$level" "$status" "$(json_escape "$RUN_COUNT")" \
@@ -1380,6 +1397,23 @@ EOF4
 | Action | ${action} |"
     write_step_summary "$summary_table"
     if [ "$status" != "pass" ] && [ "$status" != "burst" ]; then
+      exit 1
+    fi
+    # The pair-coherence refusals (the arms the comment block above
+    # the record describes): each fires only when its measurement leg
+    # is bound, so an unknown status or action never trips one. They
+    # run before the bare status/action query_error exits so the
+    # refusal message names the broken pair, not only the dead leg.
+    if [ "$stuck_status" = "clean" ] && [ "$stuck_action" != "unknown" ] && [ "$stuck_action" != "none" ]; then
+      echo "startup_failure_patrol.sh: patrol-summary: a clean STUCK_STATUS requires STUCK_ACTION none or unknown (got '${stuck_action}')" >&2
+      exit 1
+    fi
+    if [ "$stuck_status" = "stuck" ] && [ "$stuck_action" = "none" ]; then
+      echo "startup_failure_patrol.sh: patrol-summary: a stuck STUCK_STATUS requires a filing STUCK_ACTION, not none (got '${stuck_action}')" >&2
+      exit 1
+    fi
+    if [ "$stuck_status" = "query_error" ] && [ "$stuck_action" != "unknown" ] && [ "$stuck_action" != "query_error" ]; then
+      echo "startup_failure_patrol.sh: patrol-summary: a query_error STUCK_STATUS requires STUCK_ACTION unknown or query_error, never a measured action (got '${stuck_action}')" >&2
       exit 1
     fi
     if [ "$stuck_status" = "query_error" ]; then

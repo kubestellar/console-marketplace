@@ -2067,6 +2067,71 @@ output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
   "$SCRIPT" patrol-summary 2>&1)
 assert_contains "patrol-summary table stuck action row bound" "| Stuck arm action | comment |" "$(cat "$ps_summary_file")"
 
+# The status/action pair coherence (issue #1335's option-A gate, the
+# mcp #1595 shape): a measured stuck_status pins what its arm's action
+# leg may say, because the workflow writes stuck_action on the exit
+# path its measurement selected. Each refusal fires only when both
+# legs are bound, so an unknown status or action never trips one - and
+# the record is still emitted before the exit, so the rejected pair
+# stays grep-able (the emit-first contract every refusal arm carries).
+
+# A clean window cannot carry a filing action: the clean branch only
+# reaches the arm that filed nothing.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="clean" STUCK_RUN_COUNT="0" STUCK_ACTION="comment" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary clean-with-filing-action exit" 1 "$code"
+assert_contains "patrol-summary clean-with-filing-action record still emitted" \
+  '"stuck_status":"clean","stuck_run_count":"0","stuck_action":"comment"' "$output"
+assert_contains "patrol-summary clean-with-filing-action refusal" \
+  "a clean STUCK_STATUS requires STUCK_ACTION none or unknown (got 'comment')" "$output"
+
+# A stuck window cannot carry none: the arm that measured a zombie
+# always files (the invisible-action shape this record exists to
+# prevent is exactly a stuck window recorded as a did-nothing).
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="stuck" STUCK_RUN_COUNT="2" STUCK_ACTION="none" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary stuck-with-none-action exit" 1 "$code"
+assert_contains "patrol-summary stuck-with-none-action refusal" \
+  "a stuck STUCK_STATUS requires a filing STUCK_ACTION, not none (got 'none')" "$output"
+
+# A dead stuck query cannot have filed: the workflow's outcome mapping
+# produces query_error on the failed-before-publishing arm, and that
+# arm never reaches a filing branch, so a measured action beside a
+# query_error status is a broken hand-off.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="query_error" STUCK_RUN_COUNT="unknown" STUCK_ACTION="comment" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary query-error-with-measured-action exit" 1 "$code"
+assert_contains "patrol-summary query-error-with-measured-action refusal" \
+  "a query_error STUCK_STATUS requires STUCK_ACTION unknown or query_error, never a measured action (got 'comment')" "$output"
+
+# The coherent pairs all still pass: the clean/none, stuck/comment,
+# stuck/issue, and query_error/query_error pairs the workflow's real
+# branches produce, plus the unknown-status fallback keeping any
+# action (the unbound-measurement case).
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="clean" STUCK_RUN_COUNT="0" STUCK_ACTION="none" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary coherent clean/none exit" 0 "$code"
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="query_error" STUCK_RUN_COUNT="unknown" STUCK_ACTION="query_error" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary coherent query_error/query_error exit" 1 "$code"
+assert_not_contains "patrol-summary coherent query_error pair does not fire the coherence refusal" \
+  "never a measured action (got 'query_error')" "$output"
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="unknown" STUCK_ACTION="comment" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary unknown status keeps any action exit" 0 "$code"
+
 # --- liveness-summary (issue #1281, the liveness job's outcome record) ---
 # The structured outcome record every liveness-job run leaves behind:
 # the one-line SCHEDULED_LIVENESS_SUMMARY JSON record on stdout plus
