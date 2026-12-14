@@ -464,11 +464,13 @@ kubestellar/console#25765). Read `stuck_status: stuck` together with
 `stuck_action`: a stuck window with `stuck_action: unknown` means the
 action binding is missing from the workflow's summary step (a wiring
 gap, not a did-nothing), while `stuck_action: comment`/`issue` is the
-filing itself recorded. The workflow half - the stuck step's branches
-writing the `STUCK_ACTION` output and the summary step binding it -
-remains for a workflows-capable lane; until it lands the leg reads
-`unknown` on every run, which is the honest not-bound reading, never
-`none`.
+filing itself recorded. The workflow half is wired: the stuck step's
+clean branch writes `action=none`, the comment and issue branches
+write `action=comment`/`action=issue` ahead of the exit each precedes,
+and the `Write patrol outcome record` step binds `STUCK_ACTION` from
+the stuck step's output (a step that failed before publishing maps to
+`query_error`, a skipped step stays `unknown`, so no path reads a
+measured window as `none` by absence).
 
 ### Detecting it manually
 
