@@ -27,17 +27,30 @@
 // not today): this gate is what makes every future landing honest while
 // the split waits, and what holds the three sites together through it.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 
 const script = readFileSync(
   new URL('../scripts/startup_failure_patrol.sh', import.meta.url),
   'utf8',
 );
-const suite = readFileSync(
-  new URL('../scripts/test_startup_failure_patrol.sh', import.meta.url),
-  'utf8',
-);
+// The suite after the #1382 split: the harness
+// (scripts/test_startup_failure_patrol.sh) sources every part in
+// scripts/patrol-suite/*.test.sh, so the suite text the invocation
+// pin needs is the harness plus all parts - exactly the text the
+// pre-split flat file held.
+const suite = [
+  readFileSync(
+    new URL('../scripts/test_startup_failure_patrol.sh', import.meta.url),
+    'utf8',
+  ),
+  ...readdirSync(new URL('../scripts/patrol-suite/', import.meta.url))
+    .filter((f) => f.endsWith('.test.sh'))
+    .sort()
+    .map((f) =>
+      readFileSync(new URL(`../scripts/patrol-suite/${f}`, import.meta.url), 'utf8'),
+    ),
+].join('\n');
 
 // ── Derivation 1: the arm set from the dispatch block ──
 

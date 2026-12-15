@@ -1,0 +1,368 @@
+# patrol-summary section of the startup-failure patrol regression suite,
+# split from scripts/test_startup_failure_patrol.sh by issue #1382 (the
+# #1379 Option A follow-up). SOURCED by the harness in
+# scripts/test_startup_failure_patrol.sh: it shares the harness's
+# accumulator (record_pass/record_fail), its stub helpers
+# (make_stub_gh and friends) and its work_dir cleanup trap; it must
+# never be executed standalone. The assertions below moved verbatim.
+# --- patrol-summary (the #1238 folded finding, console-kb spec 8 port) ---
+# The structured outcome record every patrol run leaves behind: the
+# one-line STARTUP_FAILURE_PATROL_SUMMARY JSON record on stdout plus
+# the $GITHUB_STEP_SUMMARY table when that variable is set. PATROL_STATUS
+# keys the record; a query_error exits 1 AFTER the record is emitted, so
+# a dead query can never read as a clean window.
+
+# The pass record: level info, the run count and window echoed, and the
+# table written to $GITHUB_STEP_SUMMARY (not stdout).
+# shellcheck shell=bash
+# shellcheck disable=SC2154  # work_dir, SCRIPT, REPO_ROOT, the record_*
+# and assert_* helpers and the make_*_stub_gh factories come from
+# scripts/test_startup_failure_patrol.sh, which sources this file; a
+# part cannot be linted or run standalone.
+ps_summary_file="$work_dir/patrol-summary.md"
+rm -f "$ps_summary_file"
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" PATROL_ACTION="clean_window" GITHUB_STEP_SUMMARY="$ps_summary_file" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary pass exit" 0 "$code"
+assert_contains "patrol-summary pass record" 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"info","status":"pass","run_count":"0","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","lookback_hours":"26","action":"clean_window","repository":"kubestellar/console-marketplace"}' "$output"
+assert_not_contains "patrol-summary pass table not on stdout" "## Startup Failure Patrol" "$output"
+assert_contains "patrol-summary table written to step summary" "## Startup Failure Patrol" "$(cat "$ps_summary_file")"
+assert_contains "patrol-summary table status row" "| Status | pass |" "$(cat "$ps_summary_file")"
+assert_contains "patrol-summary table runs row" "| Runs in window | 0 |" "$(cat "$ps_summary_file")"
+assert_contains "patrol-summary table stuck status row" "| Stuck-queued status | unknown |" "$(cat "$ps_summary_file")"
+assert_contains "patrol-summary table stuck count row" "| Runs stuck queued | unknown |" "$(cat "$ps_summary_file")"
+assert_contains "patrol-summary table action row" "| Action | clean_window |" "$(cat "$ps_summary_file")"
+
+# The burst record: level info, status burst, exit 0 (a detected burst
+# marks the incident, not a patrol failure).
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="burst" RUN_COUNT="7" PATROL_ACTION="comment" "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary burst exit" 0 "$code"
+assert_contains "patrol-summary burst record" '"status":"burst"' "$output"
+assert_contains "patrol-summary burst run count" '"run_count":"7"' "$output"
+assert_contains "patrol-summary burst action" '"action":"comment"' "$output"
+
+# Without GITHUB_STEP_SUMMARY the table falls back to stdout (the
+# step_summary_io.py write_step_summary rule). The Actions runner sets
+# the variable for every step, so the test unsets it explicitly - the
+# local-run behavior the fallback exists for.
+output=$(env -u GITHUB_STEP_SUMMARY REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="burst" RUN_COUNT="7" PATROL_ACTION="issue" "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary no-step-summary exit" 0 "$code"
+assert_contains "patrol-summary table on stdout without env" "## Startup Failure Patrol" "$output"
+
+# The query_error record: emitted first, then exit 1, with the literal
+# unknown run count so the record can never be read as a clean zero.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="query_error" RUN_COUNT="unknown" "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary query_error exit" 1 "$code"
+assert_contains "patrol-summary query_error record" '"level":"error","status":"query_error"' "$output"
+assert_contains "patrol-summary query_error unknown count" '"run_count":"unknown"' "$output"
+
+# An unexpected status value is treated as query_error, never as pass.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="weird" RUN_COUNT="3" "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary bad status exit" 1 "$code"
+assert_contains "patrol-summary bad status reads as query_error" '"status":"query_error"' "$output"
+
+# PATROL_ACTION defaults to unknown.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" RUN_COUNT="0" "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary default action exit" 0 "$code"
+assert_contains "patrol-summary default action" '"action":"unknown"' "$output"
+
+# --- the run-wide action leg's vocabulary and coherence arms (the
+# fold on #1375, the kb #4238 class port; the stuck arm's #1335 arms
+# generalized to the run-wide leg) ---
+# A typo'd binding (a value no workflow step writes) maps to
+# query_error: the record is emitted with level error and the action
+# leg reading query_error, then the step exits 1 naming the pair.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" RUN_COUNT="0" \
+  PATROL_ACTION="comet" "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary typo action exit" 1 "$code"
+assert_contains "patrol-summary typo action record" '"level":"error","status":"pass"' "$output"
+assert_contains "patrol-summary typo action maps to query_error" '"action":"query_error"' "$output"
+assert_contains "patrol-summary typo action refusal names the pair" \
+  "a pass status requires PATROL_ACTION none, clean_window or unknown (got 'query_error')" "$output"
+
+# A pass window refuses the filing actions: the burst arm's clean
+# window only reaches the clean_window/none branches, so a filing
+# action paired with pass is a crossed pair (a broken hand-off
+# between the workflow's branches, not a state any wired run
+# produces).
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" RUN_COUNT="0" \
+  PATROL_ACTION="issue" "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary pass+filing refused exit" 1 "$code"
+assert_contains "patrol-summary pass+issue refused" \
+  "a pass status requires PATROL_ACTION none, clean_window or unknown (got 'issue')" "$output"
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" RUN_COUNT="0" \
+  PATROL_ACTION="comment" "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary pass+comment refused exit" 1 "$code"
+assert_contains "patrol-summary pass+comment refused" \
+  "a pass status requires PATROL_ACTION none, clean_window or unknown (got 'comment')" "$output"
+
+# A burst window refuses none: the arm that measured a burst always
+# files (comment on the existing tracker or issue for a new one -
+# there is no third branch), so burst+none is the invisible-filing
+# shape #1335 filed for the stuck arm, on the run-wide leg.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="burst" RUN_COUNT="3" \
+  PATROL_ACTION="none" "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary burst+none refused exit" 1 "$code"
+assert_contains "patrol-summary burst+none refused" \
+  "a burst status requires a filing PATROL_ACTION, not none (got 'none')" "$output"
+
+# A query_error status refuses a measured action: the dead list
+# query cannot have filed.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="query_error" RUN_COUNT="unknown" \
+  PATROL_ACTION="issue" "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary query_error+measured refused exit" 1 "$code"
+assert_contains "patrol-summary query_error+measured refused" \
+  "a query_error status requires PATROL_ACTION unknown or query_error, never a measured action (got 'issue')" "$output"
+
+# The accepted pairs stay accepted: every pair the burst arm's step
+# gating produces exits 0 (pass+none, pass+clean_window, burst+comment,
+# burst+issue; unknown keeps every status).
+for pair in "pass none" "pass clean_window" "pass unknown" "burst comment" "burst issue" "burst unknown"; do
+  set -- $pair
+  output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="$1" RUN_COUNT="0" \
+    PATROL_ACTION="$2" "$SCRIPT" patrol-summary 2>&1)
+  code=$?
+  assert_exit_code "patrol-summary accepted pair $1+$2 exit" 0 "$code"
+done
+
+# Missing required env vars exit 1 with the required-env-var message.
+output=$(REPOSITORY="kubestellar/console-marketplace" RUN_COUNT="0" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary missing status exit" 1 "$code"
+assert_contains "patrol-summary missing status message" "missing required env var PATROL_STATUS" "$output"
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary missing count exit" 1 "$code"
+assert_contains "patrol-summary missing count message" "missing required env var RUN_COUNT" "$output"
+
+# The two-leg record (issue #1317, the console #25736 class): one patrol
+# run measures BOTH windows - the burst window (list-runs) and the
+# run-that-never-starts window (the stuck step) - so the record carries
+# the stuck legs too, and a detected stuck window can never read as a
+# passing patrol in the one grep-able line.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="clean" STUCK_RUN_COUNT="0" "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary stuck-clean exit" 0 "$code"
+assert_contains "patrol-summary stuck-clean status leg" '"stuck_status":"clean"' "$output"
+assert_contains "patrol-summary stuck-clean count leg" '"stuck_run_count":"0"' "$output"
+# The stuck legs sit after run_count and before lookback_hours: burst
+# window first, stuck window second.
+assert_contains "patrol-summary stuck legs ordered after run_count" \
+  '"run_count":"0","stuck_status":"clean","stuck_run_count":"0","stuck_action":"unknown","lookback_hours"' "$output"
+# The stuck action leg sits inside the same stuck block, after
+# stuck_run_count and before lookback_hours: measurement legs first,
+# action last, the same order the burst window's status/count/action
+# triple carries.
+assert_contains "patrol-summary stuck action ordered after the stuck legs" \
+  '"stuck_status":"clean","stuck_run_count":"0","stuck_action":"unknown","lookback_hours"' "$output"
+
+# The absent-measurement default: a caller binding no stuck env gets
+# unknown/unknown, never clean/0. This is the arm that keeps a future
+# workflow edit dropping the stuck bindings from silently reading as an
+# all-clear.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" "$SCRIPT" patrol-summary 2>&1)
+assert_contains "patrol-summary absent stuck status defaults unknown" '"stuck_status":"unknown"' "$output"
+assert_contains "patrol-summary absent stuck count defaults unknown" '"stuck_run_count":"unknown"' "$output"
+assert_not_contains "patrol-summary absent stuck env never reads clean" '"stuck_status":"clean"' "$output"
+
+# The additive-only exact field set: a caller binding no stuck env gets
+# the previous exact record plus the two unknown defaults - the byte-level
+# pin that no other field moved.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" PATROL_ACTION="clean_window" "$SCRIPT" patrol-summary 2>&1)
+assert_contains "patrol-summary additive record keeps every previous field" \
+  'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"info","status":"pass","run_count":"0","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","lookback_hours":"26","action":"clean_window","repository":"kubestellar/console-marketplace"}' "$output"
+
+# A detected stuck window: status stuck is an info-level incident marker
+# that exits 0 - the alarm exit belongs to the stuck step that filed the
+# tracker, the same polarity a detected burst carries.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="stuck" STUCK_RUN_COUNT="3" "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary detected-stuck exit" 0 "$code"
+assert_contains "patrol-summary detected-stuck is info level" '"level":"info"' "$output"
+assert_contains "patrol-summary detected-stuck status leg" '"stuck_status":"stuck"' "$output"
+assert_contains "patrol-summary detected-stuck count leg" '"stuck_run_count":"3"' "$output"
+
+# A stuck query_error: the record level goes error and the mode exits 1,
+# so the if: always() summary step never washes the stuck step's red out.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="query_error" STUCK_RUN_COUNT="unknown" "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary stuck query_error exit" 1 "$code"
+assert_contains "patrol-summary stuck query_error level" '"level":"error"' "$output"
+assert_contains "patrol-summary stuck query_error status leg" '"stuck_status":"query_error"' "$output"
+
+# An invalid stuck vocabulary is refused as query_error, never as pass.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="weird" STUCK_RUN_COUNT="2" "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary invalid stuck status exit" 1 "$code"
+assert_contains "patrol-summary invalid stuck status reads as query_error" '"stuck_status":"query_error"' "$output"
+assert_contains "patrol-summary invalid stuck status level" '"level":"error"' "$output"
+
+# Both new table rows, following Runs in window.
+ps_summary_file="$work_dir/patrol-summary-stuck.md"
+rm -f "$ps_summary_file"
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="stuck" STUCK_RUN_COUNT="4" GITHUB_STEP_SUMMARY="$ps_summary_file" \
+  "$SCRIPT" patrol-summary 2>&1)
+assert_contains "patrol-summary table stuck status row bound" "| Stuck-queued status | stuck |" "$(cat "$ps_summary_file")"
+assert_contains "patrol-summary table stuck count row bound" "| Runs stuck queued | 4 |" "$(cat "$ps_summary_file")"
+
+# The stuck arm's action leg (issue #1335, the console #25766 class):
+# the burst arm's PATROL_ACTION cannot speak for the stuck arm, whose
+# steps in the workflow write no action, so a run that detected a
+# zombie and filed or commented on the stuck tracker recorded action
+# "none" one second after doing it. STUCK_ACTION names what the stuck
+# arm's own branch did, exactly as the console sibling's landed
+# stuck_action leg does (console #25766, landed through #25765).
+
+# The filing is recorded: a stuck window with a bound STUCK_ACTION
+# comment carries that action on its own leg, at info level, exit 0 -
+# the whole point of the leg. Before the leg existed this run recorded
+# action "none" while its own comment sat on the tracker.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="stuck" STUCK_RUN_COUNT="2" STUCK_ACTION="comment" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary stuck-filing exit" 0 "$code"
+assert_contains "patrol-summary stuck-filing is info level" '"level":"info"' "$output"
+assert_contains "patrol-summary stuck-filing action leg" '"stuck_action":"comment"' "$output"
+assert_contains "patrol-summary stuck-filing keeps the burst action leg" '"action":"unknown"' "$output"
+
+# The issue filing arm: the create branch records "issue", the same
+# vocabulary the burst arm's PATROL_ACTION uses for its create branch.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="stuck" STUCK_RUN_COUNT="2" STUCK_ACTION="issue" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary stuck-issue-filing exit" 0 "$code"
+assert_contains "patrol-summary stuck-issue-filing action leg" '"stuck_action":"issue"' "$output"
+
+# The measured-clean arm: the stuck step that found zero zombies and
+# filed nothing records "none", a measured did-nothing - distinct from
+# the absent binding's "unknown" below.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="clean" STUCK_RUN_COUNT="0" STUCK_ACTION="none" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary stuck-clean-action exit" 0 "$code"
+assert_contains "patrol-summary stuck-clean-action leg" '"stuck_action":"none"' "$output"
+assert_contains "patrol-summary stuck-clean-action is info level" '"level":"info"' "$output"
+
+# The absent-measurement default: no STUCK_ACTION bound means the
+# literal "unknown", never "none" - an absent binding cannot read as a
+# measured did-nothing (the same absent-measurement polarity the other
+# stuck legs carry). This is the arm the existing absent-stuck-env case
+# already exercises for the status/count legs; it holds for the action
+# leg too.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="stuck" STUCK_RUN_COUNT="1" \
+  "$SCRIPT" patrol-summary 2>&1)
+assert_contains "patrol-summary absent stuck action defaults unknown" '"stuck_action":"unknown"' "$output"
+assert_not_contains "patrol-summary absent stuck action never reads none" '"stuck_action":"none"' "$output"
+
+# An invalid vocabulary is refused as query_error, never recorded as a
+# pass: a typo'd workflow binding fails the step instead of emitting a
+# record nothing can interpret (the same refusal arm every status leg
+# carries).
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="stuck" STUCK_RUN_COUNT="1" STUCK_ACTION="filed" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary invalid stuck action exit" 1 "$code"
+assert_contains "patrol-summary invalid stuck action reads as query_error" '"stuck_action":"query_error"' "$output"
+assert_contains "patrol-summary invalid stuck action level" '"level":"error"' "$output"
+
+# The table row: the Summary-tab table carries the stuck arm's action
+# beside its measurement legs, so a reader of the rendered summary sees
+# what the run did about the stuck window, not only what it measured.
+ps_summary_file="$work_dir/patrol-summary-stuck-action.md"
+rm -f "$ps_summary_file"
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="stuck" STUCK_RUN_COUNT="2" STUCK_ACTION="comment" \
+  GITHUB_STEP_SUMMARY="$ps_summary_file" \
+  "$SCRIPT" patrol-summary 2>&1)
+assert_contains "patrol-summary table stuck action row bound" "| Stuck arm action | comment |" "$(cat "$ps_summary_file")"
+
+# The status/action pair coherence (issue #1335's option-A gate, the
+# mcp #1595 shape): a measured stuck_status pins what its arm's action
+# leg may say, because the workflow writes stuck_action on the exit
+# path its measurement selected. Each refusal fires only when both
+# legs are bound, so an unknown status or action never trips one - and
+# the record is still emitted before the exit, so the rejected pair
+# stays grep-able (the emit-first contract every refusal arm carries).
+
+# A clean window cannot carry a filing action: the clean branch only
+# reaches the arm that filed nothing.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="clean" STUCK_RUN_COUNT="0" STUCK_ACTION="comment" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary clean-with-filing-action exit" 1 "$code"
+assert_contains "patrol-summary clean-with-filing-action record still emitted" \
+  '"stuck_status":"clean","stuck_run_count":"0","stuck_action":"comment"' "$output"
+assert_contains "patrol-summary clean-with-filing-action refusal" \
+  "a clean STUCK_STATUS requires STUCK_ACTION none or unknown (got 'comment')" "$output"
+
+# A stuck window cannot carry none: the arm that measured a zombie
+# always files (the invisible-action shape this record exists to
+# prevent is exactly a stuck window recorded as a did-nothing).
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="stuck" STUCK_RUN_COUNT="2" STUCK_ACTION="none" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary stuck-with-none-action exit" 1 "$code"
+assert_contains "patrol-summary stuck-with-none-action refusal" \
+  "a stuck STUCK_STATUS requires a filing STUCK_ACTION, not none (got 'none')" "$output"
+
+# A dead stuck query cannot have filed: the workflow's outcome mapping
+# produces query_error on the failed-before-publishing arm, and that
+# arm never reaches a filing branch, so a measured action beside a
+# query_error status is a broken hand-off.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="query_error" STUCK_RUN_COUNT="unknown" STUCK_ACTION="comment" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary query-error-with-measured-action exit" 1 "$code"
+assert_contains "patrol-summary query-error-with-measured-action refusal" \
+  "a query_error STUCK_STATUS requires STUCK_ACTION unknown or query_error, never a measured action (got 'comment')" "$output"
+
+# The coherent pairs all still pass: the clean/none, stuck/comment,
+# stuck/issue, and query_error/query_error pairs the workflow's real
+# branches produce, plus the unknown-status fallback keeping any
+# action (the unbound-measurement case).
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="clean" STUCK_RUN_COUNT="0" STUCK_ACTION="none" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary coherent clean/none exit" 0 "$code"
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="query_error" STUCK_RUN_COUNT="unknown" STUCK_ACTION="query_error" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary coherent query_error/query_error exit" 1 "$code"
+assert_not_contains "patrol-summary coherent query_error pair does not fire the coherence refusal" \
+  "never a measured action (got 'query_error')" "$output"
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" STUCK_STATUS="unknown" STUCK_ACTION="comment" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary unknown status keeps any action exit" 0 "$code"

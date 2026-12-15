@@ -15,16 +15,14 @@
 // same change, so the remainder can never silently disappear again.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readPatrolScript } from './patrol_script_text.mjs';
 import test from 'node:test';
 
 const runbook = readFileSync(
   new URL('../runbooks/scheduled-scan-alert-gap/detector-classes.md', import.meta.url),
   'utf8',
 );
-const script = readFileSync(
-  new URL('../scripts/startup_failure_patrol.sh', import.meta.url),
-  'utf8',
-);
+const script = readPatrolScript();
 const workflow = readFileSync(
   new URL('../.github/workflows/startup-failure-patrol.yml', import.meta.url),
   'utf8',

@@ -23,16 +23,14 @@
 // script while the workflow still binds its env fails here too.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readPatrolScript } from './patrol_script_text.mjs';
 import test from 'node:test';
 
 const workflow = readFileSync(
   new URL('../.github/workflows/startup-failure-patrol.yml', import.meta.url),
   'utf8',
 );
-const script = readFileSync(
-  new URL('../scripts/startup_failure_patrol.sh', import.meta.url),
-  'utf8',
-);
+const script = readPatrolScript();
 
 // ── Parsing: split the workflow into top-level jobs ──
 // The workflow's jobs are two-space-indented keys under `jobs:`; a
