@@ -36,16 +36,18 @@ record's `status` leg is that failure's only grep-able observable.
 
 ## Current Status
 
-> **Script half landed** ([issue #1376](https://github.com/kubestellar/console-marketplace/issues/1376)'s
-> pushable half): [`scripts/lint_summary.py`](../scripts/lint_summary.py) computes
+> **Landed 2026-12-15, both halves** ([issue #1376](https://github.com/kubestellar/console-marketplace/issues/1376)):
+> [`scripts/lint_summary.py`](../scripts/lint_summary.py) computes
 > the record, is unit-tested in
 > [`tests/test_lint_summary.py`](../tests/test_lint_summary.py) at the repo's 100%
 > coverage gate, and is pinned by
 > [`tests/lint-summary-drift.test.mjs`](../tests/lint-summary-drift.test.mjs).
-> **The workflow half is not yet wired**: this lane's token cannot push
-> `.github/workflows/**` files, so the step text below waits for a
-> workflows-capable lane. The drift pins hold the unwired state in both
-> directions. The script can be run by hand in the meantime:
+> The `Lint observability summary` step is wired into both
+> `.github/workflows/actionlint.yml` and `.github/workflows/shellcheck.yml`
+> (landed by a workflows-capable lane; the exact step text is recorded in the
+> Applying the Fix section below), so every run of either workflow emits the
+> `LINT_SUMMARY:` line and the Summary-tab table. The drift pins hold the
+> wired state in both directions. The script can still be run by hand:
 >
 > ```bash
 > python3 scripts/lint_summary.py --job actionlint --status pass
@@ -56,8 +58,8 @@ record's `status` leg is that failure's only grep-able observable.
 
 - You want to know what a past lint run actually scanned (how many workflow files
   or shell scripts) and whether it passed, without opening the raw step log.
-- You are a workflows-capable lane or a maintainer landing the workflow half, and
-  want the exact step text as specced.
+- You are re-wiring or porting the summary step and want the exact step text as
+  landed (the Applying the Fix section is the record of what was applied).
 - You are watching the advisory shellcheck gate's Phase 2 flip (blocking) and want
   the record that makes a red advisory run visible in the log line itself.
 
@@ -98,10 +100,11 @@ Grep it from the log to get the verdict without reading the action's own output:
 gh run view --job <job-id> --log | grep 'LINT_SUMMARY:'
 ```
 
-## Applying the Fix (workflow wiring - not yet applied)
+## Applying the Fix (workflow wiring - landed 2026-12-15)
 
-Add one step to each workflow. For `.github/workflows/actionlint.yml`, add `id:
-lint` to the existing `rhysd/actionlint` step, then after it:
+The applied change added one step to each workflow. For
+`.github/workflows/actionlint.yml`, `id: lint` went on the existing
+`rhysd/actionlint` step, then after it:
 
 ```yaml
       - name: Lint observability summary
@@ -109,7 +112,7 @@ lint` to the existing `rhysd/actionlint` step, then after it:
         run: python3 scripts/lint_summary.py --job actionlint --status "${{ steps.lint.outcome == 'success' && 'pass' || 'fail' }}"
 ```
 
-For `.github/workflows/shellcheck.yml`, add `id: lint` to the existing
+For `.github/workflows/shellcheck.yml`, `id: lint` went on the existing
 `ludeeus/action-shellcheck` step, then after it:
 
 ```yaml
@@ -125,17 +128,19 @@ step's own outcome so the record can never disagree with the step conclusion. On
 advisory scan still records `status:"fail"` while the run stays green - the record
 is the failure's only grep-able observable.
 
-The `python-unit-tests.yml` `paths:` filters already cover this wiring: the
+The landing PR also extended both workflows' `paths:` filters with
+`scripts/lint_summary.py` and `scripts/step_summary_io.py` (the
+`check_workflow_paths.py` gate: a workflow that depends on a script must be
+re-triggered by edits to it and its transitive import), and the
+`python-unit-tests.yml` `paths:` filters already covered the wiring: the
 workflow files themselves are in the suite's paths (the `.github/**` entry), and
 `scripts/lint_summary.py` is covered by the `scripts/**` entry, so a PR landing
 either half runs the suites that pin them.
 
-This edit needs the `workflows` permission, which this lane's token does not
-carry; a workflows-capable lane (or a maintainer) applies it. When it lands, the
-drift pins in `tests/lint-summary-drift.test.mjs` flip with it in the same PR
-(the runbook's Current Status, SLO 24's mechanism column, and this caveat go
-together - the both-directions shape the funnel and merged-fork-unvalidated
-wiring-drift suites established).
+The drift pins in `tests/lint-summary-drift.test.mjs` flipped with the landing
+in the same PR (the runbook's Current Status, SLO 24's mechanism column, and
+the README row went together - the both-directions shape the funnel and
+merged-fork-unvalidated wiring-drift suites established).
 
 ## Verification
 

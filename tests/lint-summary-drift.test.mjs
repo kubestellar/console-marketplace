@@ -8,14 +8,17 @@
 //
 // These pins hold the script half, the docs and the workflow wiring state
 // together in BOTH directions (the funnel-guard-wiring-drift /
-// merged-fork-unvalidated-wiring-drift shape):
-//   - while the workflow step is absent, the runbook's Current Status and
-//     SLO 24 must keep saying the wiring half is NOT landed, and the by-hand
-//     invocation must stay documented (it is the record's only source);
-//   - when the step lands, these same pins fail until the runbook Status,
-//     SLO 24's mechanism column and this suite flip together in that PR,
-//     so the caveat can never silently outlive the wiring (or vice versa:
-//     a wiring claim with no step, the mirror reader dead-end).
+// merged-fork-unvalidated-wiring-drift shape). The workflow half landed
+// 2026-12-15 (a workflows-capable lane applied the runbook's
+// Applying-the-Fix step text verbatim and flipped every surface in the
+// same change), so the pins now hold the WIRED state:
+//   - both lint workflows must keep calling the script with the exact
+//     landed step shape (the `id: lint` outcome feed included), so the
+//     record can never disagree with the step conclusion;
+//   - no surface (the runbook's Current Status, SLO 24's mechanism
+//     column, the README row) may claim the wiring half is unlanded while
+//     the step is present - the mirror of the pre-landing shape, where a
+//     wiring claim with no step was the reader dead-end.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -93,65 +96,70 @@ test('the runbook carries the exact workflow step text for the applying lane', (
 
 // ── SLO 24 and the README index row ──
 
-test('SLO 24 tracks the lint-summary record and states the workflow half unwired', () => {
+test('SLO 24 tracks the lint-summary record and states the workflow half landed', () => {
   const row = slo.split('\n').find((line) => line.startsWith('| 24 |'));
   assert.ok(row, 'SLO.md lost its SLO 24 row for the lint-summary record');
   assert.match(row, /lint-workflows-ci-summary-gap\.md/, 'SLO 24 must link the runbook');
-  assert.match(row, /not met for the workflow half/, 'SLO 24 must state the workflow half is unwired (the landed-state shape it may flip to is SLO 15/16/17\'s "met since")');
+  assert.match(row, /met since 2026-12-15/, 'SLO 24 must state the landed shape (SLO 15/16/17\'s "met since" form)');
   assert.match(row, /LINT_SUMMARY/, 'SLO 24 must name the record');
 });
 
-test('README links the lint-summary runbook with the unwired caveat', () => {
+test('README links the lint-summary runbook with the wired record', () => {
   assert.ok(readme.includes('runbooks/lint-workflows-ci-summary-gap.md'));
   const row = readme.split('\n').find((line) => line.includes('lint-workflows-ci-summary-gap.md'));
   assert.ok(row, 'the README Operational Runbooks row must stay findable');
-  assert.match(row, /not yet wired/, 'the README row must keep the workflow-half caveat until the step lands');
+  assert.match(row, /Lint observability summary/, 'the README row must name the wired step now that it has landed');
 });
 
 // ── The wiring state stays honest in both directions ──
 
-test('the unwired state stays true: neither lint workflow calls the script yet', () => {
-  // While the runbook/SLO/README all say the workflow half is NOT landed,
-  // the workflows must actually not call the script - a wiring claim with
-  // no step is the mirror reader dead-end.
-  assert.doesNotMatch(
+test('the wired state stays true: both lint workflows call the script with the landed step shape', () => {
+  // The workflow half landed 2026-12-15 with the runbook's
+  // Applying-the-Fix step text applied verbatim: the `id: lint` outcome
+  // feed is load-bearing (it is why the record can never disagree with
+  // the step conclusion), and `if: always()` is what keeps a red scan
+  // recorded. A workflow that drops the step, the id, or the outcome
+  // feed fails here first, while the runbook/SLO 24/README all say the
+  // record is wired.
+  const summaryStep = (job) =>
+    `      - name: Lint observability summary\n        if: always()\n        run: python3 scripts/lint_summary.py --job ${job} --status "\${{ steps.lint.outcome == 'success' && 'pass' || 'fail' }}"`;
+  assert.match(
     actionlint,
-    /lint_summary\.py/,
-    'actionlint.yml calls lint_summary.py while the runbook/SLO 24/README say the wiring half is unwired: flip all four surfaces together in that PR',
+    new RegExp(summaryStep('actionlint').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),
+    'actionlint.yml lost the Lint observability summary step (or its shape drifted from the landed form): restore it or flip the runbook/SLO 24/README back to the unwired state in the same change',
   );
-  assert.doesNotMatch(
+  assert.match(
     shellcheck,
-    /lint_summary\.py/,
-    'shellcheck.yml calls lint_summary.py while the runbook/SLO 24/README say the wiring half is unwired: flip all four surfaces together in that PR',
+    new RegExp(summaryStep('shellcheck').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),
+    'shellcheck.yml lost the Lint observability summary step (or its shape drifted from the landed form): restore it or flip the runbook/SLO 24/README back to the unwired state in the same change',
   );
+  assert.match(actionlint, /^        id: lint$/m, 'actionlint.yml lost the id: lint the outcome feed reads');
+  assert.match(shellcheck, /^        id: lint$/m, 'shellcheck.yml lost the id: lint the outcome feed reads');
 });
 
-test('the wiring state cannot lie in the other direction either: no unwired claim once the step lands', () => {
-  // The inverse arm: when a workflows-capable lane lands the step, the
-  // caveats must go in the same change. While the steps are absent these
-  // assertions are vacuous; they exist so the landing PR cannot add the
-  // step and leave the "not yet wired" claims behind.
-  const wired = /lint_summary\.py/.test(actionlint) || /lint_summary\.py/.test(shellcheck);
-  if (wired) {
-    const flattened = runbook.replace(/\s+/g, ' ');
-    assert.doesNotMatch(
-      flattened,
-      /The workflow half is not yet wired/,
-      'a lint workflow now calls lint_summary.py, so the runbook Current Status must flip to the landed state in the same change (the SLO 17 flip shape; issue #1376)',
-    );
-    const row24 = slo.split('\n').find((line) => line.startsWith('| 24 |'));
-    assert.ok(row24, 'SLO 24 row must exist');
-    assert.doesNotMatch(
-      row24,
-      /not met for the workflow half/,
-      'the step landed: SLO 24 must flip its mechanism column and status to the landed shape in the same change',
-    );
-    const readmeRow = readme.split('\n').find((line) => line.includes('lint-workflows-ci-summary-gap.md'));
-    assert.ok(readmeRow, 'the README row must exist');
-    assert.doesNotMatch(
-      readmeRow,
-      /not yet wired/,
-      'the step landed: the README row must drop the unwired caveat in the same change',
-    );
-  }
+test('the wiring state cannot lie in the other direction either: no unwired claim while the step is landed', () => {
+  // The mirror arm of the pre-landing shape: while the steps are present
+  // (the test above enforces that), no surface may claim the wiring half
+  // is unlanded - the caveat cannot silently come back after a docs
+  // sweep any more than it could silently outlive the wiring.
+  const flattened = runbook.replace(/\s+/g, ' ');
+  assert.doesNotMatch(
+    flattened,
+    /The workflow half is not yet wired/,
+    'the runbook Current Status claims the workflow half is unwired while both lint workflows call lint_summary.py: flip the surfaces together (the SLO 17 flip shape; issue #1376)',
+  );
+  const row24 = slo.split('\n').find((line) => line.startsWith('| 24 |'));
+  assert.ok(row24, 'SLO 24 row must exist');
+  assert.doesNotMatch(
+    row24,
+    /not met for the workflow half/,
+    'SLO 24 claims the workflow half is unwired while both lint workflows call lint_summary.py: flip the surfaces together',
+  );
+  const readmeRow = readme.split('\n').find((line) => line.includes('lint-workflows-ci-summary-gap.md'));
+  assert.ok(readmeRow, 'the README row must exist');
+  assert.doesNotMatch(
+    readmeRow,
+    /not yet wired/,
+    'the README row claims the workflow half is unwired while both lint workflows call lint_summary.py: flip the surfaces together',
+  );
 });
