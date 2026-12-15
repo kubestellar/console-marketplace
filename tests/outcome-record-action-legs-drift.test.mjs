@@ -89,9 +89,14 @@ const jobBindsEnv = (job, envName) =>
   );
 
 // The script's summary mode actually reads the env: the case arm plus
-// the `${ENV:-unknown}` read, not merely a comment mentioning it.
+// a real read - either the bare `${ENV:-unknown}` fallback (the
+// pre-#1375 shape, still valid for a leg with no vocabulary) or the
+// validate_action_leg guard invocation (the fold on #1375's shape,
+// which reads the env and maps off-vocabulary values to query_error),
+// not merely a comment mentioning it.
 const scriptReadsEnv = (envName) =>
-  script.includes(`\${${envName}:-unknown}`);
+  script.includes(`\${${envName}:-unknown}`) ||
+  script.includes(`validate_action_leg ${envName} `);
 
 // ── The gate: every record-emitting job with a filing step binds an
 // action-leg env that can name that filing, and the script reads it ──
@@ -217,4 +222,142 @@ test('the record carries the stuck action leg beside its measurement legs', () =
     /"stuck_status":"%s","stuck_run_count":"%s","stuck_action":"%s","lookback_hours":"%s","action":"%s"/,
     'the patrol-summary record must keep its stuck block in the status, count, action order with the burst action leg after lookback_hours',
   );
+});
+
+// ── The value half (the fold on #1375, the kb #4238 class port) ──
+// The structural half above derives the set of action-leg bindings
+// from the workflow's filing steps; the value half holds what those
+// bindings may contain. The stuck arm's leg got the value half with
+// #1335's option A (vocabulary + pair coherence); the run-wide and
+// sibling-job legs carried none - a typo'd binding or a crossed
+// status/action pair emitted verbatim at exit 0 - until the kb
+// sibling's #4239 (merged 2026-12-14) generalized the class and this
+// port followed. These pins hold the three vocabularies and every
+// coherence refusal to the script, keyed on the refusal messages the
+// regression suite exercises, so an arm cannot be dropped while the
+// mode survives.
+
+test('the script ships an action-leg vocabulary for every record-emitting job', () => {
+  assert.match(
+    script,
+    /PATROL_ACTION_VOCABULARY='none comment issue clean_window unknown query_error'/,
+    'the patrol-summary record\'s run-wide action leg needs its vocabulary constant (the four values the burst arm\'s steps write, plus unknown and the query_error refusal word): a typo\'d workflow binding must map to query_error, not emit verbatim (the fold on #1375)',
+  );
+  assert.match(
+    script,
+    /LIVENESS_ACTION_VOCABULARY='none comment issue unknown query_error'/,
+    'the liveness-summary record\'s action leg needs its vocabulary constant (the liveness job\'s clean-branch none write plus its two filings): the same refusal arm every status leg carries (the fold on #1375)',
+  );
+  assert.match(
+    script,
+    /FUNNEL_ACTION_VOCABULARY='none comment issue unknown query_error'/,
+    'the funnel-summary record\'s action leg needs its vocabulary constant (the funnel job\'s two filings plus none, the clean-branch write whose workflow half is spec\'d on #1375): the same refusal arm every status leg carries (the fold on #1375)',
+  );
+});
+
+test('each summary mode routes its action leg through the vocabulary guard', () => {
+  // Keyed on the guard invocation itself, so a mode that reverts to
+  // the bare ${ENV:-unknown} read emits unguarded again and fails
+  // here (the exact pre-#1375 state, verified live: PATROL_ACTION=comet
+  // emitted at exit 0 on main).
+  assert.match(
+    script,
+    /validate_action_leg PATROL_ACTION "\$PATROL_ACTION_VOCABULARY"/,
+    'patrol-summary must route its run-wide action leg through the vocabulary guard: the bare read emitted a typo\'d binding verbatim at exit 0 (the fold on #1375 finding)',
+  );
+  assert.match(
+    script,
+    /validate_action_leg LIVENESS_ACTION "\$LIVENESS_ACTION_VOCABULARY"/,
+    'liveness-summary must route its action leg through the vocabulary guard (the fold on #1375)',
+  );
+  assert.match(
+    script,
+    /validate_action_leg FUNNEL_ACTION "\$FUNNEL_ACTION_VOCABULARY"/,
+    'funnel-summary must route its action leg through the vocabulary guard (the fold on #1375)',
+  );
+});
+
+test('the run-wide status/action pair coherence arms stay in patrol-summary', () => {
+  // The three refusal messages the shell regression suite exercises
+  // for the run-wide leg; each names its pair so a wording change
+  // fails here loudly rather than silently dropping an arm.
+  assert.match(
+    script,
+    /a pass status requires PATROL_ACTION none, clean_window or unknown/,
+    'patrol-summary must keep its clean-window coherence arm: the burst arm\'s clean window only reaches the clean_window/none branches, so a filing action paired with pass is a crossed pair (the fold on #1375)',
+  );
+  assert.match(
+    script,
+    /a burst status requires a filing PATROL_ACTION, not none/,
+    'patrol-summary must keep its burst-window coherence arm: the arm that measured a burst always files, so a burst window recorded as none is the invisible-filing shape this record exists to prevent (the fold on #1375)',
+  );
+  assert.match(
+    script,
+    /a query_error status requires PATROL_ACTION unknown or query_error, never a measured action/,
+    'patrol-summary must keep its dead-query coherence arm: the dead list query cannot have filed (the fold on #1375)',
+  );
+});
+
+test('the liveness and funnel records carry their own pair coherence arms', () => {
+  assert.match(
+    script,
+    /a pass LIVENESS_STATUS requires LIVENESS_ACTION none or unknown/,
+    'liveness-summary must keep its clean-window coherence arm: the liveness job\'s clean branch writes LIVENESS_ACTION=none, so a filing action paired with pass is a crossed pair (the fold on #1375)',
+  );
+  assert.match(
+    script,
+    /a late LIVENESS_STATUS requires a filing LIVENESS_ACTION, not none/,
+    'liveness-summary must keep its late-window coherence arm: the arm that measured a late workflow always files (the fold on #1375)',
+  );
+  assert.match(
+    script,
+    /a pass FUNNEL_STATUS requires FUNNEL_ACTION none or unknown/,
+    'funnel-summary must keep its clean-window coherence arm: only a stale window reaches the filing steps, so a filing action paired with pass is a crossed pair (the fold on #1375)',
+  );
+  assert.match(
+    script,
+    /a stale FUNNEL_STATUS requires a filing FUNNEL_ACTION, not none/,
+    'funnel-summary must keep its stale-window coherence arm: the arm that measured a stale window always files (the fold on #1375)',
+  );
+});
+
+test('the funnel vocabulary ships the clean-branch none write ahead of its workflow half', () => {
+  // The workflow half (the FUNNEL_ACTION=none line on the check
+  // step's stale=false branch) lives in .github/workflows/, which
+  // this lane's token cannot push; the vocabulary accepts the value
+  // now so the day a workflows-capable lane lands the write, the
+  // guard already accepts it and only the runbook sentence flips.
+  // Until then the funnel record's live clean reading is unknown -
+  // accepted by the coherence rule as the honest absent-measurement
+  // reading, never refused.
+  assert.match(
+    script,
+    /a pass window accepts none or unknown/,
+    'the funnel-summary documentation must keep the pass+unknown acceptance stated: the workflow half is spec\'d on #1375 for a workflows-capable lane, and until it lands the live clean-window reading is unknown (refusing it would break every scheduled run)',
+  );
+  // The negative space, held by the workflow's own text: no executed
+  // line may write FUNNEL_ACTION=none yet (if one appears, the
+  // runbook sentence below must flip in the same change).
+  const funnelWritesNone = workflow
+    .split('\n')
+    .filter((line) => line.trim() !== '' && !line.trim().startsWith('#'))
+    .some((line) => line.includes("FUNNEL_ACTION=none"));
+  const runbook = readFileSync(
+    new URL('../runbooks/scheduled-scan-alert-gap/detector-classes.md', import.meta.url),
+    'utf8',
+  );
+  const funnelRecordSection = runbook
+    .split('### The funnel job\'s outcome record', 2)[1]
+    ?.split('\n### ', 1)[0];
+  if (funnelWritesNone) {
+    assert.ok(
+      funnelRecordSection !== undefined && !/quiet path leaves it unset/.test(funnelRecordSection),
+      'startup-failure-patrol.yml now writes FUNNEL_ACTION=none on the clean branch, so the funnel record section must drop the "quiet path leaves it unset" sentence and name the write in the same change (the #1281 flip shape; the fold on #1375)',
+    );
+  } else {
+    assert.ok(
+      funnelRecordSection !== undefined && /quiet path leaves it unset/.test(funnelRecordSection),
+      'while no executed line of startup-failure-patrol.yml writes FUNNEL_ACTION=none, the funnel record section must keep documenting the quiet-path-unset state and the live unknown reading - the runbook is the triager\'s how-to-read for the record (the fold on #1375)',
+    );
+  }
 });

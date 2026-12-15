@@ -178,7 +178,7 @@ FUNNEL_SUMMARY: {"level":"info","status":"stale","stale_count":"5","action":"iss
 | `level` | `info` on pass/stale, `error` on query_error |
 | `status` | `pass` (clean window), `stale` (one or more help-wanted entries point at closed trackers - the detected state, not a job failure), `query_error` (the check step's query failed) |
 | `stale_count` | the check step's `stale_count` output, or the literal `unknown` after a failed query so the record can never be read as a clean zero |
-| `action` | what the workflow did (`none`/`issue`/`comment`); `unknown` when unset |
+| `action` | what the workflow did (`none`/`issue`/`comment`); `unknown` when unset. Vocabulary-guarded and status-cohered since the fold on [#1375](https://github.com/kubestellar/console-marketplace/issues/1375) (the kb [#4238](https://github.com/kubestellar/console-kb/issues/4238) class port): a bound value outside `FUNNEL_ACTION_VOCABULARY` reads `query_error` at error level and exits 1 after the record is emitted; a `stale` window refuses `none` (the arm that measured a stale window always files); a `query_error` window refuses a measured action (the dead query cannot have filed); an `unknown` action keeps every status. |
 
 The mode exits 0 on pass and stale, 1 on query_error and any unexpected
 value (the record is emitted first, so the failure stays grep-able), and
@@ -213,6 +213,33 @@ The `env.FUNNEL_ACTION` shape follows the patrol job's `PATROL_ACTION`
 pattern: the comment step sets `FUNNEL_ACTION=comment`, the open step
 `FUNNEL_ACTION=issue`, and the quiet path leaves it unset so the record
 defaults to `unknown`.
+
+**The quiet path's action write is the open workflow half (the fold on
+[#1375](https://github.com/kubestellar/console-marketplace/issues/1375)).**
+The check step's clean branch (`stale=false`) writes no action, so every
+clean-window run records `"action":"unknown"` - on a measured window -
+while the liveness job's clean branch in the same workflow file writes
+`LIVENESS_ACTION=none` and the stuck arm's clean branch writes
+`action=none` (issue #1335). The reading is honest (unknown never reads
+as a did-nothing), but it is not the state the other two clean branches
+record, and a triager cannot tell "measured clean, filed nothing" from
+"a missing binding" on this one leg. The remedy is one line on the check
+step's clean branch:
+
+```yaml
+            printf 'FUNNEL_ACTION=none\n' >> "$GITHUB_ENV"
+```
+
+(the liveness job's own clean-branch write, verbatim). The step lives in
+`.github/workflows/startup-failure-patrol.yml`, which the filing lane's
+token cannot push; the `FUNNEL_ACTION_VOCABULARY` constant and the
+pass+`none` acceptance already ship in the script half, so the day a
+workflows-capable lane lands the write the guard accepts it unchanged
+and this paragraph flips with it - the same change drops the "quiet path
+leaves it unset" sentence above. Until then, `pass` + `unknown` is the
+expected reading on every clean funnel run, and
+`tests/outcome-record-action-legs-drift.test.mjs` holds this paragraph
+and the workflow's real state together in both directions.
 
 ## Scheduled workflow liveness (never-started class)
 
@@ -288,7 +315,7 @@ SCHEDULED_LIVENESS_SUMMARY: {"level":"info","status":"pass","late_count":"0","ac
 | `level` | `info` on pass/late, `error` on query_error |
 | `status` | `pass` (clean window), `late` (one or more late workflows - the detected state, not a job failure), `query_error` (the check step's query failed) |
 | `late_count` | the check step's `late_count` output, or the literal `unknown` after a failed query so the record can never be read as a clean zero |
-| `action` | what the workflow did (`none`/`issue`/`comment`); `unknown` when unset |
+| `action` | what the workflow did (`none`/`issue`/`comment`); `unknown` when unset. Vocabulary-guarded and status-cohered since the fold on [#1375](https://github.com/kubestellar/console-marketplace/issues/1375) (the kb [#4238](https://github.com/kubestellar/console-kb/issues/4238) class port): a bound value outside `LIVENESS_ACTION_VOCABULARY` reads `query_error` at error level and exits 1 after the record is emitted; a `pass` window refuses the filing actions (the clean branch writes `LIVENESS_ACTION=none`); a `late` window refuses `none` (the arm that measured a late workflow always files); a `query_error` window refuses a measured action; an `unknown` action keeps every status. |
 
 Fixed keys only, the same bounding contract every other `*_SUMMARY` record in
 this repo documents. The mode exits 0 on pass and late, 1 on query_error and
@@ -434,6 +461,23 @@ dead), matching console's patrol on the same step.
 `tests/stuck-queued-wiring-drift.test.mjs` holds this paragraph to
 the wired state in both directions, the same shape it held the
 unwired state with.
+
+**The run-wide `action` leg carries the same guards (the fold on
+[#1375](https://github.com/kubestellar/console-marketplace/issues/1375)).**
+`PATROL_ACTION` is vocabulary-guarded (`PATROL_ACTION_VOCABULARY`:
+`none`/`comment`/`issue`/`clean_window` plus `unknown` - a typo'd
+workflow binding reads `query_error` at error level and exits 1 after
+the record is emitted) and status-cohered against the burst arm's own
+step gating: a `pass` window pairs `none`/`clean_window`/`unknown`
+(only the two clean-window branches), a `burst` window pairs the
+filings (never `none` - the arm that measured a burst always files,
+the same invisible-filing refusal the stuck pairs carry), and a
+`query_error` window never carries a measured action. An unknown
+action keeps every status, so a by-hand run that binds nothing is
+never refused. The `liveness` and `funnel` jobs' records carry the
+same two guards for their own action legs (see their sections); the
+`tests/outcome-record-action-legs-drift.test.mjs` suite - the #1335
+class gate - holds all of them to the script in both directions.
 
 **The outcome record carries both legs (issue #1317).** The patrol's
 `STARTUP_FAILURE_PATROL_SUMMARY` line now describes both windows a run
