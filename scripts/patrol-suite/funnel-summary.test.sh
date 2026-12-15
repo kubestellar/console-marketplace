@@ -93,12 +93,11 @@ assert_contains "funnel-summary typo action maps to query_error" '"action":"quer
 assert_contains "funnel-summary typo action refusal names the pair" \
   "a pass FUNNEL_STATUS requires FUNNEL_ACTION none or unknown (got 'query_error')" "$output"
 
-# A pass window accepts BOTH none and unknown: none is the
-# clean-branch write whose workflow half is spec'd on #1375 (not yet
-# landed - this lane's token cannot push workflow files), and
-# unknown is the LIVE clean-window reading until it lands (the check
-# step's stale=false branch writes no action). Both are honest
-# readings for a measured-clean window; neither is a refusal.
+# A pass window accepts BOTH none and unknown: none is the landed
+# clean-branch write (#1380's workflow half: the check step's
+# stale=false branch writes FUNNEL_ACTION=none), and unknown is the
+# by-hand run's absent binding. Both are honest readings for a
+# measured-clean window; neither is a refusal.
 output=$(REPOSITORY="kubestellar/console-marketplace" FUNNEL_STATUS="pass" \
   STALE_COUNT="0" FUNNEL_ACTION="none" "$SCRIPT" funnel-summary 2>&1)
 code=$?

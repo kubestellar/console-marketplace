@@ -321,21 +321,21 @@ test('the liveness and funnel records carry their own pair coherence arms', () =
 
 test('the funnel vocabulary ships the clean-branch none write ahead of its workflow half', () => {
   // The workflow half (the FUNNEL_ACTION=none line on the check
-  // step's stale=false branch) lives in .github/workflows/, which
-  // this lane's token cannot push; the vocabulary accepts the value
-  // now so the day a workflows-capable lane lands the write, the
-  // guard already accepts it and only the runbook sentence flips.
-  // Until then the funnel record's live clean reading is unknown -
-  // accepted by the coherence rule as the honest absent-measurement
-  // reading, never refused.
+  // step's stale=false branch) landed with #1380's workflow half, so
+  // the vocabulary's pre-landing acceptance of `none` now matches a
+  // write the workflow really makes. The pass+unknown acceptance
+  // stays stated for the by-hand run that binds nothing (the honest
+  // absent-measurement reading, never refused).
   assert.match(
     script,
     /a pass window accepts none or unknown/,
-    'the funnel-summary documentation must keep the pass+unknown acceptance stated: the workflow half is spec\'d on #1375 for a workflows-capable lane, and until it lands the live clean-window reading is unknown (refusing it would break every scheduled run)',
+    'the funnel-summary documentation must keep the pass+unknown acceptance stated: the by-hand run that binds nothing reads unknown, and refusing it would break every by-hand invocation (the vocabulary shipped ahead of the #1380 write and the acceptance stays for the by-hand shape)',
   );
-  // The negative space, held by the workflow's own text: no executed
-  // line may write FUNNEL_ACTION=none yet (if one appears, the
-  // runbook sentence below must flip in the same change).
+  // The negative space, held by the workflow's own text: whether an
+  // executed line writes FUNNEL_ACTION=none decides which way the
+  // runbook sentence and the script/suite comments below must read
+  // (all three flip in the same change as the write, the #1372
+  // lesson: the pinned surfaces flip and the unpinned ones go stale).
   const funnelWritesNone = workflow
     .split('\n')
     .filter((line) => line.trim() !== '' && !line.trim().startsWith('#'))
@@ -357,5 +357,75 @@ test('the funnel vocabulary ships the clean-branch none write ahead of its workf
       funnelRecordSection !== undefined && /quiet path leaves it unset/.test(funnelRecordSection),
       'while no executed line of startup-failure-patrol.yml writes FUNNEL_ACTION=none, the funnel record section must keep documenting the quiet-path-unset state and the live unknown reading - the runbook is the triager\'s how-to-read for the record (the fold on #1375)',
     );
+  }
+});
+
+test('the script and suite comments cannot teach an unlanded FUNNEL_ACTION=none write once it lands', () => {
+  // Issue #1385, the surface the runbook pin above missed at the
+  // #1380 landing: the wiring commit flipped the runbook section
+  // (the surface the pin above covers) but left the patrol script's
+  // own comment surfaces - the funnel-summary mode's vocabulary and
+  // coherence comments, the env-var catalogue, the mode catalogue
+  // header - and the suite's case comment still saying the
+  // write was spec'd and unlanded, "until the workflow half lands"
+  // and "the check step's stale=false branch writes no action" as
+  // LIVE fact one merge after the write landed. These comments are
+  // the contract a maintainer reads when editing the mode next, the
+  // same role the SLO 20 note plays for stuck_action (#1372). The
+  // same both-directions key applies: while the workflow writes it,
+  // no comment may say the write is unlanded or the live clean
+  // reading is unknown; while it does not, the comments must keep
+  // the caveat. The suite read targets the #1382 per-mode split's
+  // funnel-summary part (scripts/patrol-suite/funnel-summary.test.sh),
+  // where the flat suite's funnel case comment now lives.
+  const suite = readFileSync(
+    new URL('../scripts/patrol-suite/funnel-summary.test.sh', import.meta.url),
+    'utf8',
+  );
+  const funnelWritesNone = workflow
+    .split('\n')
+    .filter((line) => line.trim() !== '' && !line.trim().startsWith('#'))
+    .some((line) => line.includes("FUNNEL_ACTION=none"));
+  // The stale sentences, in the shapes the #1380 pre-landing
+  // comments carried (keyed on phrases that cannot appear in the
+  // flipped text by accident: each names the write as not yet real).
+  const staleScriptPhrases = [
+    /until the workflow half lands/,
+    /until the FUNNEL_ACTION=none workflow write lands/,
+    /workflow half is spec'd on #1375 for a workflows-capable lane/,
+    /branch writes no action/,
+  ];
+  const staleSuitePhrases = [
+    /not yet\s+landed/,
+    /until it lands \(the check/,
+  ];
+  if (funnelWritesNone) {
+    for (const phrase of staleScriptPhrases) {
+      assert.doesNotMatch(
+        script,
+        phrase,
+        `startup-failure-patrol.yml writes FUNNEL_ACTION=none on the clean branch but the patrol script still carries a comment teaching the write as unlanded (${phrase}): a reader editing the mode next would believe the clean branch writes nothing and the record's live clean reading is unknown (issue #1385, the #1372 class)`,
+      );
+    }
+    for (const phrase of staleSuitePhrases) {
+      assert.doesNotMatch(
+        suite,
+        phrase,
+        `startup-failure-patrol.yml writes FUNNEL_ACTION=none on the clean branch but scripts/patrol-suite/funnel-summary.test.sh's case comment still teaches the write as unlanded (${phrase}): the suite comment is the contract a contributor extending the funnel-summary cases reads first (issue #1385, the #1372 class)`,
+      );
+    }
+    assert.match(
+      script,
+      /the landed clean-branch write, #1380's\s*\n?\s*#?\s*workflow half/,
+      'while the workflow writes FUNNEL_ACTION=none, the funnel-summary coherence comment must name the landed write: the positive pin holds the flipped state in place so the stale caveat cannot quietly return (issue #1385)',
+    );
+  } else {
+    for (const phrase of staleScriptPhrases) {
+      assert.match(
+        script,
+        phrase,
+        `while no executed line of startup-failure-patrol.yml writes FUNNEL_ACTION=none, the script's funnel comments must keep the unlanded caveat (${phrase}): a reader who assumes the write exists reads unknown as a did-nothing on a measured window (issue #1385's inverse arm)`,
+      );
+    }
   }
 });
