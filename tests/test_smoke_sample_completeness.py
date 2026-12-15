@@ -33,13 +33,33 @@ since this repo's own vitest suite is its only possible live coverage).
 Failure messages name the two files to edit — the sample, and the golden
 snapshot's regeneration procedure when the classification source is
 stale — mirroring the accepted homebrew-tap#816 gate's error contract.
+
+The sample also carries a ``dashboard`` and a ``theme`` list, and the
+same ratchet covers them (#1376's folded variant of the #1117 class):
+every ``dashboard``/``theme`` registry entry must be sampled too. Unlike
+card-presets, no classification is needed — a dashboard or theme entry
+is renderable by definition (its file exists and passes the schema
+checks; a dashboard's card types are separately gated by
+``check_card_type_existence``), so the arms below are plain completeness
+assertions with no placeholder or unregistered escape hatch. All three
+historical misses were preset-side, so these arms start from a tree that
+already holds full coverage (4/4 dashboards, 2/2 themes at the 2026-12-15
+baseline) and enforce from the first release, the same vacuous-warning
+shape the card-preset arms landed with.
 """
 from __future__ import annotations
 
 import json
 import os
 
-from tests.repo_paths import CARD_PRESETS, PRESETS, REPO_ROOT, load_registry
+from tests.repo_paths import (
+    CARD_PRESETS,
+    DASHBOARDS,
+    PRESETS,
+    REPO_ROOT,
+    THEMES,
+    load_registry,
+)
 
 _SNAPSHOT_DIR = os.path.join(
     os.path.dirname(__file__), "fixtures", "console_registry_snapshot"
@@ -265,4 +285,99 @@ def test_baseline_floor_ids_are_real_card_preset_entries():
         "prune them so the ratchet floor recorded at the 2026-12-08 "
         "ruling on #1117 stays an accurate record of the sample's "
         "membership: " + ", ".join(stale)
+    )
+
+
+# ── Dashboard and theme membership arms (#1376's folded variant) ──────
+#
+# The sample's `dashboard` and `theme` lists live under the same
+# hand-maintained-file contract as the card-preset list, but the #1117
+# proposal enumerated only preset-side instances, so the gate that landed
+# (6ecccd2) asserts only `sample["card-preset"]`. A registry entry of
+# either other type that ships unsampled has no live-render confirmation
+# and nothing fails — the exact #1013/#1064/#1117 drift class for the two
+# types outside the ruling's enumerated scope. Unlike card-presets, no
+# renderability classification is needed: the registry-consistency check
+# already errors on an entry with no file, and a dashboard's card types
+# are separately gated by `check_card_type_existence`, so every
+# `type: dashboard`/`type: theme` entry with a file on disk is renderable
+# by definition and MUST be sampled.
+
+_DASHBOARD_FILE_IDS = frozenset(path.parent.name for path in DASHBOARDS)
+_THEME_FILE_IDS = frozenset(path.stem for path in THEMES)
+
+
+def _registry_entry_ids(entry_type: str) -> set[str]:
+    """Registry ids of one entry type across both sections (items + presets)."""
+    registry = load_registry()
+    return {
+        entry["id"]
+        for section in ("items", "presets")
+        for entry in registry.get(section, [])
+        if entry.get("type") == entry_type
+    }
+
+
+def _sampled_ids(entry_type: str) -> set[str]:
+    """Ids currently listed in the render smoke sample for one entry type."""
+    sample = json.loads(_SAMPLE_PATH.read_text())
+    return set(sample.get(entry_type) or [])
+
+
+def test_every_dashboard_entry_is_in_the_sample():
+    """A dashboard registry entry must be live-rendered by the smoke
+    sample: it is the only automated confirmation the dashboard renders
+    in a real console build (#1376, the #1117 class for the other two
+    types). A dashboard bundles N card types at once, so one missed
+    membership entry ships N unrender-verified cards in a single green
+    merge."""
+    entry_ids = _registry_entry_ids("dashboard")
+    assert entry_ids, "no dashboard entries in registry.json — unexpected tree"
+
+    # Every dashboard entry must resolve to a file (registry consistency
+    # errors on a missing one); the file-id set narrows the assertion to
+    # entries whose dashboards/<id>/dashboard.json actually exists.
+    resolvable = entry_ids & _DASHBOARD_FILE_IDS
+    assert resolvable == entry_ids, (
+        "dashboard registry entries with no dashboards/ID/dashboard.json "
+        "on disk — the registry-consistency check owns that error; this "
+        f"gate only sees the resolvable subset: {sorted(entry_ids - _DASHBOARD_FILE_IDS)}"
+    )
+
+    missing = sorted(resolvable - _sampled_ids("dashboard"))
+    assert not missing, (
+        "every dashboard registry entry must be in the render smoke "
+        "sample — a dashboard left out of it ships with no automated "
+        "confirmation that it renders in console, and one dashboard "
+        "hides every card type it bundles at once (the drift class "
+        "#1013, #1064 and #1117 kept re-shipping, for the types outside "
+        "the ruling's enumerated scope; #1376). Add the ids above to the "
+        f"`dashboard` list in {_SAMPLE_FILE}: " + ", ".join(missing)
+    )
+
+
+def test_every_theme_entry_is_in_the_sample():
+    """A theme registry entry must be live-rendered by the smoke sample:
+    the theme spec installs the theme and asserts it applies to the
+    console root, so an unsampled theme ships with no automated
+    confirmation its colors apply at all (#1376, the #1117 class for the
+    other two types)."""
+    entry_ids = _registry_entry_ids("theme")
+    assert entry_ids, "no theme entries in registry.json — unexpected tree"
+
+    resolvable = entry_ids & _THEME_FILE_IDS
+    assert resolvable == entry_ids, (
+        "theme registry entries with no themes/ID.json on disk — the "
+        "registry-consistency check owns that error; this gate only sees "
+        f"the resolvable subset: {sorted(entry_ids - _THEME_FILE_IDS)}"
+    )
+
+    missing = sorted(resolvable - _sampled_ids("theme"))
+    assert not missing, (
+        "every theme registry entry must be in the render smoke sample — "
+        "a theme left out of it ships with no automated confirmation "
+        "that it installs and applies in console (the drift class "
+        "#1013, #1064 and #1117 kept re-shipping, for the types outside "
+        "the ruling's enumerated scope; #1376). Add the ids above to the "
+        f"`theme` list in {_SAMPLE_FILE}: " + ", ".join(missing)
     )
