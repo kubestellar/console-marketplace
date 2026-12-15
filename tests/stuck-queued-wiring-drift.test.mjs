@@ -381,6 +381,46 @@ test('the stuck action wiring state cannot lie in either direction', () => {
   }
 });
 
+test('the SLO 20 note cannot claim the stuck action binding is missing once it lands', () => {
+  // Issue #1372, the surface this suite missed at the #1350 landing:
+  // the wiring commit flipped the README row and the runbook section
+  // (the two surfaces the pins above cover) but left the SLO 20 status
+  // note claiming "every run reads unknown until that half lands" one
+  // commit after the binding landed. The SLO note is the surface a
+  // triager reads to interpret a record's stuck_action, so the same
+  // both-directions key the runbook pin uses applies here: while the
+  // workflow binds STUCK_ACTION, the note must not say the binding
+  // stays with a workflows-capable lane or that every run reads
+  // unknown; while it does not bind it, the note must keep the caveat.
+  const note = slo
+    .split('## Reviewing These SLOs', 2)[0]
+    .split('- **SLO 20**', 2)[1]
+    ?.split('- **SLO')[0];
+  assert.ok(
+    note,
+    'the SLO Status Notes must keep the SLO 20 bullet: it is the surface that tells a triager how to read stuck_action on a record',
+  );
+  const noteBody = note.replace(/\s+/g, ' ');
+  if (stuckActionBoundInWorkflow()) {
+    assert.doesNotMatch(
+      noteBody,
+      /stays with a workflows-capable lane, so every run reads `?unknown`? until that half lands/,
+      'startup-failure-patrol.yml binds STUCK_ACTION but the SLO 20 note still says every run reads unknown until the workflow half lands: a triager reading the note would take a measured stuck_action (the filing the leg exists to record) as an impossible value (issue #1372)',
+    );
+    assert.match(
+      noteBody,
+      /stuck_action/,
+      'the wired SLO 20 note must still name stuck_action: dropping the leg from the note while the record carries it is the same staleness in the other direction',
+    );
+  } else {
+    assert.match(
+      noteBody,
+      /stays with a workflows-capable lane, so every run reads `?unknown`? until that half lands/,
+      'while no executed line of startup-failure-patrol.yml binds STUCK_ACTION, the SLO 20 note must keep the unwired caveat: a reader who assumes the leg is bound reads unknown as a did-nothing (the note is the triager\'s how-to-read for the record)',
+    );
+  }
+});
+
 test('a doc cannot claim a stuck action leg the record does not carry', () => {
   // The inverse direction, asserted directly: strip the record's
   // stuck_action leg and the positive pin's shape key must stop

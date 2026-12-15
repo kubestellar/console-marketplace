@@ -352,8 +352,13 @@ aspirational, already-healthy state:
   doing it. `stuck_action` names what the stuck arm's branch did
   (`none` measured-clean, `issue`/`comment` the tracker filings,
   `unknown` the absent binding, never `none`); the workflow-side binding
-  of the stuck step's branches to the leg stays with a workflows-capable
-  lane, so every run reads `unknown` until that half lands.
+  is wired (2026-12-14, PR #1350): the stuck step's clean branch writes
+  `action=none`, its comment and issue branches write
+  `action=comment`/`action=issue` ahead of the exit each precedes, and
+  the `Write patrol outcome record` step binds `STUCK_ACTION` from the
+  step output (a step that failed before publishing maps to
+  `query_error`, a skipped step stays `unknown`), so a measured window
+  no longer reads `unknown` by absence.
 - **SLO 22**'s script half landed 2026-12-13 (the fold on
   [#1109](https://github.com/kubestellar/console-marketplace/issues/1109)):
   `scripts/startup_failure_patrol.sh` gained the
