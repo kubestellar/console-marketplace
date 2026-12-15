@@ -121,8 +121,16 @@ test('the wired state stays true: both lint workflows call the script with the l
   // recorded. A workflow that drops the step, the id, or the outcome
   // feed fails here first, while the runbook/SLO 24/README all say the
   // record is wired.
+  // Plain concatenation, not a template literal: the step text contains
+  // a literal `${{`, which a template literal would read as the start of
+  // an interpolation (and escaping it would trade that for a useless
+  // regexp-character escape CodeQL flags).
   const summaryStep = (job) =>
-    `      - name: Lint observability summary\n        if: always()\n        run: python3 scripts/lint_summary.py --job ${job} --status "\${{ steps.lint.outcome == 'success' && 'pass' || 'fail' }}"`;
+    '      - name: Lint observability summary\n' +
+    '        if: always()\n' +
+    '        run: python3 scripts/lint_summary.py --job ' +
+    job +
+    ' --status "${{ steps.lint.outcome == \'success\' && \'pass\' || \'fail\' }}"';
   assert.match(
     actionlint,
     new RegExp(summaryStep('actionlint').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),

@@ -134,7 +134,12 @@ def test_the_record_line_is_single_line_and_emitted_before_the_table(tmp_path, c
     assert lines[prefix_lines[0]].endswith("}")
 
 
-def test_the_step_summary_table_names_the_jobs_label(tmp_path, capsys):
+def test_the_step_summary_table_names_the_jobs_label(tmp_path, capsys, monkeypatch):
+    # Neutralise $GITHUB_STEP_SUMMARY so the module prints to stdout,
+    # the test_fuzz_summary convention: the runner sets the variable in
+    # every Actions step, so without this the table lands in the step
+    # summary file and the stdout assertion fails only in CI.
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
     repo = _make_repo(tmp_path, workflows=1, scripts=0)
     assert _mod.main(["--job", "actionlint", "--status", "pass", "--repo-root", str(repo)]) == 0
     assert "### Lint Workflows Summary" in capsys.readouterr().out
