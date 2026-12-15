@@ -15,7 +15,7 @@ This runbook covers the same gap class as
 (SLI/SLO 15), the auto-qa record (SLO 16) and the registry-drift record (SLO 17),
 applied to the two repo-local lint workflows: `actionlint.yml` ("Lint Workflows")
 and `shellcheck.yml` ("Shellcheck") are the last PR-gated checks in this repository
-whose runs leave no bounded, machine-readable record — no `*_SUMMARY:` line in the
+whose runs leave no bounded, machine-readable record - no `*_SUMMARY:` line in the
 step log, no `$GITHUB_STEP_SUMMARY` entry, and no script behind them. See
 [issue #1376](https://github.com/kubestellar/console-marketplace/issues/1376) for
 the finding.
@@ -67,17 +67,17 @@ A single-line `LINT_SUMMARY: {...}` JSON record with fixed keys only:
 
 | Key | Meaning |
 |---|---|
-| `job` | `actionlint` or `shellcheck` — which lint job the record describes |
-| `status` | The lint step's outcome: `pass` / `fail` / `unknown` (from `--status` / `JOB_STATUS`; absent or typo'd values never map to `pass` — the env default is re-validated the same way `fuzz_summary.py` re-validates `FUZZER_STATUS`) |
-| `file_count` | The input universe the job scans, counted at run time from the same directory the job reads (`.github/workflows/*.yml` for actionlint, `scripts/*.sh` for shellcheck) — never a pasted constant |
+| `job` | `actionlint` or `shellcheck` - which lint job the record describes |
+| `status` | The lint step's outcome: `pass` / `fail` / `unknown` (from `--status` / `JOB_STATUS`; absent or typo'd values never map to `pass` - the env default is re-validated the same way `fuzz_summary.py` re-validates `FUZZER_STATUS`) |
+| `file_count` | The input universe the job scans, counted at run time from the same directory the job reads (`.github/workflows/*.yml` for actionlint, `scripts/*.sh` for shellcheck) - never a pasted constant |
 | `overall_status` | Mirrors `status`: the one-word verdict for log readers |
 
-Counts are bounded by this repository's own workflow-file and shell-script lists —
+Counts are bounded by this repository's own workflow-file and shell-script lists,
 never by unbounded input. No per-file names, no free-text findings, no exporter, no
 external data flow: stdout / `$GITHUB_STEP_SUMMARY` only.
 
 Polarity rules the record carries (the convention every sibling record already
-encodes — an absent measurement must never read as a clean window):
+encodes - an absent measurement must never read as a clean window):
 
 - `status` comes from the caller-supplied step outcome only; unknown/absent maps
   to the literal `unknown`, never `pass`.
@@ -98,7 +98,7 @@ Grep it from the log to get the verdict without reading the action's own output:
 gh run view --job <job-id> --log | grep 'LINT_SUMMARY:'
 ```
 
-## Applying the Fix (workflow wiring — not yet applied)
+## Applying the Fix (workflow wiring - not yet applied)
 
 Add one step to each workflow. For `.github/workflows/actionlint.yml`, add `id:
 lint` to the existing `rhysd/actionlint` step, then after it:
@@ -122,7 +122,7 @@ Both steps need no new permissions (`contents: read` covers the checkout the
 script reads), run on green and red runs alike (`if: always()`), and feed the lint
 step's own outcome so the record can never disagree with the step conclusion. On
 `shellcheck.yml` the step rides inside the `continue-on-error` job, so a red
-advisory scan still records `status:"fail"` while the run stays green — the record
+advisory scan still records `status:"fail"` while the run stays green - the record
 is the failure's only grep-able observable.
 
 The `python-unit-tests.yml` `paths:` filters already cover this wiring: the
@@ -134,7 +134,7 @@ This edit needs the `workflows` permission, which this lane's token does not
 carry; a workflows-capable lane (or a maintainer) applies it. When it lands, the
 drift pins in `tests/lint-summary-drift.test.mjs` flip with it in the same PR
 (the runbook's Current Status, SLO 24's mechanism column, and this caveat go
-together — the both-directions shape the funnel and merged-fork-unvalidated
+together - the both-directions shape the funnel and merged-fork-unvalidated
 wiring-drift suites established).
 
 ## Verification
@@ -143,7 +143,7 @@ wiring-drift suites established).
   --status pass` emits `file_count` 26 (the `.github/workflows/*.yml` set;
   the `copilot-setup-steps.yml.disabled` stub and `.yaml` files do not match);
   `--job shellcheck` emits `file_count` 6 (the `scripts/*.sh` set). Both counts
-  are derived at run time — they drift as files are added, which is the point.
+  are derived at run time - they drift as files are added, which is the point.
 - Unit tests: `tests/test_lint_summary.py` (23 tests, 100% line and branch
   coverage on the script), part of the repo's `--fail-under=100` gate.
 - Drift pins: `tests/lint-summary-drift.test.mjs` holds the script, the runbook,
