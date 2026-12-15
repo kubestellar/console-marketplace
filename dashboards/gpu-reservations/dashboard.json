@@ -1,0 +1,41 @@
+{
+  "format": "kc-dashboard-v1",
+  "name": "GPU Reservations",
+  "description": "GPU allocation and utilization across clusters: fleet overview, health, inventory, utilization ratio, usage trend, and per-pod workload assignments.",
+  "exported_at": "2026-12-14T00:00:00Z",
+  "layout": {
+    "columns": 12
+  },
+  "cards": [
+    {
+      "card_type": "gpu_overview",
+      "config": {},
+      "position": { "x": 0, "y": 0, "w": 12, "h": 4 }
+    },
+    {
+      "card_type": "gpu_status",
+      "config": {},
+      "position": { "x": 0, "y": 4, "w": 6, "h": 4 }
+    },
+    {
+      "card_type": "gpu_inventory",
+      "config": {},
+      "position": { "x": 6, "y": 4, "w": 6, "h": 4 }
+    },
+    {
+      "card_type": "gpu_utilization",
+      "config": {},
+      "position": { "x": 0, "y": 8, "w": 6, "h": 4 }
+    },
+    {
+      "card_type": "gpu_usage_trend",
+      "config": {},
+      "position": { "x": 6, "y": 8, "w": 6, "h": 4 }
+    },
+    {
+      "card_type": "gpu_workloads",
+      "config": {},
+      "position": { "x": 0, "y": 12, "w": 12, "h": 4 }
+    }
+  ]
+}

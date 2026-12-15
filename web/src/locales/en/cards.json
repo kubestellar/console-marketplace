@@ -139,6 +139,30 @@
     "title": "GitOps Drift",
     "description": "Detects drift between Git source and live cluster state"
   },
+  "gpu_inventory": {
+    "title": "GPU Inventory",
+    "description": "GPU hardware inventory"
+  },
+  "gpu_overview": {
+    "title": "GPU Overview",
+    "description": "GPU fleet summary across clusters"
+  },
+  "gpu_status": {
+    "title": "GPU Status",
+    "description": "GPU health status per cluster"
+  },
+  "gpu_usage_trend": {
+    "title": "GPU Usage Trend",
+    "description": "GPU usage over time"
+  },
+  "gpu_utilization": {
+    "title": "GPU Utilization",
+    "description": "GPU utilization ratio and trend"
+  },
+  "gpu_workloads": {
+    "title": "GPU Workloads",
+    "description": "GPU workload assignments"
+  },
   "grpc_status": {
     "title": "gRPC",
     "description": "Shows gRPC service health and connectivity status"
