@@ -25,13 +25,14 @@
 // copy-identity gate: every site must CALL the mode, must not carry
 // inline dedup jq again, and must set SEARCH_TITLE before calling. The
 // patrol job's site count has grown with each new detector leg the
-// workflow gained (clean-window, funnel, then the stuck-queued leg),
-// so the count below is the wiring-state record, not a constant.
+// workflow gained (clean-window, funnel, the stuck-queued leg, then
+// the merged-fork-unvalidated leg), so the count below is the
+// wiring-state record, not a constant.
 //
 // The contract these tests pin:
 //   1. every dedup site invokes select-tracker (the selection lives in
-//      one place; editing the tiebreak or warning format fixes all four
-//      callers at once);
+//      one place; editing the tiebreak or warning format fixes every
+//      caller at once);
 //   2. every site exports SEARCH_TITLE (the mode's required env var)
 //      before the invocation;
 //   3. no site regresses to an inline `gh issue list ... --jq` dedup
@@ -79,7 +80,7 @@ test('the select-tracker mode carries the reduce-to-one selection', () => {
   );
 });
 
-test('the patrol workflow dedups through select-tracker at exactly five sites', () => {
+test('the patrol workflow dedups through select-tracker at exactly six sites', () => {
   // The third site is the clean-window resolution step (the #1238
   // folded finding, the console-kb spec 8 port): a clean window needs
   // the same single-select dedup to find the open tracker before
@@ -92,9 +93,14 @@ test('the patrol workflow dedups through select-tracker at exactly five sites', 
   // folded telemetry variant, the workflow half of #1308's mode): the
   // run-that-never-starts class's tracker dedup rides the same
   // single-select mode so a multi-day zombie comments one issue
+  // instead of filing one per day. The sixth site is the
+  // merged-without-validation leg's alarm step (issue #1380's half 2,
+  // the workflow half of the folded #1375): the
+  // merged-fork-unvalidated-count class's tracker dedup rides the same
+  // single-select mode so a multi-day residue comments one issue
   // instead of filing one per day.
   const count = invocationSegments(patrol).length;
-  assert.equal(count, 5, `startup-failure-patrol.yml invokes select-tracker at ${count} sites; expected 5 (burst + liveness + clean-window + funnel + stuck-queued)`);
+  assert.equal(count, 6, `startup-failure-patrol.yml invokes select-tracker at ${count} sites; expected 6 (burst + liveness + clean-window + funnel + stuck-queued + merged-fork-unvalidated)`);
 });
 
 test('the monitor workflow dedups through select-tracker at exactly two sites', () => {

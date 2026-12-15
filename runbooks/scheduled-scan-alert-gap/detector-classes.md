@@ -211,35 +211,12 @@ copied from the workflow):
 
 The `env.FUNNEL_ACTION` shape follows the patrol job's `PATROL_ACTION`
 pattern: the comment step sets `FUNNEL_ACTION=comment`, the open step
-`FUNNEL_ACTION=issue`, and the quiet path leaves it unset so the record
-defaults to `unknown`.
-
-**The quiet path's action write is the open workflow half (the fold on
-[#1375](https://github.com/kubestellar/console-marketplace/issues/1375)).**
-The check step's clean branch (`stale=false`) writes no action, so every
-clean-window run records `"action":"unknown"` - on a measured window -
-while the liveness job's clean branch in the same workflow file writes
-`LIVENESS_ACTION=none` and the stuck arm's clean branch writes
-`action=none` (issue #1335). The reading is honest (unknown never reads
-as a did-nothing), but it is not the state the other two clean branches
-record, and a triager cannot tell "measured clean, filed nothing" from
-"a missing binding" on this one leg. The remedy is one line on the check
-step's clean branch:
-
-```yaml
-            printf 'FUNNEL_ACTION=none\n' >> "$GITHUB_ENV"
-```
-
-(the liveness job's own clean-branch write, verbatim). The step lives in
-`.github/workflows/startup-failure-patrol.yml`, which the filing lane's
-token cannot push; the `FUNNEL_ACTION_VOCABULARY` constant and the
-pass+`none` acceptance already ship in the script half, so the day a
-workflows-capable lane lands the write the guard accepts it unchanged
-and this paragraph flips with it - the same change drops the "quiet path
-leaves it unset" sentence above. Until then, `pass` + `unknown` is the
-expected reading on every clean funnel run, and
-`tests/outcome-record-action-legs-drift.test.mjs` holds this paragraph
-and the workflow's real state together in both directions.
+`FUNNEL_ACTION=issue`, and the quiet path writes `FUNNEL_ACTION=none`
+(issue #1380's one-line landing, the liveness job's own clean-branch
+write verbatim - the same #1281/#1335 polarity the other two clean
+branches carry), so every measured window records what the job did on
+that leg. `tests/outcome-record-action-legs-drift.test.mjs` holds this
+paragraph and the workflow's real state together in both directions.
 
 ## Scheduled workflow liveness (never-started class)
 
@@ -668,10 +645,10 @@ recovery's head value is percent-encoded as a QUERY PARAMETER (`%`,
 from the Actions API's `head_repository`/`head_branch` columns,
 i.e. from the PR author, so neither may be trusted as pre-encoded.
 
-**Workflow half (not yet landed; spec for a workflows-permission
-lane).** The mode is not yet invoked by any workflow. The spec, the
-stuck-queued step's shape exactly: a `Check for merges no check ever
-ran for` step in the patrol job of
+**Workflow half (landed, issue
+[#1380](https://github.com/kubestellar/console-marketplace/issues/1380)).**
+The mode runs on the patrol's daily cron: a `Check for merges no check
+ever ran for` step in the patrol job of
 `.github/workflows/startup-failure-patrol.yml`, carrying the console
 guard (`if: always() && steps.list.outcome == 'success'`, issue
 #1330's shape, so a burst-step failure above it cannot skip the
@@ -684,11 +661,11 @@ merged-fork-unvalidated-count)`, publishing `count=`/`status=` to
 a non-zero count deduplicating its alarm onto the stable title
 `Workflow failure: merge no check ever ran for` through the tested
 `select-tracker` mode (`export SEARCH_TITLE="$TITLE"`), then exiting 1
-so a detected window reds the patrol job. The step's alarm body should
-carry the repo, the detected timestamp, the run count, and the
-by-hand command below. Until that step lands, this section's manual
-command is the class's only detector and these drift pins hold the
-unwired state documented.
+so a detected window reds the patrol job. The step's alarm body
+carries the repo, the detected timestamp, the run count, and the
+by-hand command below. The manual command below stays the
+cross-check; the drift pins hold the wired state documented in both
+directions.
 
 ### Detecting it manually
 

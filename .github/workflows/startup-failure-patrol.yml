@@ -366,6 +366,73 @@ jobs:
           REPOSITORY: ${{ github.repository }}
         run: scripts/startup_failure_patrol.sh badge-ratchet
 
+      - name: Check for merges no check ever ran for
+        id: unvalidated
+        # Guard (issue #1330's shape, the stuck step's own guard): this
+        # step's alarm branch exits 1 by design, so without a guard a
+        # burst-step failure above it would skip the unvalidated-merge
+        # measurement for the run. `always() && steps.list.outcome ==
+        # 'success'` keeps the measurement independent of the burst
+        # steps' outcomes while a dead list query still skips this
+        # step honestly.
+        if: always() && steps.list.outcome == 'success'
+        # The merged-without-validation class (issue #1380's half 2,
+        # the workflow half of the folded #1375; the mode is the fold
+        # on #1109): a fork PR merged while its workflows were never
+        # approved to start leaves zero-job failure runs - no
+        # conclusion, no events - invisible to every event-driven
+        # alert layer. The tested merged-fork-unvalidated-count mode
+        # counts the residue in a 26h window; a non-zero count is the
+        # detected state and this step alarms on it (dedup through the
+        # tested select-tracker mode onto the stable title) and exits
+        # 1 so a detected window reds the patrol job. The class landed
+        # twice while unwired (#1305, #1367), both found by hand; SLO
+        # 22's same-day target is unmeetable without this step.
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          COUNT_LINES=$(scripts/startup_failure_patrol.sh merged-fork-unvalidated-count)
+          echo "$COUNT_LINES"
+          RUN_COUNT="$(printf '%s\n' "$COUNT_LINES" | sed -n 's/^run_count=//p')"
+          STATUS="$(printf '%s\n' "$COUNT_LINES" | sed -n 's/^status=//p')"
+          # Publish the measurement BEFORE the alarm branch (issue
+          # #1317's shape, the stuck step's own polarity): a detected
+          # window that exits 1 must still be able to read as
+          # detected, never as a clean zero by absence.
+          echo "count=$RUN_COUNT" >> "$GITHUB_OUTPUT"
+          echo "status=$STATUS" >> "$GITHUB_OUTPUT"
+          if [ "$RUN_COUNT" -eq 0 ]; then
+            exit 0
+          fi
+          TITLE="Workflow failure: merge no check ever ran for"
+          export SEARCH_TITLE="$TITLE"
+          EXISTING="$(scripts/startup_failure_patrol.sh select-tracker)"
+          BODY_FILE="$GITHUB_WORKSPACE/merged-fork-unvalidated-comment.md"
+          {
+            printf '## Merges no check ever ran for\n\n'
+            printf 'The patrol found **%s** pull_request failure run(s) with zero jobs in the 26h window - the residue of a fork PR merged while its workflows were never approved to start, so no check validated the merged content.\n\n' "$RUN_COUNT"
+            printf '| Detail | Value |\n|--------|-------|\n'
+            printf '| **Repository** | `%s` |\n' "$REPOSITORY"
+            printf '| **Detected** | %s |\n' "$(date -u '+%Y-%m-%d %H:%M UTC')"
+            printf '| **Unvalidated runs** | %s |\n\n' "$RUN_COUNT"
+            printf 'Re-read the mode by hand:\n\n```bash\n%s\n```\n\n' \
+              "REPOSITORY=$REPOSITORY GH=gh scripts/startup_failure_patrol.sh merged-fork-unvalidated-count"
+            printf 'See the [merged-without-validation section of the Scheduled Scan Alert Gap runbook](https://github.com/%s/blob/main/runbooks/scheduled-scan-alert-gap/detector-classes.md#a-merge-no-check-ever-ran-for-merged-without-validation-class) for triage.\n' "$REPOSITORY"
+          } > "$BODY_FILE"
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --repo "$REPOSITORY" --body-file "$BODY_FILE"
+          else
+            gh label create "workflow-failure" --repo "$REPOSITORY" \
+              --description "Automated: a workflow-failure class the alert gates cannot see" \
+              --color "d93f0b" 2>/dev/null || true
+            gh issue create --repo "$REPOSITORY" --title "$TITLE" \
+              --label "workflow-failure,bug,lifecycle/frozen" --body-file "$BODY_FILE"
+          fi
+          rm -f "$BODY_FILE"
+          exit 1
+
   # The never-started-class leg (issue #1169's workflow half; the runbook's
   # "Scheduled workflow liveness" section and SLO 18 row are the contract).
   # A scheduled workflow that stops triggering entirely produces no
@@ -532,6 +599,12 @@ jobs:
           else
             printf 'stale=false\n' >> "$GITHUB_OUTPUT"
             printf 'all help-wanted trackers open\n'
+            # The clean branch's action write (the liveness job's own
+            # #1281 shape): without it every clean-window run records
+            # FUNNEL_ACTION=unknown on a measured, quiet window - the
+            # funnel job is the only scheduled detector for its class,
+            # so its outcome record must say what it did (nothing).
+            printf 'FUNNEL_ACTION=none\n' >> "$GITHUB_ENV"
           fi
 
       - name: Check for existing open funnel tracker
