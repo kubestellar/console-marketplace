@@ -5,10 +5,14 @@ on:
     branches: [main]
     paths:
       - "scripts/**.sh"
+      - "scripts/lint_summary.py"
+      - "scripts/step_summary_io.py"
       - ".github/workflows/shellcheck.yml"
   pull_request:
     paths:
       - "scripts/**.sh"
+      - "scripts/lint_summary.py"
+      - "scripts/step_summary_io.py"
       - ".github/workflows/shellcheck.yml"
   workflow_dispatch:
 
@@ -32,6 +36,7 @@ jobs:
 
       - name: Run ShellCheck
         uses: ludeeus/action-shellcheck@00cae500b08a931fb5698e11e79bfbd38e612a38 # 2.0.0
+        id: lint
         with:
           scandir: "./scripts"
           severity: warning
@@ -41,3 +46,7 @@ jobs:
           # pipe-race findings that need their own cleanup PR before
           # this pin moves.
           version: v0.11.0
+
+      - name: Lint observability summary
+        if: always()
+        run: python3 scripts/lint_summary.py --job shellcheck --status "${{ steps.lint.outcome == 'success' && 'pass' || 'fail' }}"
