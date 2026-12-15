@@ -43,11 +43,12 @@
 //      -> empty, exit 0), not here.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readPatrolScript } from './patrol_script_text.mjs';
 import test from 'node:test';
 
 const patrol = readFileSync(new URL('../.github/workflows/startup-failure-patrol.yml', import.meta.url), 'utf8');
 const monitor = readFileSync(new URL('../.github/workflows/workflow-failure-issue.yml', import.meta.url), 'utf8');
-const patrolScript = readFileSync(new URL('../scripts/startup_failure_patrol.sh', import.meta.url), 'utf8');
+const patrolScript = readPatrolScript();
 
 // Count the INVOCATIONS of the mode, not every textual mention: a call
 // site is a run-block line assigning the mode's stdout to a shell

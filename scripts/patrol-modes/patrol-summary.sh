@@ -1,0 +1,165 @@
+# patrol-summary mode - one arm of the startup-failure patrol, split from the
+# monolith's `case "$mode"` dispatch by issue #1382 (the #1379 Option A
+# follow-up). The body below moved VERBATIM: same queries, same exit
+# contracts, same stdout records. The dispatcher
+# (scripts/startup_failure_patrol.sh) sources scripts/patrol-modes/patrol_lib.sh
+# and then this file; a mode must never be executed standalone without
+# that prelude, and must not redeclare what the library already sets.
+# The structured outcome record (the console-kb spec 8 port), keyed
+# on PATROL_STATUS not the count alone: the count cannot
+# distinguish a clean window from a dead query, and keying on the
+# count is exactly how a failed query reads as clean. The record is
+# emitted first (so a failure is still grep-able), then the exit
+# status carries it to the job conclusion for an if: always() step.
+# shellcheck shell=bash
+# shellcheck disable=SC2154  # now/lookback_hours/REPOSITORY and the helper
+# functions come from scripts/patrol-modes/patrol_lib.sh, sourced by the
+# dispatcher before this file; a mode body cannot be linted standalone.
+require REPOSITORY
+require PATROL_STATUS
+require RUN_COUNT
+status="${PATROL_STATUS}"
+case "$status" in
+  pass|burst) level='info' ;;
+  query_error) level='error' ;;
+  *) level='error'; status='query_error' ;;
+esac
+# The stuck window's legs (issue #1317, the console #25736 class):
+# one patrol run measures TWO windows, so the record must describe
+# both. Absent means the literal "unknown", never "clean"/"0": a
+# future workflow edit that drops the stuck env bindings must not
+# silently convert every patrol run into an all-clear for the stuck
+# class (the absent-measurement rule the console sibling landed).
+# A bound value outside the vocabulary is query_error, never pass -
+# the same arm the burst status takes above.
+stuck_status="${STUCK_STATUS:-unknown}"
+case "$stuck_status" in
+  clean|stuck) ;;
+  query_error) level='error' ;;
+  unknown) ;;
+  *) stuck_status='query_error'; level='error' ;;
+esac
+if [ "$stuck_status" = "query_error" ]; then
+  level='error'
+fi
+stuck_run_count="${STUCK_RUN_COUNT:-unknown}"
+# The stuck arm's action leg (issue #1335, the console #25766
+# class): the burst arm's PATROL_ACTION cannot speak for the stuck
+# arm, whose steps write no action, so a run that detected a
+# zombie and filed or commented on the stuck tracker recorded
+# action "none" one second after doing it - the run's own filing
+# invisible in the one grep-able outcome line. STUCK_ACTION names
+# what the stuck arm's own branch did. Unset or empty means no
+# stuck action was bound in this run's wiring and the record
+# carries "unknown" - never "none" - so an absent binding cannot
+# read as a measured did-nothing (the same absent-measurement
+# polarity the other stuck legs carry). A bound value outside the
+# vocabulary is query_error, the same refusal arm every status leg
+# carries: a typo'd workflow binding fails the step instead of
+# emitting a record nothing can interpret.
+stuck_action="${STUCK_ACTION:-unknown}"
+case "$stuck_action" in
+  none|issue|comment|unknown) ;;
+  *) stuck_action='query_error'; level='error' ;;
+esac
+if [ "$stuck_action" = "query_error" ]; then
+  level='error'
+fi
+# The status/action pair coherence (issue #1335's option-A gate,
+# the mcp #1595 shape): a measured stuck_status pins what its
+# arm's action leg may say, because the workflow writes
+# stuck_action on the exit path its measurement selected - a
+# clean window only reaches the branch that filed nothing
+# (none), and a stuck window always reaches a filing branch
+# (never none: the arm that measured a stuck window and did
+# nothing about it is the invisible-action shape this record
+# exists to prevent). An unknown status keeps any action (the
+# unbound-measurement case the fallback arms deliver), the same
+# one-sided rule every fallback leg carries. A query_error
+# status (the dead-query arm the workflow's outcome mapping
+# produces) pairs with unknown or query_error, never with a
+# measured action: the dead query cannot have filed. The refusal
+# lands after the record is emitted (the same emit-first contract
+# the other refusal arms carry), so the rejected pair stays
+# grep-able.
+# The run-wide action leg's vocabulary guard (the fold on #1375,
+# the kb #4238 class port): the burst arm's steps write
+# none/comment/issue/clean_window, and a bound value outside that
+# set is a typo'd workflow binding - query_error, level error, exit
+# 1 after the record is emitted (the same refusal arm every status
+# leg carries). Unset stays unknown, never a refusal.
+action="$(validate_action_leg PATROL_ACTION "$PATROL_ACTION_VOCABULARY")"
+if [ "$action" = "query_error" ]; then
+  level='error'
+fi
+printf 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"%s","status":"%s","run_count":"%s","stuck_status":"%s","stuck_run_count":"%s","stuck_action":"%s","lookback_hours":"%s","action":"%s","repository":"%s"}\n' \
+  "$level" "$status" "$(json_escape "$RUN_COUNT")" \
+  "$(json_escape "$stuck_status")" "$(json_escape "$stuck_run_count")" \
+  "$(json_escape "$stuck_action")" \
+  "$(json_escape "$lookback_hours")" "$(json_escape "$action")" \
+  "$(json_escape "$REPOSITORY")"
+summary_table="## Startup Failure Patrol
+
+| Metric | Value |
+|--------|-------|
+| Status | ${status} |
+| Runs in window | ${RUN_COUNT} |
+| Stuck-queued status | ${stuck_status} |
+| Runs stuck queued | ${stuck_run_count} |
+| Stuck arm action | ${stuck_action} |
+| Lookback (h) | ${lookback_hours} |
+| Action | ${action} |"
+write_step_summary "$summary_table"
+# The pair-coherence refusals (the arms the comment block above
+# the record describes): each fires only when its measurement leg
+# is bound, so an unknown status or action never trips one. They
+# run before the bare status/action query_error exits so the
+# refusal message names the broken pair, not only the dead leg.
+if [ "$stuck_status" = "clean" ] && [ "$stuck_action" != "unknown" ] && [ "$stuck_action" != "none" ]; then
+  echo "startup_failure_patrol.sh: patrol-summary: a clean STUCK_STATUS requires STUCK_ACTION none or unknown (got '${stuck_action}')" >&2
+  exit 1
+fi
+if [ "$stuck_status" = "stuck" ] && [ "$stuck_action" = "none" ]; then
+  echo "startup_failure_patrol.sh: patrol-summary: a stuck STUCK_STATUS requires a filing STUCK_ACTION, not none (got '${stuck_action}')" >&2
+  exit 1
+fi
+if [ "$stuck_status" = "query_error" ] && [ "$stuck_action" != "unknown" ] && [ "$stuck_action" != "query_error" ]; then
+  echo "startup_failure_patrol.sh: patrol-summary: a query_error STUCK_STATUS requires STUCK_ACTION unknown or query_error, never a measured action (got '${stuck_action}')" >&2
+  exit 1
+fi
+# The run-wide status/action pair coherence (the fold on #1375,
+# the kb #4238 class port, keyed on the burst arm's own step
+# gating the same way the stuck pairs above key on the stuck
+# step's): a clean window only reaches the two clean-window
+# branches (clean_window when an open tracker was resolved, none
+# when no tracker was open), a burst window only reaches the
+# filing branches (comment on the existing tracker, issue for a
+# new one - there is no third branch, so a burst recorded as none
+# is the invisible-filing shape #1335 filed), and a dead list
+# query cannot have filed. An unknown action keeps every status -
+# the one-sided rule the stuck pairs carry, so a by-hand run that
+# binds nothing is never refused.
+if [ "$status" = "pass" ] && [ "$action" != "unknown" ] && [ "$action" != "none" ] && [ "$action" != "clean_window" ]; then
+  echo "startup_failure_patrol.sh: patrol-summary: a pass status requires PATROL_ACTION none, clean_window or unknown (got '${action}')" >&2
+  exit 1
+fi
+if [ "$status" = "burst" ] && [ "$action" = "none" ]; then
+  echo "startup_failure_patrol.sh: patrol-summary: a burst status requires a filing PATROL_ACTION, not none (got '${action}')" >&2
+  exit 1
+fi
+if [ "$status" = "query_error" ] && [ "$action" != "unknown" ] && [ "$action" != "query_error" ]; then
+  echo "startup_failure_patrol.sh: patrol-summary: a query_error status requires PATROL_ACTION unknown or query_error, never a measured action (got '${action}')" >&2
+  exit 1
+fi
+if [ "$status" != "pass" ] && [ "$status" != "burst" ]; then
+  exit 1
+fi
+if [ "$stuck_status" = "query_error" ]; then
+  exit 1
+fi
+if [ "$stuck_action" = "query_error" ]; then
+  exit 1
+fi
+if [ "$action" = "query_error" ]; then
+  exit 1
+fi

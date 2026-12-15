@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readPatrolScript } from './patrol_script_text.mjs';
 import test from 'node:test';
 
 // Guards the doc half of the #1238 folded finding (the port of
@@ -24,10 +25,7 @@ const workflow = readFileSync(
   new URL('../.github/workflows/startup-failure-patrol.yml', import.meta.url),
   'utf8',
 );
-const script = readFileSync(
-  new URL('../scripts/startup_failure_patrol.sh', import.meta.url),
-  'utf8',
-);
+const script = readPatrolScript();
 
 test('the patrol script ships the modes the wiring invokes', () => {
   assert.match(
@@ -274,7 +272,7 @@ test('the breach leg separates settled war debt from a fresh close (issue #1365)
   );
   assert.match(
     script,
-    /if \[ "\$audit_breach" -gt 0 \]; then\n      audit_level='error'/,
+    /if \[ "\$audit_breach" -gt 0 \]; then\n  audit_level='error'/,
     'a fresh breach (breach > 0) must carry the error level so it cannot read as the settled census',
   );
   assert.match(

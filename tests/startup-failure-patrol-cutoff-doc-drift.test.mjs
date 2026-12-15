@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readPatrolScript } from './patrol_script_text.mjs';
 import test from 'node:test';
 
 // Guards the doc half of the burst cutoff (issue #1284, the console
@@ -23,10 +24,7 @@ const runbook = readFileSync(
   new URL('../runbooks/scheduled-scan-alert-gap/incident-class.md', import.meta.url),
   'utf8',
 );
-const script = readFileSync(
-  new URL('../scripts/startup_failure_patrol.sh', import.meta.url),
-  'utf8',
-);
+const script = readPatrolScript();
 
 test('the runbook records the burst cutoff\'s contract', () => {
   assert.match(

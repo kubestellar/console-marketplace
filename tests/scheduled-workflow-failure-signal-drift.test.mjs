@@ -25,6 +25,7 @@
 // constant, so the enforcement flip changes no test bodies.
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import { readPatrolScript } from './patrol_script_text.mjs';
 import test from 'node:test';
 
 // Grace-period switch per the owner ruling on #1200. The grace period
@@ -43,10 +44,7 @@ const monitorWorkflow = readFileSync(
   new URL('../.github/workflows/workflow-failure-issue.yml', import.meta.url),
   'utf8',
 );
-const patrolScript = readFileSync(
-  new URL('../scripts/startup_failure_patrol.sh', import.meta.url),
-  'utf8',
-);
+const patrolScript = readPatrolScript();
 const runbook = ['runbook.md', 'incident-class.md', 'detector-classes.md', 'maintenance.md']
   .map((page) => readFileSync(new URL(`../runbooks/scheduled-scan-alert-gap/${page}`, import.meta.url), 'utf8'))
   .join('\n');
