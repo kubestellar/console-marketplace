@@ -33,17 +33,16 @@ case "$status" in
 esac
 # The action leg's vocabulary guard (the fold on #1375, the kb
 # #4238 class port): the funnel job's filing steps write
-# comment/issue, and `none` is the clean-branch write whose
-# workflow half is spec'd on #1375 for a workflows-capable lane -
-# the vocabulary ships it ahead of the write, so the day the
-# FUNNEL_ACTION=none line lands the guard already accepts it. A
-# bound value outside the set is a typo'd binding: query_error,
-# level error, exit 1 after the record is emitted. Unset stays
-# unknown - which is the funnel leg's LIVE clean-window reading
-# until the workflow half lands (the check step's stale=false
-# branch writes no action), so the coherence rule below accepts
-# pass+unknown rather than refusing the honest absent-measurement
-# reading.
+# comment/issue, and `none` is the clean-branch write the workflow
+# landed with #1380's workflow half (the check step's stale=false
+# branch writes FUNNEL_ACTION=none to GITHUB_ENV, the liveness
+# job's own clean-branch write verbatim), so a measured-clean
+# window records what the job did on that leg instead of unknown
+# by absence. A bound value outside the set is a typo'd binding:
+# query_error, level error, exit 1 after the record is emitted.
+# Unset stays unknown (the by-hand run that binds nothing), so
+# the coherence rule below still accepts pass+unknown rather than
+# refusing the honest absent-measurement reading.
 action="$(validate_action_leg FUNNEL_ACTION "$FUNNEL_ACTION_VOCABULARY")"
 if [ "$action" = "query_error" ]; then
   level='error'
@@ -63,10 +62,10 @@ write_step_summary "$summary_table"
 # the funnel job's own step gating: only a stale window reaches
 # the two filing branches (comment on the existing tracker, issue
 # for a new one), and the dead query cannot have filed. A pass
-# window accepts none (the spec'd clean-branch write) AND unknown
-# (the live wiring state until the workflow half lands) - both
-# honest readings for a measured-clean window. An unknown action
-# keeps every status (the one-sided rule).
+# window accepts none (the landed clean-branch write, #1380's
+# workflow half) AND unknown (the by-hand run that binds
+# nothing) - both honest readings for a measured-clean window.
+# An unknown action keeps every status (the one-sided rule).
 if [ "$status" = "pass" ] && [ "$action" != "unknown" ] && [ "$action" != "none" ]; then
   echo "startup_failure_patrol.sh: funnel-summary: a pass FUNNEL_STATUS requires FUNNEL_ACTION none or unknown (got '${action}')" >&2
   exit 1

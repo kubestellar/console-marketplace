@@ -165,12 +165,12 @@ AUDIT_BASELINE_VIOLATIONS_DEFAULT=2
 #   LIVENESS_ACTION: none|comment|issue|unknown - the liveness job's
 #     clean branch and its two filing branches.
 #   FUNNEL_ACTION: none|comment|issue|unknown - the funnel job's two
-#     filing branches plus `none`, the clean-branch write whose
-#     workflow half is spec'd on #1375 for a workflows-capable lane
-#     (until it lands the funnel record's live clean reading is
-#     `unknown`, which the vocabulary and the coherence rule both
-#     accept - the honest absent-measurement reading, never a
-#     refusal).
+#     filing branches plus `none`, the clean-branch write the workflow
+#     landed with #1380's workflow half (the check step's stale=false
+#     branch writes FUNNEL_ACTION=none), so a measured-clean window
+#     records `none`; `unknown` is the by-hand run's absent binding,
+#     which the vocabulary and the coherence rule both accept - the
+#     honest absent-measurement reading, never a refusal.
 PATROL_ACTION_VOCABULARY='none comment issue clean_window unknown query_error'
 LIVENESS_ACTION_VOCABULARY='none comment issue unknown query_error'
 FUNNEL_ACTION_VOCABULARY='none comment issue unknown query_error'

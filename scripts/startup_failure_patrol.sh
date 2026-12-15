@@ -232,9 +232,9 @@
 #     exit 1 after the record is emitted; a stale window refuses
 #     FUNNEL_ACTION none - the arm that measured a stale window
 #     always files - and a pass window accepts none or unknown, the
-#     latter the live clean-window reading until the FUNNEL_ACTION=none
-#     workflow write lands, spec'd on #1375 for a workflows-capable
-#     lane).
+#     former the landed clean-branch write (#1380's workflow half:
+#     the check step's stale=false branch writes FUNNEL_ACTION=none),
+#     the latter the by-hand run's absent binding).
 #   startup_failure_patrol.sh stuck-queued-count
 #     The stuck-run observer (issue #1308, the run-that-never-starts
 #     class, the port of kubestellar/homebrew-tap PR #973 and
@@ -502,9 +502,9 @@
 #                       "query_error" (the fold on #1375), and the
 #                       status/action pair must cohere with the funnel
 #                       job's step gating: pass pairs none OR unknown
-#                       (none is the clean-branch write whose workflow
-#                       half is spec'd on #1375; until it lands the
-#                       live clean reading is unknown, the honest
+#                       (none is the landed clean-branch write,
+#                       #1380's workflow half; unknown is the by-hand
+#                       run's absent binding, the honest
 #                       absent-measurement reading), stale pairs the
 #                       two filings (never none), query_error pairs
 #                       unknown. An unknown action keeps every status.
