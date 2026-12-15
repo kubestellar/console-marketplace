@@ -132,7 +132,11 @@
 #     grep-able behind. Reads PATROL_STATUS (pass|burst|query_error)
 #     and RUN_COUNT (the list step's count, or the literal "unknown"
 #     after a failed query so the record can never be read as a clean
-#     zero) and the optional PATROL_ACTION. The record also carries the
+#     zero) and the optional PATROL_ACTION (vocabulary-guarded and
+#     status-cohered since the fold on #1375: a value outside
+#     PATROL_ACTION_VOCABULARY reads query_error at exit 1 after the
+#     record is emitted, and a pass/burst/query_error status refuses
+#     the actions its step gating cannot produce). The record also carries the
 #     second window a patrol run measures - the run-that-never-starts
 #     window the stuck step counts (issue #1317, the console #25736
 #     class) - as the stuck_status/stuck_run_count legs read from the
@@ -163,7 +167,12 @@
 #     liveness-job failure, the same distinction patrol-summary draws
 #     for burst) and LATE_COUNT (the check step's late_count output,
 #     or the literal "unknown" after a failed query so the record can
-#     never be read as a clean zero) and the optional LIVENESS_ACTION.
+#     never be read as a clean zero) and the optional LIVENESS_ACTION
+#     (vocabulary-guarded and status-cohered since the fold on #1375:
+#     a value outside LIVENESS_ACTION_VOCABULARY reads query_error at
+#     exit 1 after the record is emitted, and a pass/late/query_error
+#     status refuses the actions the liveness job's step gating
+#     cannot produce).
 #   startup_failure_patrol.sh audit-tracker-closes
 #     The post-hoc observer of the tracker's close contract (the port
 #     of console-kb's spec 9 close audit, landed there as PR #4107's
@@ -213,7 +222,15 @@
 #     distinction patrol-summary draws for burst and liveness-summary
 #     for late) and STALE_COUNT (the check step's stale_count output,
 #     or the literal "unknown" after a failed query so the record can
-#     never be read as a clean zero) and the optional FUNNEL_ACTION.
+#     never be read as a clean zero) and the optional FUNNEL_ACTION
+#     (vocabulary-guarded and status-cohered since the fold on #1375:
+#     a value outside FUNNEL_ACTION_VOCABULARY reads query_error at
+#     exit 1 after the record is emitted; a stale window refuses
+#     FUNNEL_ACTION none - the arm that measured a stale window
+#     always files - and a pass window accepts none or unknown, the
+#     latter the live clean-window reading until the FUNNEL_ACTION=none
+#     workflow write lands, spec'd on #1375 for a workflows-capable
+#     lane).
 #   startup_failure_patrol.sh stuck-queued-count
 #     The stuck-run observer (issue #1308, the run-that-never-starts
 #     class, the port of kubestellar/homebrew-tap PR #973 and
@@ -412,7 +429,14 @@
 #                       clean zero
 #   PATROL_ACTION     - patrol-summary only: what the workflow did
 #                       about the window ("none", "issue", "comment",
-#                       "clean_window"); defaults to "unknown"
+#                       "clean_window"); defaults to "unknown". A value
+#                       outside PATROL_ACTION_VOCABULARY is treated as
+#                       "query_error" (the fold on #1375, the kb #4238
+#                       class port), and the status/action pair must
+#                       cohere with the burst arm's step gating: pass
+#                       pairs none/clean_window, burst pairs the two
+#                       filings (never none), query_error pairs
+#                       unknown. An unknown action keeps every status.
 #   STUCK_STATUS      - patrol-summary only: the stuck step's outcome
 #                       ("clean", "stuck" - the detected state, not a
 #                       patrol failure - or "query_error"); optional,
@@ -449,7 +473,14 @@
 #                       be read as a clean zero
 #   LIVENESS_ACTION   - liveness-summary only: what the workflow did
 #                       about the window ("none", "issue", "comment");
-#                       defaults to "unknown"
+#                       defaults to "unknown". A value outside
+#                       LIVENESS_ACTION_VOCABULARY is treated as
+#                       "query_error" (the fold on #1375), and the
+#                       status/action pair must cohere with the
+#                       liveness job's step gating: pass pairs none,
+#                       late pairs the two filings (never none),
+#                       query_error pairs unknown. An unknown action
+#                       keeps every status.
 #   FUNNEL_STATUS     - funnel-summary only: "pass" (the check
 #                       succeeded, zero stale trackers), "stale" (the
 #                       check succeeded, one or more help-wanted
@@ -462,7 +493,17 @@
 #                       read as a clean zero
 #   FUNNEL_ACTION     - funnel-summary only: what the workflow did
 #                       about the window ("none", "issue", "comment");
-#                       defaults to "unknown"
+#                       defaults to "unknown". A value outside
+#                       FUNNEL_ACTION_VOCABULARY is treated as
+#                       "query_error" (the fold on #1375), and the
+#                       status/action pair must cohere with the funnel
+#                       job's step gating: pass pairs none OR unknown
+#                       (none is the clean-branch write whose workflow
+#                       half is spec'd on #1375; until it lands the
+#                       live clean reading is unknown, the honest
+#                       absent-measurement reading), stale pairs the
+#                       two filings (never none), query_error pairs
+#                       unknown. An unknown action keeps every status.
 #   GITHUB_STEP_SUMMARY - set by the Actions runner; patrol-summary,
 #                       liveness-summary, funnel-summary and
 #                       audit-tracker-closes append their tables to
@@ -654,6 +695,34 @@ BADGE_RATCHET_WARNING_ONLY_DEFAULT=true
 # getting better: lower this constant in the same change (the
 # badge-ratchet's ratchet-down note).
 AUDIT_BASELINE_VIOLATIONS_DEFAULT=2
+# The action-leg vocabularies (the fold on #1375, the kb #4238 class
+# port): every <JOB>_ACTION env a summary record's action leg reads is
+# validated against the set of values the workflow's own steps write
+# for it, the same refusal arm every status leg carries - a bound
+# value outside the vocabulary maps to query_error, level error, and
+# exits 1 after the record is emitted, so a typo'd workflow binding
+# fails the step instead of emitting a record nothing can interpret.
+# The stuck arm's action leg already carried this shape inline
+# (issue #1335); these constants hold the run-wide and sibling-job
+# legs to the same contract. Every vocabulary keeps `unknown` (the
+# unset/absent-measurement word) and `query_error` (the refusal word
+# the guard itself maps to); the vocabulary members are exactly the
+# values the corresponding workflow steps write plus those two.
+#   PATROL_ACTION: none|comment|issue|clean_window|unknown - the
+#     burst arm's four writes (the two filing branches, the
+#     clean-window resolution branch, the no-open-tracker branch).
+#   LIVENESS_ACTION: none|comment|issue|unknown - the liveness job's
+#     clean branch and its two filing branches.
+#   FUNNEL_ACTION: none|comment|issue|unknown - the funnel job's two
+#     filing branches plus `none`, the clean-branch write whose
+#     workflow half is spec'd on #1375 for a workflows-capable lane
+#     (until it lands the funnel record's live clean reading is
+#     `unknown`, which the vocabulary and the coherence rule both
+#     accept - the honest absent-measurement reading, never a
+#     refusal).
+PATROL_ACTION_VOCABULARY='none comment issue clean_window unknown query_error'
+LIVENESS_ACTION_VOCABULARY='none comment issue unknown query_error'
+FUNNEL_ACTION_VOCABULARY='none comment issue unknown query_error'
 # Fallback burst cutoff (ISO-8601, whole seconds UTC), used only when
 # neither the repository's Actions policy API nor POLICY_CUTOFF yields
 # an instant: the earliest activation instant recorded for the fleet's
@@ -768,6 +837,27 @@ require() {
     echo "startup_failure_patrol.sh: missing required env var $var_name" >&2
     exit 1
   fi
+}
+
+# validate_action_leg <env var name> <vocabulary> - the action-leg
+# vocabulary guard (the fold on #1375, the kb #4238 class port; the
+# stuck arm's #1335 arm generalized). Writes the validated value for
+# the caller's record to stdout; the caller captures it into its own
+# variable (the shellcheck-clean indirection: an indirect printf -v
+# here hides the assignment from SC2154 at every call site). A bound
+# value outside the vocabulary yields query_error; unset yields
+# unknown (the absent-measurement word, never a refusal: by-hand runs
+# bind nothing and must never fail). The vocabulary string is
+# space-separated and includes both unknown and query_error so the
+# mapped value re-validates.
+validate_action_leg() {
+  local env_name="$1" vocabulary="$2" value
+  value="${!env_name:-unknown}"
+  case " ${vocabulary} " in
+    *" ${value} "*) ;;
+    *) value='query_error' ;;
+  esac
+  printf '%s' "$value"
 }
 
 # write_step_summary <markdown> - the shared $GITHUB_STEP_SUMMARY append
@@ -1377,7 +1467,16 @@ EOF4
     # lands after the record is emitted (the same emit-first contract
     # the other refusal arms carry), so the rejected pair stays
     # grep-able.
-    action="${PATROL_ACTION:-unknown}"
+    # The run-wide action leg's vocabulary guard (the fold on #1375,
+    # the kb #4238 class port): the burst arm's steps write
+    # none/comment/issue/clean_window, and a bound value outside that
+    # set is a typo'd workflow binding - query_error, level error, exit
+    # 1 after the record is emitted (the same refusal arm every status
+    # leg carries). Unset stays unknown, never a refusal.
+    action="$(validate_action_leg PATROL_ACTION "$PATROL_ACTION_VOCABULARY")"
+    if [ "$action" = "query_error" ]; then
+      level='error'
+    fi
     printf 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"%s","status":"%s","run_count":"%s","stuck_status":"%s","stuck_run_count":"%s","stuck_action":"%s","lookback_hours":"%s","action":"%s","repository":"%s"}\n' \
       "$level" "$status" "$(json_escape "$RUN_COUNT")" \
       "$(json_escape "$stuck_status")" "$(json_escape "$stuck_run_count")" \
@@ -1396,9 +1495,6 @@ EOF4
 | Lookback (h) | ${lookback_hours} |
 | Action | ${action} |"
     write_step_summary "$summary_table"
-    if [ "$status" != "pass" ] && [ "$status" != "burst" ]; then
-      exit 1
-    fi
     # The pair-coherence refusals (the arms the comment block above
     # the record describes): each fires only when its measurement leg
     # is bound, so an unknown status or action never trips one. They
@@ -1416,10 +1512,40 @@ EOF4
       echo "startup_failure_patrol.sh: patrol-summary: a query_error STUCK_STATUS requires STUCK_ACTION unknown or query_error, never a measured action (got '${stuck_action}')" >&2
       exit 1
     fi
+    # The run-wide status/action pair coherence (the fold on #1375,
+    # the kb #4238 class port, keyed on the burst arm's own step
+    # gating the same way the stuck pairs above key on the stuck
+    # step's): a clean window only reaches the two clean-window
+    # branches (clean_window when an open tracker was resolved, none
+    # when no tracker was open), a burst window only reaches the
+    # filing branches (comment on the existing tracker, issue for a
+    # new one - there is no third branch, so a burst recorded as none
+    # is the invisible-filing shape #1335 filed), and a dead list
+    # query cannot have filed. An unknown action keeps every status -
+    # the one-sided rule the stuck pairs carry, so a by-hand run that
+    # binds nothing is never refused.
+    if [ "$status" = "pass" ] && [ "$action" != "unknown" ] && [ "$action" != "none" ] && [ "$action" != "clean_window" ]; then
+      echo "startup_failure_patrol.sh: patrol-summary: a pass status requires PATROL_ACTION none, clean_window or unknown (got '${action}')" >&2
+      exit 1
+    fi
+    if [ "$status" = "burst" ] && [ "$action" = "none" ]; then
+      echo "startup_failure_patrol.sh: patrol-summary: a burst status requires a filing PATROL_ACTION, not none (got '${action}')" >&2
+      exit 1
+    fi
+    if [ "$status" = "query_error" ] && [ "$action" != "unknown" ] && [ "$action" != "query_error" ]; then
+      echo "startup_failure_patrol.sh: patrol-summary: a query_error status requires PATROL_ACTION unknown or query_error, never a measured action (got '${action}')" >&2
+      exit 1
+    fi
+    if [ "$status" != "pass" ] && [ "$status" != "burst" ]; then
+      exit 1
+    fi
     if [ "$stuck_status" = "query_error" ]; then
       exit 1
     fi
     if [ "$stuck_action" = "query_error" ]; then
+      exit 1
+    fi
+    if [ "$action" = "query_error" ]; then
       exit 1
     fi
     ;;
@@ -1445,7 +1571,15 @@ EOF4
       query_error) level='error' ;;
       *) level='error'; status='query_error' ;;
     esac
-    action="${LIVENESS_ACTION:-unknown}"
+    # The action leg's vocabulary guard (the fold on #1375, the kb
+    # #4238 class port): the liveness job's steps write
+    # none/comment/issue, and a bound value outside that set is a
+    # typo'd workflow binding - query_error, level error, exit 1
+    # after the record is emitted. Unset stays unknown.
+    action="$(validate_action_leg LIVENESS_ACTION "$LIVENESS_ACTION_VOCABULARY")"
+    if [ "$action" = "query_error" ]; then
+      level='error'
+    fi
     printf 'SCHEDULED_LIVENESS_SUMMARY: {"level":"%s","status":"%s","late_count":"%s","action":"%s","repository":"%s"}\n' \
       "$level" "$status" "$(json_escape "$LATE_COUNT")" \
       "$(json_escape "$action")" "$(json_escape "$REPOSITORY")"
@@ -1457,7 +1591,30 @@ EOF4
 | Late workflows | ${LATE_COUNT} |
 | Action | ${action} |"
     write_step_summary "$summary_table"
+    # The status/action pair coherence (the fold on #1375), keyed on
+    # the liveness job's own step gating: the clean branch writes
+    # LIVENESS_ACTION=none, only a late window reaches the two filing
+    # branches (comment on the existing tracker, issue for a new one),
+    # and the dead query cannot have filed. An unknown action keeps
+    # every status (the one-sided rule; by-hand runs never refused).
+    # The refusals run before the bare status exits so each names its
+    # pair, the same emit-first contract patrol-summary's carry.
+    if [ "$status" = "pass" ] && [ "$action" != "unknown" ] && [ "$action" != "none" ]; then
+      echo "startup_failure_patrol.sh: liveness-summary: a pass LIVENESS_STATUS requires LIVENESS_ACTION none or unknown (got '${action}')" >&2
+      exit 1
+    fi
+    if [ "$status" = "late" ] && [ "$action" = "none" ]; then
+      echo "startup_failure_patrol.sh: liveness-summary: a late LIVENESS_STATUS requires a filing LIVENESS_ACTION, not none (got '${action}')" >&2
+      exit 1
+    fi
+    if [ "$status" = "query_error" ] && [ "$action" != "unknown" ] && [ "$action" != "query_error" ]; then
+      echo "startup_failure_patrol.sh: liveness-summary: a query_error LIVENESS_STATUS requires LIVENESS_ACTION unknown or query_error, never a measured action (got '${action}')" >&2
+      exit 1
+    fi
     if [ "$status" != "pass" ] && [ "$status" != "late" ]; then
+      exit 1
+    fi
+    if [ "$action" = "query_error" ]; then
       exit 1
     fi
     ;;
@@ -1484,7 +1641,23 @@ EOF4
       query_error) level='error' ;;
       *) level='error'; status='query_error' ;;
     esac
-    action="${FUNNEL_ACTION:-unknown}"
+    # The action leg's vocabulary guard (the fold on #1375, the kb
+    # #4238 class port): the funnel job's filing steps write
+    # comment/issue, and `none` is the clean-branch write whose
+    # workflow half is spec'd on #1375 for a workflows-capable lane -
+    # the vocabulary ships it ahead of the write, so the day the
+    # FUNNEL_ACTION=none line lands the guard already accepts it. A
+    # bound value outside the set is a typo'd binding: query_error,
+    # level error, exit 1 after the record is emitted. Unset stays
+    # unknown - which is the funnel leg's LIVE clean-window reading
+    # until the workflow half lands (the check step's stale=false
+    # branch writes no action), so the coherence rule below accepts
+    # pass+unknown rather than refusing the honest absent-measurement
+    # reading.
+    action="$(validate_action_leg FUNNEL_ACTION "$FUNNEL_ACTION_VOCABULARY")"
+    if [ "$action" = "query_error" ]; then
+      level='error'
+    fi
     printf 'FUNNEL_SUMMARY: {"level":"%s","status":"%s","stale_count":"%s","action":"%s","repository":"%s"}\n' \
       "$level" "$status" "$(json_escape "$STALE_COUNT")" \
       "$(json_escape "$action")" "$(json_escape "$REPOSITORY")"
@@ -1496,7 +1669,30 @@ EOF4
 | Stale trackers | ${STALE_COUNT} |
 | Action | ${action} |"
     write_step_summary "$summary_table"
+    # The status/action pair coherence (the fold on #1375), keyed on
+    # the funnel job's own step gating: only a stale window reaches
+    # the two filing branches (comment on the existing tracker, issue
+    # for a new one), and the dead query cannot have filed. A pass
+    # window accepts none (the spec'd clean-branch write) AND unknown
+    # (the live wiring state until the workflow half lands) - both
+    # honest readings for a measured-clean window. An unknown action
+    # keeps every status (the one-sided rule).
+    if [ "$status" = "pass" ] && [ "$action" != "unknown" ] && [ "$action" != "none" ]; then
+      echo "startup_failure_patrol.sh: funnel-summary: a pass FUNNEL_STATUS requires FUNNEL_ACTION none or unknown (got '${action}')" >&2
+      exit 1
+    fi
+    if [ "$status" = "stale" ] && [ "$action" = "none" ]; then
+      echo "startup_failure_patrol.sh: funnel-summary: a stale FUNNEL_STATUS requires a filing FUNNEL_ACTION, not none (got '${action}')" >&2
+      exit 1
+    fi
+    if [ "$status" = "query_error" ] && [ "$action" != "unknown" ] && [ "$action" != "query_error" ]; then
+      echo "startup_failure_patrol.sh: funnel-summary: a query_error FUNNEL_STATUS requires FUNNEL_ACTION unknown or query_error, never a measured action (got '${action}')" >&2
+      exit 1
+    fi
     if [ "$status" != "pass" ] && [ "$status" != "stale" ]; then
+      exit 1
+    fi
+    if [ "$action" = "query_error" ]; then
       exit 1
     fi
     ;;

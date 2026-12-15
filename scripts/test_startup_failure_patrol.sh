@@ -1902,6 +1902,70 @@ code=$?
 assert_exit_code "patrol-summary default action exit" 0 "$code"
 assert_contains "patrol-summary default action" '"action":"unknown"' "$output"
 
+# --- the run-wide action leg's vocabulary and coherence arms (the
+# fold on #1375, the kb #4238 class port; the stuck arm's #1335 arms
+# generalized to the run-wide leg) ---
+# A typo'd binding (a value no workflow step writes) maps to
+# query_error: the record is emitted with level error and the action
+# leg reading query_error, then the step exits 1 naming the pair.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" RUN_COUNT="0" \
+  PATROL_ACTION="comet" "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary typo action exit" 1 "$code"
+assert_contains "patrol-summary typo action record" '"level":"error","status":"pass"' "$output"
+assert_contains "patrol-summary typo action maps to query_error" '"action":"query_error"' "$output"
+assert_contains "patrol-summary typo action refusal names the pair" \
+  "a pass status requires PATROL_ACTION none, clean_window or unknown (got 'query_error')" "$output"
+
+# A pass window refuses the filing actions: the burst arm's clean
+# window only reaches the clean_window/none branches, so a filing
+# action paired with pass is a crossed pair (a broken hand-off
+# between the workflow's branches, not a state any wired run
+# produces).
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" RUN_COUNT="0" \
+  PATROL_ACTION="issue" "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary pass+filing refused exit" 1 "$code"
+assert_contains "patrol-summary pass+issue refused" \
+  "a pass status requires PATROL_ACTION none, clean_window or unknown (got 'issue')" "$output"
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" RUN_COUNT="0" \
+  PATROL_ACTION="comment" "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary pass+comment refused exit" 1 "$code"
+assert_contains "patrol-summary pass+comment refused" \
+  "a pass status requires PATROL_ACTION none, clean_window or unknown (got 'comment')" "$output"
+
+# A burst window refuses none: the arm that measured a burst always
+# files (comment on the existing tracker or issue for a new one -
+# there is no third branch), so burst+none is the invisible-filing
+# shape #1335 filed for the stuck arm, on the run-wide leg.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="burst" RUN_COUNT="3" \
+  PATROL_ACTION="none" "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary burst+none refused exit" 1 "$code"
+assert_contains "patrol-summary burst+none refused" \
+  "a burst status requires a filing PATROL_ACTION, not none (got 'none')" "$output"
+
+# A query_error status refuses a measured action: the dead list
+# query cannot have filed.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="query_error" RUN_COUNT="unknown" \
+  PATROL_ACTION="issue" "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary query_error+measured refused exit" 1 "$code"
+assert_contains "patrol-summary query_error+measured refused" \
+  "a query_error status requires PATROL_ACTION unknown or query_error, never a measured action (got 'issue')" "$output"
+
+# The accepted pairs stay accepted: every pair the burst arm's step
+# gating produces exits 0 (pass+none, pass+clean_window, burst+comment,
+# burst+issue; unknown keeps every status).
+for pair in "pass none" "pass clean_window" "pass unknown" "burst comment" "burst issue" "burst unknown"; do
+  set -- $pair
+  output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="$1" RUN_COUNT="0" \
+    PATROL_ACTION="$2" "$SCRIPT" patrol-summary 2>&1)
+  code=$?
+  assert_exit_code "patrol-summary accepted pair $1+$2 exit" 0 "$code"
+done
+
 # Missing required env vars exit 1 with the required-env-var message.
 output=$(REPOSITORY="kubestellar/console-marketplace" RUN_COUNT="0" \
   "$SCRIPT" patrol-summary 2>&1)
@@ -2200,6 +2264,55 @@ code=$?
 assert_exit_code "liveness-summary default action exit" 0 "$code"
 assert_contains "liveness-summary default action" '"action":"unknown"' "$output"
 
+# --- the liveness action leg's vocabulary and coherence arms (the
+# fold on #1375, the kb #4238 class port) ---
+# A typo'd binding maps to query_error, emitted then exit 1.
+output=$(REPOSITORY="kubestellar/console-marketplace" LIVENESS_STATUS="pass" \
+  LATE_COUNT="0" LIVENESS_ACTION="iseue" "$SCRIPT" liveness-summary 2>&1)
+code=$?
+assert_exit_code "liveness-summary typo action exit" 1 "$code"
+assert_contains "liveness-summary typo action maps to query_error" '"action":"query_error"' "$output"
+assert_contains "liveness-summary typo action refusal names the pair" \
+  "a pass LIVENESS_STATUS requires LIVENESS_ACTION none or unknown (got 'query_error')" "$output"
+
+# A pass window refuses the filing actions (the liveness job's clean
+# branch writes LIVENESS_ACTION=none; only a late window reaches the
+# comment/issue steps).
+output=$(REPOSITORY="kubestellar/console-marketplace" LIVENESS_STATUS="pass" \
+  LATE_COUNT="0" LIVENESS_ACTION="issue" "$SCRIPT" liveness-summary 2>&1)
+code=$?
+assert_exit_code "liveness-summary pass+filing refused exit" 1 "$code"
+assert_contains "liveness-summary pass+issue refused" \
+  "a pass LIVENESS_STATUS requires LIVENESS_ACTION none or unknown (got 'issue')" "$output"
+
+# A late window refuses none: the arm that measured a late workflow
+# always files (comment or issue - no third branch).
+output=$(REPOSITORY="kubestellar/console-marketplace" LIVENESS_STATUS="late" \
+  LATE_COUNT="2" LIVENESS_ACTION="none" "$SCRIPT" liveness-summary 2>&1)
+code=$?
+assert_exit_code "liveness-summary late+none refused exit" 1 "$code"
+assert_contains "liveness-summary late+none refused" \
+  "a late LIVENESS_STATUS requires a filing LIVENESS_ACTION, not none (got 'none')" "$output"
+
+# A query_error status refuses a measured action: the dead check
+# query cannot have filed.
+output=$(REPOSITORY="kubestellar/console-marketplace" LIVENESS_STATUS="query_error" \
+  LATE_COUNT="unknown" LIVENESS_ACTION="comment" "$SCRIPT" liveness-summary 2>&1)
+code=$?
+assert_exit_code "liveness-summary query_error+measured refused exit" 1 "$code"
+assert_contains "liveness-summary query_error+measured refused" \
+  "a query_error LIVENESS_STATUS requires LIVENESS_ACTION unknown or query_error, never a measured action (got 'comment')" "$output"
+
+# The accepted pairs stay accepted: pass+none (the clean branch's
+# write), the late filings, and unknown on any status.
+for pair in "pass none" "pass unknown" "late comment" "late issue" "late unknown"; do
+  set -- $pair
+  output=$(REPOSITORY="kubestellar/console-marketplace" LIVENESS_STATUS="$1" \
+    LATE_COUNT="0" LIVENESS_ACTION="$2" "$SCRIPT" liveness-summary 2>&1)
+  code=$?
+  assert_exit_code "liveness-summary accepted pair $1+$2 exit" 0 "$code"
+done
+
 # Missing required env vars exit 1 with the required-env-var message.
 output=$(REPOSITORY="kubestellar/console-marketplace" LATE_COUNT="0" \
   "$SCRIPT" liveness-summary 2>&1)
@@ -2290,6 +2403,66 @@ output=$(REPOSITORY="kubestellar/console-marketplace" FUNNEL_STATUS="pass" \
 code=$?
 assert_exit_code "funnel-summary default action exit" 0 "$code"
 assert_contains "funnel-summary default action" '"action":"unknown"' "$output"
+
+# --- the funnel action leg's vocabulary and coherence arms (the
+# fold on #1375, the kb #4238 class port) ---
+# A typo'd binding maps to query_error, emitted then exit 1.
+output=$(REPOSITORY="kubestellar/console-marketplace" FUNNEL_STATUS="pass" \
+  STALE_COUNT="0" FUNNEL_ACTION="iseue" "$SCRIPT" funnel-summary 2>&1)
+code=$?
+assert_exit_code "funnel-summary typo action exit" 1 "$code"
+assert_contains "funnel-summary typo action maps to query_error" '"action":"query_error"' "$output"
+assert_contains "funnel-summary typo action refusal names the pair" \
+  "a pass FUNNEL_STATUS requires FUNNEL_ACTION none or unknown (got 'query_error')" "$output"
+
+# A pass window accepts BOTH none and unknown: none is the
+# clean-branch write whose workflow half is spec'd on #1375 (not yet
+# landed - this lane's token cannot push workflow files), and
+# unknown is the LIVE clean-window reading until it lands (the check
+# step's stale=false branch writes no action). Both are honest
+# readings for a measured-clean window; neither is a refusal.
+output=$(REPOSITORY="kubestellar/console-marketplace" FUNNEL_STATUS="pass" \
+  STALE_COUNT="0" FUNNEL_ACTION="none" "$SCRIPT" funnel-summary 2>&1)
+code=$?
+assert_exit_code "funnel-summary pass+none accepted exit" 0 "$code"
+assert_contains "funnel-summary pass+none accepted" '"action":"none"' "$output"
+
+# A pass window refuses the filing actions (only a stale window
+# reaches the comment/issue steps).
+output=$(REPOSITORY="kubestellar/console-marketplace" FUNNEL_STATUS="pass" \
+  STALE_COUNT="0" FUNNEL_ACTION="comment" "$SCRIPT" funnel-summary 2>&1)
+code=$?
+assert_exit_code "funnel-summary pass+filing refused exit" 1 "$code"
+assert_contains "funnel-summary pass+comment refused" \
+  "a pass FUNNEL_STATUS requires FUNNEL_ACTION none or unknown (got 'comment')" "$output"
+
+# A stale window refuses none: the arm that measured a stale window
+# always files (comment or issue - no third branch).
+output=$(REPOSITORY="kubestellar/console-marketplace" FUNNEL_STATUS="stale" \
+  STALE_COUNT="5" FUNNEL_ACTION="none" "$SCRIPT" funnel-summary 2>&1)
+code=$?
+assert_exit_code "funnel-summary stale+none refused exit" 1 "$code"
+assert_contains "funnel-summary stale+none refused" \
+  "a stale FUNNEL_STATUS requires a filing FUNNEL_ACTION, not none (got 'none')" "$output"
+
+# A query_error status refuses a measured action: the dead check
+# query cannot have filed.
+output=$(REPOSITORY="kubestellar/console-marketplace" FUNNEL_STATUS="query_error" \
+  STALE_COUNT="unknown" FUNNEL_ACTION="issue" "$SCRIPT" funnel-summary 2>&1)
+code=$?
+assert_exit_code "funnel-summary query_error+measured refused exit" 1 "$code"
+assert_contains "funnel-summary query_error+measured refused" \
+  "a query_error FUNNEL_STATUS requires FUNNEL_ACTION unknown or query_error, never a measured action (got 'issue')" "$output"
+
+# The accepted pairs stay accepted: pass+none, pass+unknown (the two
+# clean readings), the stale filings, and unknown on any status.
+for pair in "pass none" "pass unknown" "stale comment" "stale issue" "stale unknown"; do
+  set -- $pair
+  output=$(REPOSITORY="kubestellar/console-marketplace" FUNNEL_STATUS="$1" \
+    STALE_COUNT="0" FUNNEL_ACTION="$2" "$SCRIPT" funnel-summary 2>&1)
+  code=$?
+  assert_exit_code "funnel-summary accepted pair $1+$2 exit" 0 "$code"
+done
 
 # Missing required env vars exit 1 with the required-env-var message.
 output=$(REPOSITORY="kubestellar/console-marketplace" STALE_COUNT="0" \
