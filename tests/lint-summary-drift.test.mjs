@@ -59,6 +59,40 @@ test('the file_count leg is derived from the scanned directory, not pasted', () 
   assert.doesNotMatch(script, /"file_count":\s*\d/);
 });
 
+test('the shellcheck count universe is the recursive tree the job walks', () => {
+  // Issue #1389: the shellcheck job's scan is a recursive find over
+  // ./scripts (ludeeus/action-shellcheck at the pinned SHA runs
+  // `find "${INPUT_SCANDIR}" ... -name '*.sh'`, which descends into
+  // subdirectories), so the count spec must be the recursive glob. A
+  // flat *.sh glob reported file_count 6 while the job scanned 35 -
+  // the record undercounted by the 29 files the #1382 patrol split
+  // put under scripts/patrol-modes/ and scripts/patrol-suite/, and
+  // the record is the shellcheck job's only grep-able observable
+  // (its gate is continue-on-error advisory). This pin fails both
+  // directions: a revert to the flat glob fails the spec match, and
+  // the unit-test pin below fails with it.
+  assert.match(
+    script,
+    /"shellcheck": \("scripts", "\*{2}\/\*\.sh"\)/,
+    'the shellcheck JOB_SPECS pattern must be the recursive **/*.sh glob: the action\'s find walks nested directories (scripts/patrol-modes/, scripts/patrol-suite/), and a flat *.sh glob undercounted the live tree 6-vs-35 (issue #1389)',
+  );
+  // The mirror direction: no surface may keep describing the universe
+  // as the flat set while the spec is recursive.
+  assert.doesNotMatch(
+    script,
+    /"shellcheck": \("scripts", "\*\.sh"\)/,
+    'the shellcheck JOB_SPECS pattern reverted to the flat *.sh glob: the job\'s find is recursive, so the count would undercount every nested file again (issue #1389)',
+  );
+});
+
+test('the unit-test suite pins the recursive count arm', () => {
+  // The nested-directory unit test is the executable arm of the #1389
+  // pin: it fails on the flat glob. If it is renamed or dropped, the
+  // recursion contract loses its red-first guard.
+  assert.match(testsPy, /test_shellcheck_counts_nested_scripts_recursively/);
+  assert.match(testsPy, /nested_scripts/);
+});
+
 test('the exit contract carries the verdict after the record is emitted', () => {
   // Emit-before-exit (the patrol-summary contract): an unmeasured or
   // failing leg must not read as a green step either.
@@ -82,6 +116,24 @@ test('the runbook documents the record and names its keys', () => {
     assert.ok(runbook.includes(`\`${key}\``), `runbook must document the ${key} key`);
   }
   assert.match(runbook, /## What the record contains/);
+});
+
+test('the runbook describes the shellcheck count universe as the recursive set', () => {
+  // Issue #1389: the runbook's file_count row and Verification section
+  // must name the recursive glob, not the flat set the record shipped
+  // with (whose "file_count 6 (the scripts/*.sh set)" claim described a
+  // universe 29 files smaller than the one the job scans). The
+  // doesNotMatch arms keep the stale phrasing from coming back.
+  assert.match(
+    runbook,
+    /`scripts\/\*\*\/\*\.sh` recursively for shellcheck/,
+    'the runbook file_count row must describe the shellcheck universe as the recursive scripts/**/*.sh set (issue #1389)',
+  );
+  assert.doesNotMatch(
+    runbook,
+    /`scripts\/\*\.sh` set/,
+    'the runbook Verification section still names the flat scripts/*.sh set as the shellcheck universe: flip it to the recursive set (issue #1389)',
+  );
 });
 
 test('the runbook carries the exact workflow step text for the applying lane', () => {
