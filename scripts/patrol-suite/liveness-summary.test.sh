@@ -145,3 +145,42 @@ output=$("$SCRIPT" bogus-mode 2>&1)
 code=$?
 assert_exit_code "unknown mode exit (liveness-summary present)" 1 "$code"
 assert_contains "unknown mode names liveness-summary" "liveness-summary" "$output"
+
+# --- liveness-summary: the record line stays well-formed JSON under a
+# hostile repository string (the JSON half of the #1178 render-escape
+# class) ---
+# json_escape exists so the one-line record the runbook teaches a
+# maintainer to grep stays machine-readable whatever lands in REPOSITORY
+# (the wrapper writes github.repository, but the mode runs by hand too,
+# and the #1260 hostile-branch lesson is that run-controlled fields are
+# untrusted input all the same: a quote in the repository breaks the
+# JSON string literal, so every grep over the class's records dies on
+# the one broken line). The markdown half of the class (md_escape_field)
+# carries hostile-input cases at every render boundary (patrol-body's
+# branch/workflow cells, check-issue-urls' registry id); this is the
+# JSON half's, and it fails if json_escape is dropped from the record's
+# printf: the payload after the SCHEDULED_LIVENESS_SUMMARY: prefix must
+# parse with python3 json.loads on the exact hostile input.
+ls_hostile_repo='ev"il [b](https://evil.example/x)&<i>'
+output=$(REPOSITORY="$ls_hostile_repo" LIVENESS_STATUS="pass" \
+  LATE_COUNT="0" LIVENESS_ACTION="none" "$SCRIPT" liveness-summary 2>&1)
+code=$?
+assert_exit_code "liveness-summary hostile-repository exit" 0 "$code"
+ls_record_line="$(printf '%s\n' "$output" | grep '^SCHEDULED_LIVENESS_SUMMARY: ')"
+assert_contains "liveness-summary hostile record still emitted" 'SCHEDULED_LIVENESS_SUMMARY: ' "$ls_record_line"
+# The escaped payload parses as JSON (a raw quote would end the string
+# literal early and fail the parse); a json.loads failure is a FAIL, not
+# a subshell crash: the pipefail harness would otherwise read the
+# python3 non-zero exit as an uncounted error.
+ls_payload="${ls_record_line#SCHEDULED_LIVENESS_SUMMARY: }"
+if printf '%s' "$ls_payload" | python3 -c 'import json,sys; json.loads(sys.stdin.read())' 2>/dev/null; then
+  record_pass "liveness-summary hostile record parses as JSON"
+else
+  record_fail "liveness-summary hostile record parses as JSON" "the record payload does not parse as JSON under a hostile repository string (json_escape regressed): $ls_payload"
+fi
+# The hostile characters survive as readable data: the quote arrives
+# backslash-escaped so the record line still names the repository.
+assert_contains "liveness-summary hostile repository backslash-escaped" '"repository":"ev\"il' "$output"
+# And no unescaped quote sits inside the payload's repository value (the
+# byte-level shape a dropped escape produces).
+assert_not_contains "liveness-summary hostile no raw quote inside record" '"repository":"ev"il' "$output"

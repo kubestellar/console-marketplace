@@ -525,3 +525,26 @@ output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
   "$SCRIPT" patrol-summary 2>&1)
 code=$?
 assert_exit_code "patrol-summary unknown unvalidated status keeps any action exit" 0 "$code"
+
+# --- patrol-summary: the record line stays well-formed JSON under a
+# hostile repository string (the JSON half of the #1178 render-escape
+# class; see liveness-summary's hostile-repository section for the
+# rationale - the shared json_escape in patrol_lib.sh, this mode's
+# STARTUP_FAILURE_PATROL_SUMMARY record, the widest record surface: it
+# interpolates eleven json_escape legs, so a dropped escape breaks the
+# patrol job's own outcome record) ---
+ps_hostile_repo='ev"il [b](https://evil.example/x)&<i>'
+output=$(REPOSITORY="$ps_hostile_repo" PATROL_STATUS="pass" \
+  RUN_COUNT="0" PATROL_ACTION="clean_window" "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary hostile-repository exit" 0 "$code"
+ps_record_line="$(printf '%s\n' "$output" | grep '^STARTUP_FAILURE_PATROL_SUMMARY: ')"
+assert_contains "patrol-summary hostile record still emitted" 'STARTUP_FAILURE_PATROL_SUMMARY: ' "$ps_record_line"
+ps_payload="${ps_record_line#STARTUP_FAILURE_PATROL_SUMMARY: }"
+if printf '%s' "$ps_payload" | python3 -c 'import json,sys; json.loads(sys.stdin.read())' 2>/dev/null; then
+  record_pass "patrol-summary hostile record parses as JSON"
+else
+  record_fail "patrol-summary hostile record parses as JSON" "the record payload does not parse as JSON under a hostile repository string (json_escape regressed): $ps_payload"
+fi
+assert_contains "patrol-summary hostile repository backslash-escaped" '"repository":"ev\"il' "$output"
+assert_not_contains "patrol-summary hostile no raw quote inside record" '"repository":"ev"il' "$output"
