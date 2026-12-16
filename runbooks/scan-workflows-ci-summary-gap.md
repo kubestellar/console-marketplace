@@ -196,7 +196,7 @@ the contracts a re-landing must keep):
   as the matrix changes, which is the point of the derivation).
   `--job scorecard` and `--job stale` emit `language_count` 0 (no derivable
   count: both delegate to reusable workflows).
-- Unit tests: `tests/test_scan_summary.py` (21 tests, 100% line and branch
+- Unit tests: `tests/test_scan_summary.py` (23 tests, 100% line and branch
   coverage on the script), part of the repo's `--fail-under=100` gate.
 - Drift pins: `tests/scan-summary-wiring-drift.test.mjs` holds the script,
   the runbook and the three workflows' wiring state together in both

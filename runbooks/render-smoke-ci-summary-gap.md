@@ -113,5 +113,5 @@ green run adds the record with no behavior change.
   per-test retry arrays): clean pass → `tests_passed`, failed-then-passed →
   `tests_flaky`, final failure → `tests_failed` + exit 1, unrecognized status →
   counted as neither.
-- Unit tests: `tests/test_render_smoke_summary.py` (36 tests), part of the repo's
+- Unit tests: `tests/test_render_smoke_summary.py` (37 tests), part of the repo's
   `--fail-under=100` coverage gate.

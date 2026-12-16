@@ -118,3 +118,36 @@ test('the workflow wiring has landed, matching the runbook Current Status', () =
   assert.match(workflow, /id: smoke/);
   assert.match(workflow, /actions\/setup-python@/);
 });
+
+// ── The runbook's unit-test count is derived from the file (the #1405
+// shape, extended after the #1410 incident) ──
+//
+// The scan runbook's count pin (tests/scan-summary-wiring-drift.test.mjs,
+// PR #1406) reddened main's Python Unit Tests run on 2026-12-16 exactly as
+// designed: PR #1408 branched from cc0fd6a, before #1406 landed, added two
+// tests to tests/test_scan_summary.py on a tree where the count claim had
+// no pin, and merged 61 seconds after #1406 armed it. The render-smoke
+// runbook's count claim had drifted the same way with no pin: sec-check's
+// #1210 render-boundary fix (390a91b, 2026-12-08) added one test to
+// tests/test_render_smoke_summary.py (36 -> 37) and the Verification
+// section kept claiming 36, undetected on main until the #1410 audit.
+// Unlike the flat scan/lint suites, this file carries its tests in
+// classes (TestReadSample, TestReadResultsJson, ...), so the count is
+// flat-plus-class-indented defs - the same count pytest collects (37).
+const renderSmokeTestCount =
+  (tests_py.match(/^def test/gm) ?? []).length +
+  (tests_py.match(/^ {4}def test/gm) ?? []).length;
+const renderSmokeVerificationSection = runbook
+  .split('## Verification', 2)[1]
+  ?.split('\n## ', 1)[0] ?? '';
+
+test('the runbook states the unit-test count the test file actually carries', () => {
+  // The count claim exists as a fact about the tree ("what unit-tested
+  // means"); pin its form so the section cannot drift into prose with no
+  // number at all (the #1410 finding's sibling, caught only by audit).
+  assert.match(
+    renderSmokeVerificationSection,
+    new RegExp(`\\b${renderSmokeTestCount} tests\\b`),
+    `tests/test_render_smoke_summary.py carries ${renderSmokeTestCount} tests but the runbook's Verification section does not state that count: recompute the number from the file (the source-driven count shape, PR #1406, the #1410 incident class) whenever the suite grows`,
+  );
+});

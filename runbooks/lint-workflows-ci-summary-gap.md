@@ -153,7 +153,7 @@ merged-fork-unvalidated wiring-drift suites established).
   glob the record shipped with undercounted by those 29 files until issue
   #1389 fixed it). Both counts
   are derived at run time - they drift as files are added, which is the point.
-- Unit tests: `tests/test_lint_summary.py` (24 tests, 100% line and branch
+- Unit tests: `tests/test_lint_summary.py` (26 tests, 100% line and branch
   coverage on the script), part of the repo's `--fail-under=100` gate.
 - Drift pins: `tests/lint-summary-drift.test.mjs` holds the script, the runbook,
   the SLO row, the README index row and the workflow wiring state together in
