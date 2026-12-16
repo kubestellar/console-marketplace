@@ -158,7 +158,7 @@ test('SLO 24 tracks the lint-summary record and states the workflow half landed'
 
 test('README links the lint-summary runbook with the wired record', () => {
   assert.ok(readme.includes('runbooks/lint-workflows-ci-summary-gap.md'));
-  const row = readme.split('\n').find((line) => line.includes('lint-workflows-ci-summary-gap.md'));
+  const row = readme.split('\n').find((line) => line.startsWith('|') && line.includes('lint-workflows-ci-summary-gap.md'));
   assert.ok(row, 'the README Operational Runbooks row must stay findable');
   assert.match(row, /Lint observability summary/, 'the README row must name the wired step now that it has landed');
 });
@@ -215,7 +215,7 @@ test('the wiring state cannot lie in the other direction either: no unwired clai
     /not met for the workflow half/,
     'SLO 24 claims the workflow half is unwired while both lint workflows call lint_summary.py: flip the surfaces together',
   );
-  const readmeRow = readme.split('\n').find((line) => line.includes('lint-workflows-ci-summary-gap.md'));
+  const readmeRow = readme.split('\n').find((line) => line.startsWith('|') && line.includes('lint-workflows-ci-summary-gap.md'));
   assert.ok(readmeRow, 'the README row must exist');
   assert.doesNotMatch(
     readmeRow,
