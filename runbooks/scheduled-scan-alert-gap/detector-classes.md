@@ -591,8 +591,11 @@ back. The post-merge `push` runs on merge commit `d697638` covered
 only CodeQL, Python Unit Tests and OpenSSF Scorecard - the
 `pull_request`-only validation workflows never ran on that content
 anywhere, the same no-post-merge-net gap. The mode caught it by hand
-the same day (detected reading below); nothing on cron ran the mode,
-which is the SLO 22 gap this section's unwired alarm half is.
+the same day (detected reading below); nothing on cron ran the mode
+then, which was the SLO 22 gap this section's alarm half closed when
+it landed 2026-12-15 (issue #1380's half 2, the `Check for merges no
+check ever ran for` step: every patrol run since counts the class on
+the daily cron).
 
 **Script half (landed).** `scripts/startup_failure_patrol.sh
 merged-fork-unvalidated-count` (the fold on #1109, the port of

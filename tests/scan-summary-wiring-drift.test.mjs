@@ -175,3 +175,85 @@ test('the wired state, when complete, keeps the step in all three workflows', ()
     }
   }
 });
+
+// ── The landed state reaches every surface the runbook teaches from ──
+// (issue #1405): the wiring flip of PR #1393 rewrote the Current Status
+// blockquote but left two "once wired"/"until then" parentheticals in the
+// When-to-Use and Reading-a-Past-Run sections - a reader deciding between
+// the record and the manual command met pre-wiring instructions one
+// heading away from the pinned wired state, and every suite stayed green
+// because the pins key on the Current Status sentence alone. While the
+// three workflows invoke the script, the pre-wiring phrasings are false
+// statements about the tree; the mirror arm (unwired) requires them back,
+// because at that point they are the honest instruction and the record
+// truly is not in the log yet.
+test('while wired, the runbook teaches no pre-wiring phrasing', () => {
+  if (!allWired) return;
+  assert.doesNotMatch(
+    runbook,
+    /once wired/,
+    'the three workflows invoke scan_summary.py but the runbook still says "once wired": the parenthetical is a pre-wiring instruction (issue #1405); rewrite it to the wired tense in the same PR that lands or verifies the wiring',
+  );
+  assert.doesNotMatch(
+    runbook,
+    /until then/,
+    'the three workflows invoke scan_summary.py but the runbook still says "until then": the manual-command fallback is no longer the only way to read a run\'s verdict; rewrite the bullet for the wired state (issue #1405)',
+  );
+});
+
+// The SLO table is the detection-target index the README links to ("the
+// detection/response targets these runbooks exist to meet"); every sibling
+// record runbook in this family has its row (fuzz 7, validate-json 8,
+// unit tests 9, render-smoke 15, lint 24). While the record is wired, the
+// scan runbook must have one too, or the table teaches that the three
+// workflows' records are not a detection target - and the stale
+// continue-on-error blindness (a failed sweep concluding green, invisible
+// to the SLO 6 alert arm) drops out of the SLO index exactly where a
+// triager looks first.
+const slo = readFileSync(new URL('../runbooks/SLO.md', import.meta.url), 'utf8');
+
+test('while wired, the SLO table carries a row for the scan record', () => {
+  if (!allWired) return;
+  const row = slo.split('\n').find((line) => line.startsWith('| 25 |'));
+  assert.ok(
+    row,
+    'runbooks/SLO.md has no row 25 for the SCAN_SUMMARY record while all three workflows invoke scan_summary.py: every sibling record runbook carries its row (fuzz 7, validate-json 8, unit tests 9, render-smoke 15, lint 24); add the row in the same change that verifies the wiring (issue #1405)',
+  );
+  assert.match(
+    row,
+    /scan-workflows-ci-summary-gap\.md/,
+    'SLO 25 must link the scan runbook (the runbook column is how the SLO index routes a triager to the record)',
+  );
+  assert.match(
+    row,
+    /SCAN_SUMMARY/,
+    'SLO 25 must name the SCAN_SUMMARY record in its detection-mechanism column (the SLI/SLO columns describe the record; the mechanism column names it)',
+  );
+  assert.match(
+    row,
+    /met since 2026-12-16/,
+    'SLO 25 must state its landed date ("met since 2026-12-16", the SLO 24 form): the row is a wiring-state claim and the date is the falsifiable half of it',
+  );
+});
+
+// The Verification section states the unit-test count as a fact about the
+// tree ("what unit-tested means"). At filing it said 20 while the file
+// carried 21 tests. No hand-maintained number survives its own next edit
+// (the README inventory lesson, PR #1395): the pin derives the count from
+// the test file at test time, so adding a test without touching the
+// runbook reddens the next run, and so does deleting one.
+const testPyCount = (testsPy.match(/^def test/gm) ?? []).length;
+const verificationSection = runbook
+  .split('## Verification', 2)[1]
+  ?.split('\n## ', 1)[0] ?? '';
+
+test('the runbook states the unit-test count the test file actually carries', () => {
+  // A count claim exists in the Verification section (the landing PR
+  // wrote one); pin its form so the section cannot drift into prose
+  // with no number at all.
+  assert.match(
+    verificationSection,
+    new RegExp(`\\b${testPyCount} tests\\b`),
+    `tests/test_scan_summary.py carries ${testPyCount} tests but the runbook's Verification section does not state that count: recompute the number from the file (the source-driven count shape, PR #1395) whenever the suite grows (issue #1405)`,
+  );
+});
