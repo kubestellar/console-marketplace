@@ -244,3 +244,34 @@ test('the wiring state cannot lie in the other direction either: no unwired clai
     'the README row claims the workflow half is unwired while both lint workflows call lint_summary.py: flip the surfaces together',
   );
 });
+
+// ── The runbook's unit-test count is derived from the file (the #1405
+// shape, extended after the #1410 incident) ──
+//
+// The scan runbook's count pin (tests/scan-summary-wiring-drift.test.mjs,
+// PR #1406) reddened main's Python Unit Tests run on 2026-12-16 exactly as
+// designed: PR #1408 branched from cc0fd6a, before #1406 landed, added two
+// tests to tests/test_scan_summary.py on a tree where the count claim had
+// no pin, and merged 61 seconds after #1406 armed it. The same PR added
+// two tests to THIS suite (24 -> 26) with the runbook still claiming 24,
+// and the lint runbook's Verification section had no pin at all - the
+// stale claim sat on main undetected until the #1410 audit. This pin gives
+// the lint count the same both-directions guard the scan count carries:
+// the number is derived from tests/test_lint_summary.py at test time, so
+// a suite that grows or shrinks without the runbook reddens the next run,
+// and a runbook count with no number at all fails it too.
+const lintTestCount = (testsPy.match(/^def test/gm) ?? []).length;
+const lintVerificationSection = runbook
+  .split('## Verification', 2)[1]
+  ?.split('\n## ', 1)[0] ?? '';
+
+test('the runbook states the unit-test count the test file actually carries', () => {
+  // The count claim exists as a fact about the tree ("what unit-tested
+  // means"); pin its form so the section cannot drift into prose with no
+  // number at all (the #1410 finding's sibling, caught only by audit).
+  assert.match(
+    lintVerificationSection,
+    new RegExp(`\\b${lintTestCount} tests\\b`),
+    `tests/test_lint_summary.py carries ${lintTestCount} tests but the runbook's Verification section does not state that count: recompute the number from the file (the source-driven count shape, PR #1406, the #1410 incident class) whenever the suite grows`,
+  );
+});
