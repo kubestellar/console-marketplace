@@ -27,13 +27,19 @@
 # shellcheck disable=SC2016  # literal backtick/markdown strings in single quotes, not variable expansion
 set -uo pipefail
 
-# Repo root (the directory containing this script's parent), used by
-# check-issue-urls to find registry.json by default.
+# Repo root (the directory containing this script's parent's parent),
+# used by check-issue-urls to find registry.json by default. This file
+# sits in scripts/patrol-modes/, one level deeper than the monolith
+# whose body moved here, so the climb is two directories: the
+# single-`..` form the #1382 split carried over verbatim resolved to
+# scripts/ and the default registry path to scripts/registry.json,
+# which does not exist - the 2026-12-16 patrol run's
+# "registry not found" failure (issue #1396).
 # The dispatcher owns the mode argument (${1}); the library only
 # prepares the shared environment the mode bodies inherit. `now` and
 # `lookback_hours` keep their monolith defaults so a mode body reads
 # them exactly as before the split.
-REPO_ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO_ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 now="${NOW:-$(date -u '+%Y-%m-%d %H:%M UTC')}"
 lookback_hours="${LOOKBACK_HOURS:-26}"
