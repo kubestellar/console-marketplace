@@ -393,7 +393,16 @@ aspirational, already-healthy state:
   `tests/merged-fork-unvalidated-wiring-drift.test.mjs` both-direction
   pins hold this note, the row above and the runbook paragraph to the
   wired state, so the wiring can never land silently or disappear
-  silently.
+  silently. The alarm window also reaches the patrol's own outcome
+  record now: the record's `unvalidated_status`/`unvalidated_run_count`/`unvalidated_action`
+  legs (issue #1400, the #1317 stuck-legs shape) sit after the stuck
+  block, so a detected unvalidated window can never read as a passing
+  patrol in the one grep-able line and `unknown` - never `clean`/`0` -
+  is the not-measured reading. The legs' script half is landed; their
+  workflow-side env bindings land with a workflows-capable lane (the
+  summary step must move after the unvalidated step), so every run
+  reads `unknown` on the three legs until that half lands - the honest
+  absent-measurement polarity, never a silent all-clear.
 
 - **SLO 23**'s guard landed warning-only on 2026-12-13 (issue
   [#1352](https://github.com/kubestellar/console-marketplace/issues/1352))

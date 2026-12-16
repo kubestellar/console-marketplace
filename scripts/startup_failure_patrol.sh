@@ -154,7 +154,19 @@
 #     that detected a zombie and filed or commented on the stuck
 #     tracker would record action "none" one second after doing it.
 #     Absent means the literal "unknown", never "none" - the same
-#     absent-measurement polarity the other stuck legs carry.
+#     absent-measurement polarity the other stuck legs carry. And it
+#     carries the third window a patrol run measures - the merged-
+#     without-validation residue the SLO 22 alarm step counts (issue
+#     #1400, the docs #7929 sibling's shape) - as the
+#     unvalidated_status/unvalidated_run_count legs read from the
+#     optional UNVALIDATED_STATUS/UNVALIDATED_RUN_COUNT, plus the
+#     unvalidated arm's own action as unvalidated_action read from
+#     the optional UNVALIDATED_ACTION: absent means the literal
+#     "unknown" on all three, never "clean"/"0"/"none", so a dropped
+#     or not-yet-landed binding can never turn every patrol run into
+#     an all-clear for the unvalidated class, and a detected
+#     unvalidated window can no longer read as a passing patrol in
+#     the one grep-able line.
 #   startup_failure_patrol.sh liveness-summary
 #     The structured outcome record for the liveness job's runs (issue
 #     #1281; the same contract patrol-summary holds for the patrol
@@ -465,6 +477,37 @@
 #                       doing it). A value outside the vocabulary is
 #                       treated as "query_error", the same refusal arm
 #                       every status leg carries.
+#   UNVALIDATED_STATUS - patrol-summary only: the merged-without-
+#                       validation step's outcome ("clean", "detected"
+#                       - the alarm state, not a patrol failure - or
+#                       "query_error"); optional, and absent means the
+#                       record carries the literal "unknown", never
+#                       "clean" (issue #1400, the docs #7929 sibling's
+#                       shape): the third window the patrol job
+#                       measures had no legs until these, so a
+#                       detected unvalidated window that exited 1
+#                       after filing left the record reading status
+#                       pass. The workflow half that binds this env
+#                       lands with a workflows-capable lane (the
+#                       summary step must move after the unvalidated
+#                       step); until then every run honestly records
+#                       the window as not measured.
+#   UNVALIDATED_RUN_COUNT - patrol-summary only: the unvalidated
+#                       step's count output; optional, and absent
+#                       means the literal "unknown" so the record can
+#                       never be read as a clean zero
+#   UNVALIDATED_ACTION - patrol-summary only: what the unvalidated
+#                       arm did about ITS window ("none" - measured
+#                       clean, filed nothing; "issue"/"comment" - the
+#                       unvalidated tracker's two filings; "unknown"
+#                       when unset, never "none"): the burst arm's
+#                       PATROL_ACTION cannot speak for the unvalidated
+#                       arm either (issue #1400, the #1335 shape on
+#                       the third window). Optional, and absent means
+#                       the literal "unknown". A value outside
+#                       UNVALIDATED_ACTION_VOCABULARY is treated as
+#                       "query_error", the same refusal arm every
+#                       action leg carries.
 #   LIVENESS_STATUS   - liveness-summary only: "pass" (the check
 #                       succeeded, zero late workflows), "late" (the
 #                       check succeeded, one or more workflows late -

@@ -70,6 +70,16 @@ const recordJobs = Object.keys(jobBlocks).filter((job) =>
 // The action-leg env name a summary mode's action leg reads (from the
 // script's own env reads): mode -> the env var whose value lands on the
 // record's action/stuck_action leg.
+// UNVALIDATED_ACTION is deliberately NOT in this static map yet: the
+// patrol job's unvalidated step files on a tracker, but its workflow-
+// side env binding lands with a workflows-capable lane (issue #1400's
+// workflow half), so the static every-filing-job-binds rule would fail
+// while the binding is honestly absent. The unvalidated arm's binding
+// is held by the dedicated both-directions block below
+// (unvalidatedActionBoundInWorkflow, the stuckActionBoundInWorkflow
+// shape): while the workflow does not bind it, nothing may claim it
+// does; when the binding lands, that block joins this map's loop in
+// the same change.
 const MODE_ACTION_ENV = {
   'patrol-summary': ['PATROL_ACTION', 'STUCK_ACTION'],
   'liveness-summary': ['LIVENESS_ACTION'],
@@ -214,12 +224,114 @@ test('the record carries the stuck action leg beside its measurement legs', () =
   // The byte-shape pin the stuck-queued-wiring-drift suite also holds;
   // restated here because this suite is the class gate for the action
   // legs specifically: the printf's stuck block is status, count,
-  // action - measurement legs first, action last.
+  // action - measurement legs first, action last - and the
+  // unvalidated block (issue #1400) follows the same status, count,
+  // action shape after it, before lookback_hours.
   assert.match(
     script,
-    /"stuck_status":"%s","stuck_run_count":"%s","stuck_action":"%s","lookback_hours":"%s","action":"%s"/,
-    'the patrol-summary record must keep its stuck block in the status, count, action order with the burst action leg after lookback_hours',
+    /"stuck_status":"%s","stuck_run_count":"%s","stuck_action":"%s","unvalidated_status":"%s","unvalidated_run_count":"%s","unvalidated_action":"%s","lookback_hours":"%s","action":"%s"/,
+    'the patrol-summary record must keep its stuck and unvalidated blocks in the status, count, action order with the burst action leg after lookback_hours',
   );
+});
+
+// ── The unvalidated arm's legs (issue #1400, the docs #7929 sibling's
+// shape): the third window the patrol job measures got its record legs
+// after the stuck window's, and its workflow-side env bindings land
+// with a workflows-capable lane (the summary step must move after the
+// unvalidated step, which sits below it today). Both directions are
+// held here the way stuckActionBoundInWorkflow holds the stuck arm's
+// binding: while the workflow binds nothing, the script must default
+// honestly (unknown, never clean/0/none) and no doc may claim a bound
+// leg; once the binding lands, it must stay.
+const unvalidatedLegsBoundInWorkflow = () =>
+  workflow
+    .split('\n')
+    .filter((line) => line.trim() !== '' && !line.trim().startsWith('#'))
+    .some((line) => line.includes('UNVALIDATED_STATUS'));
+
+test('the record carries the unvalidated legs the script documents', () => {
+  // The three legs in the summary printf, not merely a comment
+  // mentioning them (the family's standard keying).
+  assert.match(
+    script,
+    /"unvalidated_status":"%s","unvalidated_run_count":"%s","unvalidated_action":"%s"/,
+    'the patrol-summary record must carry unvalidated_status/unvalidated_run_count/unvalidated_action (issue #1400): the third window the patrol job measures had no legs, so a detected unvalidated window that exited 1 after filing left the record reading status pass',
+  );
+  // The vocabulary constant exists and the leg routes through the
+  // shared guard (the fold-on-#1375 contract).
+  assert.match(
+    script,
+    /UNVALIDATED_ACTION_VOCABULARY='none comment issue unknown query_error'/,
+    'the unvalidated action leg needs its vocabulary constant (the two filing branches plus none for the measured-clean branch, unknown and the query_error refusal word)',
+  );
+  assert.match(
+    script,
+    /validate_action_leg UNVALIDATED_ACTION "\$UNVALIDATED_ACTION_VOCABULARY"/,
+    'patrol-summary must route the unvalidated action leg through the vocabulary guard: a bare read emits a typo\'d binding verbatim at exit 0 (the fold on #1375 finding class)',
+  );
+  // The absent-measurement defaults: unknown, never clean/0/none.
+  assert.match(
+    script,
+    /unvalidated_status="\$\{UNVALIDATED_STATUS:-unknown\}"/,
+    'the unvalidated status leg must default to the literal unknown so an absent (or not-yet-landed) binding can never read as a measured clean window',
+  );
+  assert.match(
+    script,
+    /unvalidated_run_count="\$\{UNVALIDATED_RUN_COUNT:-unknown\}"/,
+    'the unvalidated count leg must default to the literal unknown so an absent binding can never read as a clean zero',
+  );
+});
+
+test('the unvalidated pair-coherence arms stay in patrol-summary', () => {
+  // The three refusal messages the shell regression suite exercises;
+  // each names its pair so a wording change fails here loudly rather
+  // than silently dropping an arm.
+  assert.match(
+    script,
+    /a clean UNVALIDATED_STATUS requires UNVALIDATED_ACTION none or unknown/,
+    'patrol-summary must keep its unvalidated clean-window coherence arm: a clean measurement paired with a filing action is a broken hand-off between the unvalidated step\'s branches',
+  );
+  assert.match(
+    script,
+    /a detected UNVALIDATED_STATUS requires a filing UNVALIDATED_ACTION, not none/,
+    'patrol-summary must keep its unvalidated detected-window coherence arm: the arm that measured an unvalidated window always files, so a detected window recorded as none is the invisible-action shape this record exists to prevent',
+  );
+  assert.match(
+    script,
+    /a query_error UNVALIDATED_STATUS requires UNVALIDATED_ACTION unknown or query_error, never a measured action/,
+    'patrol-summary must keep its unvalidated dead-query coherence arm: the dead query cannot have filed',
+  );
+});
+
+test('the unvalidated leg wiring state cannot lie in either direction', () => {
+  // While the workflow binds no UNVALIDATED_* env, the runbook must
+  // say the workflow half is missing (every run reads unknown, the
+  // honest not-bound reading) - and once a workflows-capable lane
+  // lands the binding, the caveat must drop in the same change.
+  const runbook = readFileSync(
+    new URL('../runbooks/scheduled-scan-alert-gap/detector-classes.md', import.meta.url),
+    'utf8',
+  );
+  const section = runbook
+    .split('## A merge no check ever ran for (merged-without-validation class)', 2)[1]
+    ?.split('\n## ', 1)[0];
+  assert.ok(
+    section,
+    'the merged-without-validation section must exist (the wiring drift suite pins it; this gate reads it for the record paragraph)',
+  );
+  if (unvalidatedLegsBoundInWorkflow()) {
+    assert.doesNotMatch(
+      section.replace(/\s+/g, ' '),
+      /lands with a workflows-capable lane/,
+      'startup-failure-patrol.yml now binds the UNVALIDATED_* legs, so the merged-without-validation section must drop the workflow-half-remaining caveat and describe the bound state in the same change (the #1281 flip shape; issue #1400)',
+    );
+  } else {
+    assert.match(
+      section.replace(/\s+/g, ' '),
+      /lands with a workflows-capable lane/,
+      'while no executed line of startup-failure-patrol.yml binds the UNVALIDATED_* legs, the merged-without-validation section must say the workflow half lands with a workflows-capable lane: a reader who assumes the legs are bound on every run reads unknown as a not-measured when the record says exactly that',
+    );
+  }
 });
 
 // ── The value half (the fold on #1375, the kb #4238 class port) ──

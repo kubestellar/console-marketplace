@@ -177,9 +177,19 @@ AUDIT_BASELINE_VIOLATIONS_DEFAULT=2
 #     records `none`; `unknown` is the by-hand run's absent binding,
 #     which the vocabulary and the coherence rule both accept - the
 #     honest absent-measurement reading, never a refusal.
+#   UNVALIDATED_ACTION: none|comment|issue|unknown - the unvalidated
+#     arm's action leg (issue #1400, the docs #7929 sibling's shape):
+#     the merged-without-validation step's two filing branches plus
+#     `none` for the measured-clean branch, whose workflow-side write
+#     lands with the workflows-capable lane that moves the summary
+#     step after the unvalidated step; `unknown` is the by-hand run's
+#     absent binding, which the vocabulary and the coherence rule
+#     both accept - the honest absent-measurement reading, never a
+#     refusal.
 PATROL_ACTION_VOCABULARY='none comment issue clean_window unknown query_error'
 LIVENESS_ACTION_VOCABULARY='none comment issue unknown query_error'
 FUNNEL_ACTION_VOCABULARY='none comment issue unknown query_error'
+UNVALIDATED_ACTION_VOCABULARY='none comment issue unknown query_error'
 # Fallback burst cutoff (ISO-8601, whole seconds UTC), used only when
 # neither the repository's Actions policy API nor POLICY_CUTOFF yields
 # an instant: the earliest activation instant recorded for the fleet's
