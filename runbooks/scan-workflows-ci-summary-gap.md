@@ -14,7 +14,8 @@ This runbook covers the same gap class as
 (SLI/SLO 9), [`render-smoke-ci-summary-gap.md`](./render-smoke-ci-summary-gap.md)
 (SLI/SLO 15), the auto-qa record (SLO 16), the registry-drift record (SLO 17)
 and [`lint-workflows-ci-summary-gap.md`](./lint-workflows-ci-summary-gap.md)
-(SLO 24), applied to the three remaining SLO-served workflows:
+(SLO 24), applied to the three remaining SLO-served workflows (this
+runbook's record is SLO 25):
 `codeql.yml` ("CodeQL Analysis"), `scorecard.yml` ("OpenSSF Scorecard") and
 `stale.yml` ("Stale Issues") - the workflows behind SLOs 5 and 10 (weekly
 security scans and their push-to-main legs) and SLO 6 (daily stale-issue/PR
@@ -76,11 +77,13 @@ in the caller is the only place one can live.
 ## When to Use This Runbook
 
 - You want a past CodeQL / Scorecard / Stale run's verdict without opening
-  the raw step log (once wired, grep the record line; until then, the
-  manual command below reproduces what the run would record).
-- You are the workflows-capable lane (or a maintainer) applying the wiring
-  half: the Applying the Fix section is the spec, and the drift suite's
-  both-directions pins name the doc flips that must ride in the same PR.
+  the raw step log: grep the record line (every run of the three workflows
+  emits it); the manual command below reproduces the same record from any
+  checkout, between runs.
+- You are re-wiring or porting the summary jobs and want the exact step text
+  as landed: the Applying the Fix section is the record of what was applied,
+  and the drift suite's both-directions pins name the doc flips that must
+  ride in the same PR.
 - You are watching a failed stale sweep whose run stayed green: the record's
   `status` leg is that failure's only grep-able observable (see Scope Note).
 
@@ -123,8 +126,8 @@ python3 scripts/scan_summary.py --job scorecard --status pass
 python3 scripts/scan_summary.py --job stale --status pass
 ```
 
-Grep it from the log (once wired) to get the verdict without reading the
-action's own output:
+Grep it from the log to get the verdict without reading the action's own
+output:
 
 ```bash
 gh run view <run-id> --repo kubestellar/console-marketplace --log | grep 'SCAN_SUMMARY:'
@@ -161,7 +164,8 @@ The same shape for `.github/workflows/scorecard.yml` (`needs: analysis`,
 `--job scorecard`) and `.github/workflows/stale.yml` (`needs: stale`,
 `--job stale`).
 
-Notes for the applying lane:
+Notes for the re-wiring or porting lane (the steps have landed; these are
+the contracts a re-landing must keep):
 
 - The `JOB_STATUS` env binding is redundant with the `--status` expression
   but keeps the sibling's invocation shape (the tap's steps bind it); either
@@ -192,7 +196,7 @@ Notes for the applying lane:
   as the matrix changes, which is the point of the derivation).
   `--job scorecard` and `--job stale` emit `language_count` 0 (no derivable
   count: both delegate to reusable workflows).
-- Unit tests: `tests/test_scan_summary.py` (20 tests, 100% line and branch
+- Unit tests: `tests/test_scan_summary.py` (21 tests, 100% line and branch
   coverage on the script), part of the repo's `--fail-under=100` gate.
 - Drift pins: `tests/scan-summary-wiring-drift.test.mjs` holds the script,
   the runbook and the three workflows' wiring state together in both
