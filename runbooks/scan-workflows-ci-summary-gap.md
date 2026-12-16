@@ -56,25 +56,22 @@ in the caller is the only place one can live.
 
 ## Current Status
 
-> **Script half landed** ([issue #1391](https://github.com/kubestellar/console-marketplace/issues/1391)):
+> **Both halves have landed** ([issue #1391](https://github.com/kubestellar/console-marketplace/issues/1391)):
 > [`scripts/scan_summary.py`](../scripts/scan_summary.py) computes
 > the record, is unit-tested in
 > [`tests/test_scan_summary.py`](../tests/test_scan_summary.py) at the repo's
 > 100% coverage gate, and is pinned by
 > [`tests/scan-summary-wiring-drift.test.mjs`](../tests/scan-summary-wiring-drift.test.mjs).
 >
-> **The workflow half is not yet wired.** No workflow under
-> `.github/workflows/` invokes the script (verified on the runs above), so no
-> scheduled or push run of the three workflows emits the record yet; the
-> manual command below is the only way to produce one. The wiring act needs
-> a workflows-capable lane or a maintainer (this lane's token cannot push
-> `.github/workflows/**`); the exact step spec is the Applying the Fix
-> section below, and the drift suite
-> (`tests/scan-summary-wiring-drift.test.mjs`) holds this runbook's
-> not-yet wording in both directions - the wording must drop in the same PR
-> the steps land. The wiring is complete only when ALL THREE workflows
-> invoke the script (a partial landing keeps this wording, because the
-> claim "every run leaves a record" is false for the unwired workflow).
+> **The workflow half is wired.** Each of the three workflows
+> (`.github/workflows/codeql.yml`, `scorecard.yml` and `stale.yml`) carries
+> an `Emit CI-observability summary` job that reads `needs.<job>.result`
+> and invokes the script with `--job <codeql|scorecard|stale> --status
+> pass|fail`, so every scheduled, push and dispatch run of the three
+> workflows emits the `SCAN_SUMMARY:` record. The drift suite
+> (`tests/scan-summary-wiring-drift.test.mjs`) holds the wired state in
+> both directions: a workflow that drops its step goes red there while this
+> runbook says the record is wired.
 
 ## When to Use This Runbook
 
@@ -133,7 +130,7 @@ action's own output:
 gh run view <run-id> --repo kubestellar/console-marketplace --log | grep 'SCAN_SUMMARY:'
 ```
 
-## Applying the Fix (workflow wiring - not yet landed)
+## Applying the Fix (workflow wiring - landed)
 
 The wiring act is one summary job per workflow, reading
 `needs.<job>.result` so the record can never disagree with the job
@@ -177,11 +174,13 @@ Notes for the applying lane:
   must be re-triggered by edits to it). `stale.yml` and `scorecard.yml`
   carry no `paths:` filter today (schedule/push-triggered), so only
   `codeql.yml`'s `pull_request`/`push` filters apply.
-- When the steps land, flip this runbook's Current Status (drop the
-  "The workflow half is not yet wired" paragraph) in the same PR; the drift
-  suite (`tests/scan-summary-wiring-drift.test.mjs`) goes red until both
-  halves land together. The wiring is complete only when all three
-  workflows invoke the script; a partial landing keeps the pending wording.
+- The steps have landed; the drift suite
+  (`tests/scan-summary-wiring-drift.test.mjs`) holds the wired state in
+  both directions. If a workflow ever drops its step, the suite goes red
+  while this runbook says the record is wired - restore the step or flip
+  the Current Status back in the same change. The wiring is complete only
+  when all three workflows invoke the script; a partial landing is not a
+  landed state.
 - The by-hand form works from any checkout between runs:
   `python3 scripts/scan_summary.py --job codeql --status pass`
 
