@@ -488,10 +488,10 @@
 #                       detected unvalidated window that exited 1
 #                       after filing left the record reading status
 #                       pass. The workflow half that binds this env
-#                       lands with a workflows-capable lane (the
-#                       summary step must move after the unvalidated
-#                       step); until then every run honestly records
-#                       the window as not measured.
+#                       landed with issue #1400's wiring (the summary
+#                       step moved after the unvalidated step), so a
+#                       skipped step is the only honest "unknown" -
+#                       not measured - left.
 #   UNVALIDATED_RUN_COUNT - patrol-summary only: the unvalidated
 #                       step's count output; optional, and absent
 #                       means the literal "unknown" so the record can

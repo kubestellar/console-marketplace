@@ -181,8 +181,8 @@ AUDIT_BASELINE_VIOLATIONS_DEFAULT=2
 #     arm's action leg (issue #1400, the docs #7929 sibling's shape):
 #     the merged-without-validation step's two filing branches plus
 #     `none` for the measured-clean branch, whose workflow-side write
-#     lands with the workflows-capable lane that moves the summary
-#     step after the unvalidated step; `unknown` is the by-hand run's
+#     landed with issue #1400's wiring (the summary step moved after
+#     the unvalidated step); `unknown` is the by-hand run's
 #     absent binding, which the vocabulary and the coherence rule
 #     both accept - the honest absent-measurement reading, never a
 #     refusal.

@@ -338,12 +338,14 @@ test('the SLO 22 note records the same dated-reading shape for its live evidence
 // record grew these legs a detected unvalidated window that exited 1
 // after filing left the run-level record reading status pass (the
 // exact class the stuck legs closed for the second window). The legs'
-// script half is landed; their workflow-side env bindings land with a
-// workflows-capable lane, so until then every run reads unknown on
-// all three - never clean/0/none, the same absent-measurement
-// polarity every other leg carries. These pins hold the record and
-// the doc surfaces together in both directions, the same shape the
-// stuck-legs pins above the workflow-half pins use.
+// script half landed first; their workflow-side env bindings landed
+// with issue #1400's wiring (the summary step moved after the
+// unvalidated step), so a measured run carries its verdict and only a
+// skipped step reads unknown on all three - never clean/0/none, the
+// same absent-measurement polarity every other leg carries. These
+// pins hold the record and the doc surfaces together in both
+// directions, the same shape the stuck-legs pins above the
+// workflow-half pins use.
 const recordCarriesUnvalidatedLegs = () =>
   /"unvalidated_status":"%s","unvalidated_run_count":"%s","unvalidated_action":"%s"/.test(
     script,

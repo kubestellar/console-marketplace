@@ -74,10 +74,10 @@ fi
 # status pass while its own filing sat in the raw step log.
 # Absent means the literal "unknown", never "clean"/"0": the
 # workflow half that binds UNVALIDATED_STATUS/UNVALIDATED_RUN_COUNT
-# lands with a workflows-capable lane (the summary step must move
-# after the unvalidated step), and until then every run honestly
-# records the window as not measured rather than silently clean -
-# the same absent-measurement rule the stuck legs landed with. A
+# landed with issue #1400's wiring (the summary step moved after the
+# unvalidated step), and an absent binding now means the step was
+# skipped, not measured - the same absent-measurement rule the stuck
+# legs landed with. A
 # bound value outside the vocabulary is query_error, never pass -
 # the same arm the burst and stuck statuses take above. detected
 # is the measured alarm state (info-level, exit 0: the alarm exit
@@ -102,7 +102,11 @@ unvalidated_run_count="${UNVALIDATED_RUN_COUNT:-unknown}"
 # or empty means the literal "unknown" - never "none" - and a bound
 # value outside the vocabulary is query_error, the same refusal arm
 # every action leg carries (routed through UNVALIDATED_ACTION_
-# VOCABULARY, the fold-on-#1375 contract).
+# VOCABULARY, the fold-on-#1375 contract). The workflow half landed
+# with issue #1400's wiring: the summary step runs after the
+# unvalidated step and binds this leg from its action output, so a
+# measured window carries its branch's action, never a silent
+# unknown.
 unvalidated_action="$(validate_action_leg UNVALIDATED_ACTION "$UNVALIDATED_ACTION_VOCABULARY")"
 if [ "$unvalidated_action" = "query_error" ]; then
   level='error'

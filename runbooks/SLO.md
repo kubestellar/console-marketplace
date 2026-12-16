@@ -398,11 +398,14 @@ aspirational, already-healthy state:
   legs (issue #1400, the #1317 stuck-legs shape) sit after the stuck
   block, so a detected unvalidated window can never read as a passing
   patrol in the one grep-able line and `unknown` - never `clean`/`0` -
-  is the not-measured reading. The legs' script half is landed; their
-  workflow-side env bindings land with a workflows-capable lane (the
-  summary step must move after the unvalidated step), so every run
-  reads `unknown` on the three legs until that half lands - the honest
-  absent-measurement polarity, never a silent all-clear.
+  is the not-measured reading. The legs' script half landed first;
+  their workflow-side env bindings landed with it (issue #1400's
+  wiring: the summary step moved after the unvalidated step and binds
+  the three legs from its outputs), so every run now reads a measured
+  verdict on the three legs - `clean`/`detected` on a measured window,
+  `query_error` on a dead query, `unknown` only when the step was
+  skipped (the honest absent-measurement polarity, never a silent
+  all-clear).
 
 - **SLO 23**'s guard landed warning-only on 2026-12-13 (issue
   [#1352](https://github.com/kubestellar/console-marketplace/issues/1352))
