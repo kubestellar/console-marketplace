@@ -691,16 +691,17 @@ window pairs `none`/`unknown`, a detected window never pairs `none`, a
 is landed: the legs, their vocabulary guard and their coherence
 refusals live in `scripts/patrol-modes/patrol-summary.sh`, held by the
 regression suite and by `tests/outcome-record-action-legs-drift.test.mjs`.
-The workflow half - moving the `Write patrol outcome record` step
-after the `Check for merges no check ever ran for` step (the summary
-step runs before the unvalidated step today, so the step's own
-detected state can never reach the record) and binding
+The workflow half landed too (issue #1400's wiring): the
+`Write patrol outcome record` step runs after the
+`Check for merges no check ever ran for` step, so the step's own
+detected state reaches the record, and it binds
 `UNVALIDATED_STATUS`/`UNVALIDATED_RUN_COUNT`/`UNVALIDATED_ACTION` from
-the unvalidated step's outputs with the stuck step's outcome mapping -
-lands with a workflows-capable lane; until then every run honestly
-records `unknown` on all three legs rather than silently clean, and
-the drift pins hold this caveat to the unwired state in both
-directions.
+the unvalidated step's outputs with the stuck step's outcome mapping
+(the unvalidated step's branches write `action=none`/`action=comment`/
+`action=issue` before the exit each precedes, the stuck step's #1335
+shape) - a clean window reads `clean`/`0`/`none` and a detected one
+`detected`, never `unknown`, while a dead query still maps to
+`query_error` and a skipped step to `unknown` (not measured).
 
 ### Detecting it manually
 

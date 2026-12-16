@@ -374,8 +374,9 @@ assert_exit_code "patrol-summary unknown status keeps any action exit" 0 "$code"
 # a detected unvalidated window can never read as a passing patrol
 # in the one grep-able line (the #1317 shape the stuck legs closed
 # for the second window). The workflow half that binds these env
-# legs lands with a workflows-capable lane; until then the absent
-# binding reads unknown on every leg, never clean/0/none.
+# legs landed with issue #1400's wiring (the summary step moved
+# after the unvalidated step); the absent-binding cases below stay
+# the by-hand run's honest unknown, never clean/0/none.
 output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
   RUN_COUNT="0" UNVALIDATED_STATUS="clean" UNVALIDATED_RUN_COUNT="0" \
   UNVALIDATED_ACTION="none" "$SCRIPT" patrol-summary 2>&1)

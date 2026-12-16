@@ -70,18 +70,13 @@ const recordJobs = Object.keys(jobBlocks).filter((job) =>
 // The action-leg env name a summary mode's action leg reads (from the
 // script's own env reads): mode -> the env var whose value lands on the
 // record's action/stuck_action leg.
-// UNVALIDATED_ACTION is deliberately NOT in this static map yet: the
-// patrol job's unvalidated step files on a tracker, but its workflow-
-// side env binding lands with a workflows-capable lane (issue #1400's
-// workflow half), so the static every-filing-job-binds rule would fail
-// while the binding is honestly absent. The unvalidated arm's binding
-// is held by the dedicated both-directions block below
-// (unvalidatedActionBoundInWorkflow, the stuckActionBoundInWorkflow
-// shape): while the workflow does not bind it, nothing may claim it
-// does; when the binding lands, that block joins this map's loop in
-// the same change.
+// UNVALIDATED_ACTION joined this map with issue #1400's wiring: the
+// patrol job's unvalidated step files on a tracker, and its summary
+// step now binds UNVALIDATED_ACTION from that step's action output
+// (the step moved above the summary step in the same change), so the
+// static every-filing-job-binds rule covers it like every other arm.
 const MODE_ACTION_ENV = {
-  'patrol-summary': ['PATROL_ACTION', 'STUCK_ACTION'],
+  'patrol-summary': ['PATROL_ACTION', 'STUCK_ACTION', 'UNVALIDATED_ACTION'],
   'liveness-summary': ['LIVENESS_ACTION'],
   'funnel-summary': ['FUNNEL_ACTION'],
 };
@@ -236,9 +231,9 @@ test('the record carries the stuck action leg beside its measurement legs', () =
 
 // ── The unvalidated arm's legs (issue #1400, the docs #7929 sibling's
 // shape): the third window the patrol job measures got its record legs
-// after the stuck window's, and its workflow-side env bindings land
-// with a workflows-capable lane (the summary step must move after the
-// unvalidated step, which sits below it today). Both directions are
+// after the stuck window's, and its workflow-side env bindings landed
+// with issue #1400's wiring (the summary step moved after the
+// unvalidated step, which sat below it before). Both directions are
 // held here the way stuckActionBoundInWorkflow holds the stuck arm's
 // binding: while the workflow binds nothing, the script must default
 // honestly (unknown, never clean/0/none) and no doc may claim a bound
