@@ -200,7 +200,12 @@ def test_an_unknown_status_emits_the_record_then_exits_nonzero(capsys):
     assert record["overall_status"] == "unknown"
 
 
-def test_the_step_summary_table_renders_the_job_label(capsys):
+def test_the_step_summary_table_renders_the_job_label(capsys, monkeypatch):
+    # Neutralise $GITHUB_STEP_SUMMARY so the module prints to stdout, the
+    # test_lint_summary convention: the runner sets the variable in every
+    # Actions step, so without this the table lands in the step-summary
+    # file and the stdout assertion fails only in CI (PR #1384's red).
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
     assert _mod.main(["--job", "scorecard", "--status", "pass"]) == 0
     out = capsys.readouterr().out
     assert "### OpenSSF Scorecard Summary" in out
