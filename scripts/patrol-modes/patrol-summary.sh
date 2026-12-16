@@ -65,6 +65,48 @@ esac
 if [ "$stuck_action" = "query_error" ]; then
   level='error'
 fi
+# The unvalidated window's legs (issue #1400, the docs #7929
+# sibling's shape, the stuck legs' own contract): the patrol job
+# measures a THIRD window - the merged-without-validation residue
+# the SLO 22 alarm step counts - and until these legs the record
+# described only the first two, so a detected unvalidated window
+# that exited 1 after filing left the run-level record reading
+# status pass while its own filing sat in the raw step log.
+# Absent means the literal "unknown", never "clean"/"0": the
+# workflow half that binds UNVALIDATED_STATUS/UNVALIDATED_RUN_COUNT
+# lands with a workflows-capable lane (the summary step must move
+# after the unvalidated step), and until then every run honestly
+# records the window as not measured rather than silently clean -
+# the same absent-measurement rule the stuck legs landed with. A
+# bound value outside the vocabulary is query_error, never pass -
+# the same arm the burst and stuck statuses take above. detected
+# is the measured alarm state (info-level, exit 0: the alarm exit
+# belongs to the unvalidated step), clean is the measured
+# quiet window, query_error is the dead-query state.
+unvalidated_status="${UNVALIDATED_STATUS:-unknown}"
+case "$unvalidated_status" in
+  clean|detected) ;;
+  query_error) level='error' ;;
+  unknown) ;;
+  *) unvalidated_status='query_error'; level='error' ;;
+esac
+if [ "$unvalidated_status" = "query_error" ]; then
+  level='error'
+fi
+unvalidated_run_count="${UNVALIDATED_RUN_COUNT:-unknown}"
+# The unvalidated arm's action leg (issue #1400, the #1335 shape on
+# the third window): the burst arm's PATROL_ACTION cannot speak for
+# the unvalidated arm either, so a run that detected an unvalidated
+# merge and filed or commented on its tracker needs its own leg or
+# its filing is invisible in the one grep-able outcome line. Unset
+# or empty means the literal "unknown" - never "none" - and a bound
+# value outside the vocabulary is query_error, the same refusal arm
+# every action leg carries (routed through UNVALIDATED_ACTION_
+# VOCABULARY, the fold-on-#1375 contract).
+unvalidated_action="$(validate_action_leg UNVALIDATED_ACTION "$UNVALIDATED_ACTION_VOCABULARY")"
+if [ "$unvalidated_action" = "query_error" ]; then
+  level='error'
+fi
 # The status/action pair coherence (issue #1335's option-A gate,
 # the mcp #1595 shape): a measured stuck_status pins what its
 # arm's action leg may say, because the workflow writes
@@ -92,10 +134,12 @@ action="$(validate_action_leg PATROL_ACTION "$PATROL_ACTION_VOCABULARY")"
 if [ "$action" = "query_error" ]; then
   level='error'
 fi
-printf 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"%s","status":"%s","run_count":"%s","stuck_status":"%s","stuck_run_count":"%s","stuck_action":"%s","lookback_hours":"%s","action":"%s","repository":"%s"}\n' \
+printf 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"%s","status":"%s","run_count":"%s","stuck_status":"%s","stuck_run_count":"%s","stuck_action":"%s","unvalidated_status":"%s","unvalidated_run_count":"%s","unvalidated_action":"%s","lookback_hours":"%s","action":"%s","repository":"%s"}\n' \
   "$level" "$status" "$(json_escape "$RUN_COUNT")" \
   "$(json_escape "$stuck_status")" "$(json_escape "$stuck_run_count")" \
   "$(json_escape "$stuck_action")" \
+  "$(json_escape "$unvalidated_status")" "$(json_escape "$unvalidated_run_count")" \
+  "$(json_escape "$unvalidated_action")" \
   "$(json_escape "$lookback_hours")" "$(json_escape "$action")" \
   "$(json_escape "$REPOSITORY")"
 summary_table="## Startup Failure Patrol
@@ -107,6 +151,9 @@ summary_table="## Startup Failure Patrol
 | Stuck-queued status | ${stuck_status} |
 | Runs stuck queued | ${stuck_run_count} |
 | Stuck arm action | ${stuck_action} |
+| Unvalidated-merge status | ${unvalidated_status} |
+| Runs merged unvalidated | ${unvalidated_run_count} |
+| Unvalidated arm action | ${unvalidated_action} |
 | Lookback (h) | ${lookback_hours} |
 | Action | ${action} |"
 write_step_summary "$summary_table"
@@ -125,6 +172,30 @@ if [ "$stuck_status" = "stuck" ] && [ "$stuck_action" = "none" ]; then
 fi
 if [ "$stuck_status" = "query_error" ] && [ "$stuck_action" != "unknown" ] && [ "$stuck_action" != "query_error" ]; then
   echo "startup_failure_patrol.sh: patrol-summary: a query_error STUCK_STATUS requires STUCK_ACTION unknown or query_error, never a measured action (got '${stuck_action}')" >&2
+  exit 1
+fi
+# The unvalidated arm's pair coherence (issue #1400, the same
+# option-A gate the stuck pairs carry): a measured
+# unvalidated_status pins what its arm's action leg may say,
+# because the workflow writes unvalidated_action on the exit path
+# its measurement selected - a clean window only reaches the branch
+# that filed nothing (none), and a detected window always reaches a
+# filing branch (never none: the arm that measured an unvalidated
+# window and did nothing about it is the invisible-action shape
+# this record exists to prevent). An unknown status keeps any
+# action (the unbound-measurement case the fallback arms deliver),
+# and a query_error status pairs with unknown or query_error, never
+# with a measured action: the dead query cannot have filed.
+if [ "$unvalidated_status" = "clean" ] && [ "$unvalidated_action" != "unknown" ] && [ "$unvalidated_action" != "none" ]; then
+  echo "startup_failure_patrol.sh: patrol-summary: a clean UNVALIDATED_STATUS requires UNVALIDATED_ACTION none or unknown (got '${unvalidated_action}')" >&2
+  exit 1
+fi
+if [ "$unvalidated_status" = "detected" ] && [ "$unvalidated_action" = "none" ]; then
+  echo "startup_failure_patrol.sh: patrol-summary: a detected UNVALIDATED_STATUS requires a filing UNVALIDATED_ACTION, not none (got '${unvalidated_action}')" >&2
+  exit 1
+fi
+if [ "$unvalidated_status" = "query_error" ] && [ "$unvalidated_action" != "unknown" ] && [ "$unvalidated_action" != "query_error" ]; then
+  echo "startup_failure_patrol.sh: patrol-summary: a query_error UNVALIDATED_STATUS requires UNVALIDATED_ACTION unknown or query_error, never a measured action (got '${unvalidated_action}')" >&2
   exit 1
 fi
 # The run-wide status/action pair coherence (the fold on #1375,
@@ -158,6 +229,12 @@ if [ "$stuck_status" = "query_error" ]; then
   exit 1
 fi
 if [ "$stuck_action" = "query_error" ]; then
+  exit 1
+fi
+if [ "$unvalidated_status" = "query_error" ]; then
+  exit 1
+fi
+if [ "$unvalidated_action" = "query_error" ]; then
   exit 1
 fi
 if [ "$action" = "query_error" ]; then

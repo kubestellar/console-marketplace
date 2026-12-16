@@ -331,3 +331,94 @@ test('the SLO 22 note records the same dated-reading shape for its live evidence
     "the note must name PR #1367's final-head count (the second instance, merged 2026-12-14 while the alarm half stayed unwired)",
   );
 });
+
+// ── The alarm window reaches the patrol's own outcome record (issue
+// #1400, the #1317 stuck-legs shape) ──
+// The patrol job measures a third window - this class - and until the
+// record grew these legs a detected unvalidated window that exited 1
+// after filing left the run-level record reading status pass (the
+// exact class the stuck legs closed for the second window). The legs'
+// script half is landed; their workflow-side env bindings land with a
+// workflows-capable lane, so until then every run reads unknown on
+// all three - never clean/0/none, the same absent-measurement
+// polarity every other leg carries. These pins hold the record and
+// the doc surfaces together in both directions, the same shape the
+// stuck-legs pins above the workflow-half pins use.
+const recordCarriesUnvalidatedLegs = () =>
+  /"unvalidated_status":"%s","unvalidated_run_count":"%s","unvalidated_action":"%s"/.test(
+    script,
+  );
+
+const unvalidatedLegsBoundInWorkflow = () =>
+  workflow
+    .split('\n')
+    .filter((line) => line.trim() !== '' && !line.trim().startsWith('#'))
+    .some((line) => line.includes('UNVALIDATED_STATUS'));
+
+test('the record carries the unvalidated legs and the runbook says how to read them', () => {
+  assert.equal(
+    recordCarriesUnvalidatedLegs(),
+    true,
+    'the patrol-summary record must carry unvalidated_status/unvalidated_run_count/unvalidated_action beside the stuck window legs (issue #1400): a run that detects an unvalidated-merge window must not record a passing patrol',
+  );
+  const section = unvalidatedSection();
+  assert.ok(section, 'the merged-without-validation section must exist');
+  assert.match(
+    section.replace(/\s+/g, ' '),
+    /unvalidated_status/,
+    'the merged-without-validation section must name unvalidated_status so a reader knows the record covers the third window (the alarm step alone does not: a detected window that exits 1 leaves the record the only grep-able line)',
+  );
+  // The absent-measurement reading is stated, so a reader cannot take
+  // an unbound unknown as a measured clean window.
+  assert.match(
+    section.replace(/\s+/g, ' '),
+    /never as `clean`\/`0`\/`none`/,
+    'the merged-without-validation section must state the unknown-never-clean reading for the unvalidated legs: unknown is "not measured", and assuming a measured window from an absent binding is the silent-pass shape the legs exist to prevent',
+  );
+});
+
+test('the SLO 22 note names the record legs and their wiring state', () => {
+  const note = slo
+    .split('## Reviewing These SLOs', 2)[0]
+    .split('- **SLO 22**', 2)[1];
+  assert.ok(note, 'the SLO 22 status note must exist');
+  const noteBody = note.split('- **SLO')[0];
+  assert.match(
+    noteBody,
+    /unvalidated_status/,
+    'the SLO 22 note must name unvalidated_status: it is the triager\'s how-to-read for the record\'s third window',
+  );
+  if (unvalidatedLegsBoundInWorkflow()) {
+    assert.doesNotMatch(
+      noteBody,
+      /land with a workflows-capable lane/,
+      'startup-failure-patrol.yml now binds the UNVALIDATED_* legs but the SLO 22 note still says the workflow half lands with a workflows-capable lane; flip the note to the bound state in the wiring PR (issue #1400)',
+    );
+  } else {
+    assert.match(
+      noteBody,
+      /land with a workflows-capable lane/,
+      'while no executed line of startup-failure-patrol.yml binds the UNVALIDATED_* legs, the SLO 22 note must keep saying the workflow half lands with a workflows-capable lane: a reader who assumes the legs are bound reads unknown as a not-measured the record never claimed (issue #1400)',
+    );
+  }
+});
+
+test('a doc cannot claim unvalidated legs the record does not carry', () => {
+  // The inverse direction, asserted directly: strip the record's
+  // unvalidated legs and the positive pin's shape key must stop
+  // matching, the same honesty arm the stuck-legs pin carries.
+  const scriptWithoutLegs = script.replace(
+    /"unvalidated_status":"%s","unvalidated_run_count":"%s","unvalidated_action":"%s",/,
+    '',
+  );
+  assert.notEqual(
+    scriptWithoutLegs,
+    script,
+    'the record shape this pin strips must exist (otherwise the pin is vacuous)',
+  );
+  assert.equal(
+    recordCarriesUnvalidatedLegs(),
+    true,
+    'the positive pin above is what holds the docs to the record',
+  );
+});

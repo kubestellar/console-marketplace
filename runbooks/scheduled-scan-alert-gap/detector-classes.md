@@ -667,6 +667,41 @@ by-hand command below. The manual command below stays the
 cross-check; the drift pins hold the wired state documented in both
 directions.
 
+**The outcome record carries the third window (issue #1400, the
+[#1317](https://github.com/kubestellar/console-marketplace/issues/1317)
+stuck-legs shape).** The patrol's `STARTUP_FAILURE_PATROL_SUMMARY` line
+describes every window a patrol run measures: `unvalidated_status`
+(`clean`/`detected`/`query_error`) and `unvalidated_run_count` sit
+after the stuck block, with `unvalidated_action`
+(`none` - measured clean, filed nothing; `issue`/`comment` - the
+unvalidated tracker's two filings; `unknown` when unset, never `none`)
+naming what the unvalidated arm's own branch did, because the burst
+arm's `PATROL_ACTION` cannot speak for it (the #1335 class on the
+third window). Read `status: pass` with `unvalidated_status: detected`
+as a detected unvalidated-merge window, never as an all-clear; read
+`unknown` on any unvalidated leg as "not measured", never as
+`clean`/`0`/`none`; and read `unvalidated_status: query_error` as the
+dead-query state that exits the summary step non-zero. A bound status
+outside the `clean`/`detected`/`query_error` vocabulary and a bound
+action outside `UNVALIDATED_ACTION_VOCABULARY` both read `query_error`
+at error level and exit 1 after the record is emitted, and the
+status/action pair must cohere with the arm's step gating (a clean
+window pairs `none`/`unknown`, a detected window never pairs `none`, a
+`query_error` window never carries a measured action). The script half
+is landed: the legs, their vocabulary guard and their coherence
+refusals live in `scripts/patrol-modes/patrol-summary.sh`, held by the
+regression suite and by `tests/outcome-record-action-legs-drift.test.mjs`.
+The workflow half - moving the `Write patrol outcome record` step
+after the `Check for merges no check ever ran for` step (the summary
+step runs before the unvalidated step today, so the step's own
+detected state can never reach the record) and binding
+`UNVALIDATED_STATUS`/`UNVALIDATED_RUN_COUNT`/`UNVALIDATED_ACTION` from
+the unvalidated step's outputs with the stuck step's outcome mapping -
+lands with a workflows-capable lane; until then every run honestly
+records `unknown` on all three legs rather than silently clean, and
+the drift pins hold this caveat to the unwired state in both
+directions.
+
 ### Detecting it manually
 
 ```bash

@@ -26,7 +26,7 @@ output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
   "$SCRIPT" patrol-summary 2>&1)
 code=$?
 assert_exit_code "patrol-summary pass exit" 0 "$code"
-assert_contains "patrol-summary pass record" 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"info","status":"pass","run_count":"0","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","lookback_hours":"26","action":"clean_window","repository":"kubestellar/console-marketplace"}' "$output"
+assert_contains "patrol-summary pass record" 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"info","status":"pass","run_count":"0","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","unvalidated_status":"unknown","unvalidated_run_count":"unknown","unvalidated_action":"unknown","lookback_hours":"26","action":"clean_window","repository":"kubestellar/console-marketplace"}' "$output"
 assert_not_contains "patrol-summary pass table not on stdout" "## Startup Failure Patrol" "$output"
 assert_contains "patrol-summary table written to step summary" "## Startup Failure Patrol" "$(cat "$ps_summary_file")"
 assert_contains "patrol-summary table status row" "| Status | pass |" "$(cat "$ps_summary_file")"
@@ -163,13 +163,13 @@ assert_contains "patrol-summary stuck-clean count leg" '"stuck_run_count":"0"' "
 # The stuck legs sit after run_count and before lookback_hours: burst
 # window first, stuck window second.
 assert_contains "patrol-summary stuck legs ordered after run_count" \
-  '"run_count":"0","stuck_status":"clean","stuck_run_count":"0","stuck_action":"unknown","lookback_hours"' "$output"
+  '"run_count":"0","stuck_status":"clean","stuck_run_count":"0","stuck_action":"unknown","unvalidated_status"' "$output"
 # The stuck action leg sits inside the same stuck block, after
 # stuck_run_count and before lookback_hours: measurement legs first,
 # action last, the same order the burst window's status/count/action
 # triple carries.
 assert_contains "patrol-summary stuck action ordered after the stuck legs" \
-  '"stuck_status":"clean","stuck_run_count":"0","stuck_action":"unknown","lookback_hours"' "$output"
+  '"stuck_status":"clean","stuck_run_count":"0","stuck_action":"unknown","unvalidated_status"' "$output"
 
 # The absent-measurement default: a caller binding no stuck env gets
 # unknown/unknown, never clean/0. This is the arm that keeps a future
@@ -187,7 +187,7 @@ assert_not_contains "patrol-summary absent stuck env never reads clean" '"stuck_
 output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
   RUN_COUNT="0" PATROL_ACTION="clean_window" "$SCRIPT" patrol-summary 2>&1)
 assert_contains "patrol-summary additive record keeps every previous field" \
-  'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"info","status":"pass","run_count":"0","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","lookback_hours":"26","action":"clean_window","repository":"kubestellar/console-marketplace"}' "$output"
+  'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"info","status":"pass","run_count":"0","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","unvalidated_status":"unknown","unvalidated_run_count":"unknown","unvalidated_action":"unknown","lookback_hours":"26","action":"clean_window","repository":"kubestellar/console-marketplace"}' "$output"
 
 # A detected stuck window: status stuck is an info-level incident marker
 # that exits 0 - the alarm exit belongs to the stuck step that filed the
@@ -366,3 +366,161 @@ output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
   "$SCRIPT" patrol-summary 2>&1)
 code=$?
 assert_exit_code "patrol-summary unknown status keeps any action exit" 0 "$code"
+
+# The three-leg record (issue #1400, the docs #7929 sibling's shape,
+# the stuck legs' own contract): one patrol run measures a THIRD
+# window - the merged-without-validation residue the SLO 22 alarm
+# step counts - so the record carries the unvalidated legs too, and
+# a detected unvalidated window can never read as a passing patrol
+# in the one grep-able line (the #1317 shape the stuck legs closed
+# for the second window). The workflow half that binds these env
+# legs lands with a workflows-capable lane; until then the absent
+# binding reads unknown on every leg, never clean/0/none.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" UNVALIDATED_STATUS="clean" UNVALIDATED_RUN_COUNT="0" \
+  UNVALIDATED_ACTION="none" "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary unvalidated-clean exit" 0 "$code"
+assert_contains "patrol-summary unvalidated-clean status leg" '"unvalidated_status":"clean"' "$output"
+assert_contains "patrol-summary unvalidated-clean count leg" '"unvalidated_run_count":"0"' "$output"
+assert_contains "patrol-summary unvalidated-clean action leg" '"unvalidated_action":"none"' "$output"
+# The unvalidated legs sit after the stuck block and before
+# lookback_hours: burst window first, stuck window second,
+# unvalidated window third - the order the docs sibling's
+# PATROL_SUMMARY_ROWS renders and the patrol job's steps measure.
+assert_contains "patrol-summary unvalidated legs ordered after the stuck block" \
+  '"stuck_action":"unknown","unvalidated_status":"clean","unvalidated_run_count":"0","unvalidated_action":"none","lookback_hours"' "$output"
+
+# The absent-measurement default: a caller binding no unvalidated env
+# gets unknown/unknown/unknown, never clean/0/none. This is the arm
+# that keeps a future workflow edit dropping the bindings (or the
+# not-yet-landed workflow half) from silently reading as an
+# all-clear for the unvalidated class.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" "$SCRIPT" patrol-summary 2>&1)
+assert_contains "patrol-summary absent unvalidated status defaults unknown" '"unvalidated_status":"unknown"' "$output"
+assert_contains "patrol-summary absent unvalidated count defaults unknown" '"unvalidated_run_count":"unknown"' "$output"
+assert_contains "patrol-summary absent unvalidated action defaults unknown" '"unvalidated_action":"unknown"' "$output"
+assert_not_contains "patrol-summary absent unvalidated env never reads clean" '"unvalidated_status":"clean"' "$output"
+
+# The additive-only exact field set: a caller binding no stuck and no
+# unvalidated env gets the previous exact record plus the three
+# unknown defaults - the byte-level pin that no other field moved.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" PATROL_ACTION="clean_window" "$SCRIPT" patrol-summary 2>&1)
+assert_contains "patrol-summary additive record keeps every previous field" \
+  'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"info","status":"pass","run_count":"0","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","unvalidated_status":"unknown","unvalidated_run_count":"unknown","unvalidated_action":"unknown","lookback_hours":"26","action":"clean_window","repository":"kubestellar/console-marketplace"}' "$output"
+
+# A detected unvalidated window: status detected is an info-level
+# incident marker that exits 0 - the alarm exit belongs to the
+# unvalidated step that files the tracker, the same polarity a
+# detected burst and a detected stuck window carry.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" UNVALIDATED_STATUS="detected" UNVALIDATED_RUN_COUNT="6" \
+  UNVALIDATED_ACTION="comment" "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary detected-unvalidated exit" 0 "$code"
+assert_contains "patrol-summary detected-unvalidated is info level" '"level":"info"' "$output"
+assert_contains "patrol-summary detected-unvalidated status leg" '"unvalidated_status":"detected"' "$output"
+assert_contains "patrol-summary detected-unvalidated count leg" '"unvalidated_run_count":"6"' "$output"
+assert_contains "patrol-summary detected-unvalidated action leg" '"unvalidated_action":"comment"' "$output"
+
+# An unvalidated query_error: the record level goes error and the
+# mode exits 1, so the if: always() summary step never washes the
+# unvalidated step's red out.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" UNVALIDATED_STATUS="query_error" UNVALIDATED_RUN_COUNT="unknown" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary unvalidated query_error exit" 1 "$code"
+assert_contains "patrol-summary unvalidated query_error level" '"level":"error"' "$output"
+assert_contains "patrol-summary unvalidated query_error status leg" '"unvalidated_status":"query_error"' "$output"
+
+# An invalid unvalidated vocabulary is refused as query_error, never
+# as pass.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" UNVALIDATED_STATUS="weird" UNVALIDATED_RUN_COUNT="2" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary invalid unvalidated status exit" 1 "$code"
+assert_contains "patrol-summary invalid unvalidated status reads as query_error" '"unvalidated_status":"query_error"' "$output"
+assert_contains "patrol-summary invalid unvalidated status level" '"level":"error"' "$output"
+
+# An invalid unvalidated action vocabulary is refused as query_error
+# through the shared validate_action_leg guard (the fold on #1375
+# contract), never emitted verbatim.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" UNVALIDATED_STATUS="detected" UNVALIDATED_RUN_COUNT="1" \
+  UNVALIDATED_ACTION="filed" "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary invalid unvalidated action exit" 1 "$code"
+assert_contains "patrol-summary invalid unvalidated action reads as query_error" '"unvalidated_action":"query_error"' "$output"
+assert_contains "patrol-summary invalid unvalidated action level" '"level":"error"' "$output"
+
+# All three new table rows, following the stuck arm's action row.
+ps_summary_file="$work_dir/patrol-summary-unvalidated.md"
+rm -f "$ps_summary_file"
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" UNVALIDATED_STATUS="detected" UNVALIDATED_RUN_COUNT="6" \
+  UNVALIDATED_ACTION="issue" GITHUB_STEP_SUMMARY="$ps_summary_file" \
+  "$SCRIPT" patrol-summary 2>&1)
+assert_contains "patrol-summary table unvalidated status row bound" "| Unvalidated-merge status | detected |" "$(cat "$ps_summary_file")"
+assert_contains "patrol-summary table unvalidated count row bound" "| Runs merged unvalidated | 6 |" "$(cat "$ps_summary_file")"
+assert_contains "patrol-summary table unvalidated action row bound" "| Unvalidated arm action | issue |" "$(cat "$ps_summary_file")"
+
+# The unvalidated arm's pair coherence (issue #1400's option-A gate,
+# the stuck pairs' own shape): a measured unvalidated_status pins
+# what its arm's action leg may say. Each refusal fires only when
+# both legs are bound, and the record is still emitted before the
+# exit, so the rejected pair stays grep-able.
+
+# A clean window cannot carry a filing action.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" UNVALIDATED_STATUS="clean" UNVALIDATED_RUN_COUNT="0" UNVALIDATED_ACTION="comment" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary unvalidated clean-with-filing-action exit" 1 "$code"
+assert_contains "patrol-summary unvalidated clean-with-filing-action record still emitted" \
+  '"unvalidated_status":"clean","unvalidated_run_count":"0","unvalidated_action":"comment"' "$output"
+assert_contains "patrol-summary unvalidated clean-with-filing-action refusal" \
+  "a clean UNVALIDATED_STATUS requires UNVALIDATED_ACTION none or unknown (got 'comment')" "$output"
+
+# A detected window cannot carry none: the arm that measured an
+# unvalidated window always files (the invisible-action shape this
+# record exists to prevent).
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" UNVALIDATED_STATUS="detected" UNVALIDATED_RUN_COUNT="2" UNVALIDATED_ACTION="none" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary unvalidated detected-with-none-action exit" 1 "$code"
+assert_contains "patrol-summary unvalidated detected-with-none-action refusal" \
+  "a detected UNVALIDATED_STATUS requires a filing UNVALIDATED_ACTION, not none (got 'none')" "$output"
+
+# A dead unvalidated query cannot have filed.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" UNVALIDATED_STATUS="query_error" UNVALIDATED_RUN_COUNT="unknown" UNVALIDATED_ACTION="comment" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary unvalidated query-error-with-measured-action exit" 1 "$code"
+assert_contains "patrol-summary unvalidated query-error-with-measured-action refusal" \
+  "a query_error UNVALIDATED_STATUS requires UNVALIDATED_ACTION unknown or query_error, never a measured action (got 'comment')" "$output"
+
+# The coherent pairs all still pass, plus the unknown-status fallback
+# keeping any action (the unbound-measurement case).
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" UNVALIDATED_STATUS="clean" UNVALIDATED_RUN_COUNT="0" UNVALIDATED_ACTION="none" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary coherent unvalidated clean/none exit" 0 "$code"
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" UNVALIDATED_STATUS="query_error" UNVALIDATED_RUN_COUNT="unknown" UNVALIDATED_ACTION="query_error" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary coherent unvalidated query_error/query_error exit" 1 "$code"
+assert_not_contains "patrol-summary coherent unvalidated query_error pair does not fire the coherence refusal" \
+  "never a measured action (got 'query_error')" "$output"
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" UNVALIDATED_STATUS="unknown" UNVALIDATED_ACTION="comment" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary unknown unvalidated status keeps any action exit" 0 "$code"
