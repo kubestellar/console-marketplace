@@ -15,3 +15,19 @@ permissions:
 jobs:
   stale:
     uses: kubestellar/infra/.github/workflows/reusable-stale.yml@220beeeb8dae67e2fd8e89338ada8144609fc6ef  # main
+
+  summary:
+    name: Emit CI-observability summary
+    needs: stale
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Emit CI-observability summary
+        env:
+          JOB_STATUS: ${{ needs.stale.result }}
+        run: python3 scripts/scan_summary.py --job stale --status "${{ needs.stale.result == 'success' && 'pass' || 'fail' }}"
