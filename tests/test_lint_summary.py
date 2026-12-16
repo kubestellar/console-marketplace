@@ -197,6 +197,34 @@ def test_an_env_sourced_typo_status_is_refused(tmp_path, monkeypatch):
     assert excinfo.value.code == 2
 
 
+def test_an_env_sourced_typo_job_is_refused(tmp_path, monkeypatch):
+    # Issue #1407: --job's default is env-sourced (JOB), so argparse's
+    # choices check never sees a typo'd env value; without the guard the
+    # typo reached count_job_files' JOB_SPECS lookup and crashed with a
+    # raw KeyError instead of argparse's clean code-2 refusal.
+    repo = _make_repo(tmp_path, workflows=1, scripts=0)
+    monkeypatch.setenv("JOB", "shellckeck")  # typo'd value
+    monkeypatch.setenv("JOB_STATUS", "pass")
+    with pytest.raises(SystemExit) as excinfo:
+        _mod.main(["--repo-root", str(repo)])
+    assert excinfo.value.code == 2
+
+
+def test_the_documented_unknown_job_default_is_refused_not_crashed(
+    tmp_path, monkeypatch
+):
+    # The same guard must also cover the no-flag no-env path: --job's
+    # documented default is the literal "unknown", which is not a
+    # JOB_SPECS key. Before #1407 this path died with KeyError: 'unknown'
+    # and exit 1; it must refuse with argparse's standard exit 2.
+    repo = _make_repo(tmp_path, workflows=1, scripts=0)
+    monkeypatch.setenv("JOB_STATUS", "pass")
+    monkeypatch.delenv("JOB", raising=False)
+    with pytest.raises(SystemExit) as excinfo:
+        _mod.main(["--repo-root", str(repo)])
+    assert excinfo.value.code == 2
+
+
 def test_the_env_default_status_is_used_when_the_flag_is_absent(tmp_path, capsys, monkeypatch):
     repo = _make_repo(tmp_path, workflows=1, scripts=0)
     monkeypatch.setenv("JOB_STATUS", "fail")

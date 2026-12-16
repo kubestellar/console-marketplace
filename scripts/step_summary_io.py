@@ -77,6 +77,34 @@ def write_step_summary(markdown: str) -> None:
 STATUS_CHOICES = ("pass", "fail", "unknown")
 
 
+def validate_choices_default(
+    parser: argparse.ArgumentParser,
+    flag_name: str,
+    value: str,
+    env_name: str,
+    choices: tuple[str, ...] | list[str] | set[str],
+) -> None:
+    """Re-validate an env-sourced ``choices`` default for any flag.
+
+    argparse applies ``choices`` only to CLI-supplied values; a default
+    sourced from an environment variable bypasses the check entirely.
+    ``scan_summary.py``'s and ``lint_summary.py``'s ``--job`` flags
+    (``JOB_NAME`` / ``JOB``) carry the same shape as the status legs and
+    crashed with a raw ``KeyError`` on their documented ``"unknown"``
+    default before this generalization (issue #1407): the unguarded
+    ``JOB_SPECS[job]`` lookup never sees argparse's refusal. Exits with
+    argparse's standard code-2 error so a bad env value fails the step
+    exactly as a bad CLI value does, naming both the flag and the env
+    var.
+    """
+    if value not in choices:
+        quoted = ", ".join(repr(choice) for choice in choices)
+        parser.error(
+            f"argument {flag_name}: invalid choice: {value!r} "
+            f"(from {env_name}; choose from {quoted})"
+        )
+
+
 def validate_status_choices(
     parser: argparse.ArgumentParser,
     flag_name: str,
@@ -95,8 +123,4 @@ def validate_status_choices(
     code-2 error so a bad env value fails the step exactly as a bad CLI
     value does.
     """
-    if value not in STATUS_CHOICES:
-        parser.error(
-            f"argument {flag_name}: invalid choice: {value!r} "
-            f"(from {env_name}; choose from 'pass', 'fail', 'unknown')"
-        )
+    validate_choices_default(parser, flag_name, value, env_name, STATUS_CHOICES)
