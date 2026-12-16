@@ -104,6 +104,31 @@ triage, and hides the SLO's "met" claim from the issue list alone. When
 closing, leave one comment naming the green run so the close is auditable
 without re-deriving it from the Actions history.
 
+**The fix-PR citation rule (issue #1415, the PR-description vector aimed
+at the auto-filed issues themselves).** A PR that fixes a monitor-filed
+red cites its issue with `Refs #N`, never `Closes #N`/`Fixes #N`/
+`Resolves #N`. The auto-filed issue's close condition is run state - the
+watched workflow green on `main` - which the fix PR cannot verify: at the
+moment a fix merges, the workflow's post-fix state is asserted by the
+PR's own tests but not yet observed on `main`, and if the fix were
+incomplete the red would not re-appear until the workflow's next
+scheduled or push-triggered run. The `close-on-recovery` job above is
+the only close path for auto-filed `workflow-failure` issues precisely
+because it fires on the green run itself; a closing keyword in a fix
+PR's description bypasses it and closes the issue two seconds after
+merge with no recovery comment and no green-run citation. Measured on
+#1396 (2026-12-16): the funnel job's fix PR #1397 carried a closing
+keyword, the merge at 11:05:59Z closed the auto-filed issue at
+11:06:01Z, and the patrol's next scheduled run was 21 hours away - zero
+post-fix signal existed at close time. The issue body's step 3 ("Do not
+close this issue until the workflow passes on `main`") reaches the human
+reader but never reached the lane writing the PR; this paragraph is that
+rule's PR-facing half. When drafting a fix PR for a monitor-filed red,
+treat `Refs #N` as the only correct citation shape, and verify with
+`gh pr view N --json closingIssuesReferences` before merge that the
+relay has not rewritten it (the same re-check the collateral-close class
+below mandates, for the same reason).
+
 ## Failure Class: Closing-Keyword Collateral Close (2026-12-07, #1163)
 
 `Validator Unit Tests` can fail on `main` with no code defect at all: a

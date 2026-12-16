@@ -215,6 +215,15 @@ Actions tab as a fallback if you suspect the alert workflow itself failed to run
   [`main-push-ci-failure-gap.md`](../main-push-ci-failure-gap.md)'s "Closing the
   Auto-Filed Issue After Recovery" section has the full procedure and the measured
   cost of leaving these open.
+- A PR that fixes the failed run must NOT cite the auto-filed issue with a
+  closing keyword (`Closes #N`/`Fixes #N`/`Resolves #N`): that bypasses the
+  `close-on-recovery` job and closes the issue at merge time, before any green
+  run exists to verify the fix (the #1396 instance: the fix PR's closing
+  keyword closed the issue two seconds after merge while the patrol's next
+  scheduled run was 21 hours away). Cite the issue as `Refs #N` and let the
+  recovery-close job verify the green run — the fix-PR citation rule in
+  [`main-push-ci-failure-gap.md`](../main-push-ci-failure-gap.md)'s "Closing
+  the Auto-Filed Issue After Recovery" section is the full write-up.
 
 ## Stale Issues Workflow
 
