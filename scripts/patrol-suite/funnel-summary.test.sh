@@ -159,3 +159,24 @@ output=$("$SCRIPT" bogus-mode 2>&1)
 code=$?
 assert_exit_code "unknown mode exit (funnel-summary present)" 1 "$code"
 assert_contains "unknown mode names funnel-summary" "funnel-summary" "$output"
+
+# --- funnel-summary: the record line stays well-formed JSON under a
+# hostile repository string (the JSON half of the #1178 render-escape
+# class; see liveness-summary's hostile-repository section for the
+# rationale - the shared json_escape in patrol_lib.sh, this mode's
+# FUNNEL_SUMMARY record) ---
+fs_hostile_repo='ev"il [b](https://evil.example/x)&<i>'
+output=$(REPOSITORY="$fs_hostile_repo" FUNNEL_STATUS="pass" \
+  STALE_COUNT="0" "$SCRIPT" funnel-summary 2>&1)
+code=$?
+assert_exit_code "funnel-summary hostile-repository exit" 0 "$code"
+fs_record_line="$(printf '%s\n' "$output" | grep '^FUNNEL_SUMMARY: ')"
+assert_contains "funnel-summary hostile record still emitted" 'FUNNEL_SUMMARY: ' "$fs_record_line"
+fs_payload="${fs_record_line#FUNNEL_SUMMARY: }"
+if printf '%s' "$fs_payload" | python3 -c 'import json,sys; json.loads(sys.stdin.read())' 2>/dev/null; then
+  record_pass "funnel-summary hostile record parses as JSON"
+else
+  record_fail "funnel-summary hostile record parses as JSON" "the record payload does not parse as JSON under a hostile repository string (json_escape regressed): $fs_payload"
+fi
+assert_contains "funnel-summary hostile repository backslash-escaped" '"repository":"ev\"il' "$output"
+assert_not_contains "funnel-summary hostile no raw quote inside record" '"repository":"ev"il' "$output"
