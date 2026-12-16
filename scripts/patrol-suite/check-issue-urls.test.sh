@@ -241,12 +241,12 @@ mkdir -p "$default_tree"
 cp -R "$REPO_ROOT/scripts" "$default_tree/scripts"
 write_registry_fixture "$default_tree/registry.json" "$issue_fixture_dir/entries.tsv"
 make_issue_url_gh "$default_tree/stub" "$issue_fixture_dir/answers.tsv"
-cd "$work_dir"
+cd "$work_dir" || return 1
 output=$(GH="$default_tree/stub/gh" REPOSITORY="kubestellar/console-marketplace" \
   NOW="2026-12-08 09:00 UTC" "$default_tree/scripts/startup_failure_patrol.sh" \
   check-issue-urls 2>&1)
 code=$?
-cd "$REPO_ROOT"
+cd "$REPO_ROOT" || return 1
 assert_exit_code "check-issue-urls default-path exit" 0 "$code"
 assert_contains "check-issue-urls default-path finds the repo-root registry" 'registry entry `cncf-stale-card` points at https://github.com/kubestellar/console-marketplace/issues/41, which is **closed**' "$output"
 assert_not_contains "check-issue-urls default-path not the scripts/ miss" 'registry not found' "$output"
