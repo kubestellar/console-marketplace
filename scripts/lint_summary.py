@@ -46,9 +46,13 @@ window):
     absent maps to the literal ``unknown``, never ``pass`` (validated through
     ``step_summary_io.validate_status_choices`` so a typo'd env value cannot
     flow a silent pass).
-  - ``file_count`` is counted at run time from the same directory the job
-    scans (``.github/workflows/*.yml`` for actionlint, ``scripts/*.sh`` for
-    shellcheck), never a pasted constant - a missing directory maps to ``0``
+  - ``file_count`` is counted at run time from the same tree the job
+    scans (``.github/workflows/*.yml`` for actionlint, ``scripts/**/*.sh``
+    recursively for shellcheck - the ludeeus/action-shellcheck scan walks
+    nested directories, so the #1382 patrol split's
+    ``scripts/patrol-modes/`` and ``scripts/patrol-suite/`` files count;
+    issue #1389 records the flat-glob undercount that preceded this),
+    never a pasted constant - a missing directory maps to ``0``
     with the ``status`` leg carrying the failure, never a clean
     ``0``-and-``pass`` pair (the tap's #810 ``file_count:0`` class).
   - the record is emitted BEFORE the exit status carries the verdict, so a
@@ -86,12 +90,16 @@ from step_summary_io import (  # noqa: E402
 SUMMARY_PREFIX = "LINT_SUMMARY:"
 
 # The two lint jobs this record covers. Each entry names the directory the
-# job scans and the glob the job's own tool walks (actionlint reads every
-# workflow file; the shellcheck action's scandir is ./scripts with a
-# shell-shebang find, which for this repository's tree is the *.sh set).
+# job scans and the glob the job's own tool walks. The shellcheck pattern
+# must stay RECURSIVE (**/*.sh): the ludeeus/action-shellcheck scan runs
+# `find "${INPUT_SCANDIR}" ... -name '*.sh'` over ./scripts, which walks
+# nested directories, so the count must include scripts/patrol-modes/ and
+# scripts/patrol-suite/ (the #1382 split). A flat *.sh glob here reported 6
+# while the job scanned 35 - the #1389 undercount; the drift suite pins
+# the recursion.
 JOB_SPECS: dict[str, tuple[str, str]] = {
     "actionlint": (".github/workflows", "*.yml"),
-    "shellcheck": ("scripts", "*.sh"),
+    "shellcheck": ("scripts", "**/*.sh"),
 }
 
 JOB_LABELS = {
@@ -106,6 +114,11 @@ def count_job_files(job: str, repo_root: Path) -> int:
     The count is derived from the tree at run time, not pasted: a directory
     that does not exist maps to ``0`` (the status leg carries any failure,
     so a ``0``-and-``pass`` pair can never stand in for a missing scan).
+    The glob is the job's own walk shape - recursive for shellcheck
+    (``**/*.sh``: the action's ``find`` descends into subdirectories, so
+    nested files like ``scripts/patrol-modes/*.sh`` must count, issue
+    #1389) and flat for actionlint (the workflows directory has no
+    subdirectories).
     """
     directory, pattern = JOB_SPECS[job]
     return len(list((repo_root / directory).glob(pattern)))

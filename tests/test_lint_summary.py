@@ -34,13 +34,24 @@ def _write(path: Path, content: str = "") -> None:
     path.write_text(content, encoding="utf-8")
 
 
-def _make_repo(tmp_path: Path, workflows: int = 0, scripts: int = 0) -> Path:
+def _make_repo(
+    tmp_path: Path,
+    workflows: int = 0,
+    scripts: int = 0,
+    nested_scripts: int = 0,
+) -> Path:
     root = tmp_path / "repo"
     root.mkdir()
     for i in range(workflows):
         _write(root / ".github" / "workflows" / f"wf{i}.yml", "name: demo\n")
     for i in range(scripts):
         _write(root / "scripts" / f"s{i}.sh", "#!/bin/bash\n")
+    for i in range(nested_scripts):
+        # The #1382 split shape: mode bodies and suite parts live in
+        # subdirectories of scripts/ (scripts/patrol-modes/,
+        # scripts/patrol-suite/), and the shellcheck job's find walks
+        # them (issue #1389).
+        _write(root / "scripts" / "patrol-modes" / f"mode{i}.sh", "#!/bin/bash\n")
     return root
 
 
@@ -66,6 +77,19 @@ def test_shellcheck_counts_shell_scripts(tmp_path, capsys):
     assert _mod.main(["--job", "shellcheck", "--status", "pass", "--repo-root", str(repo)]) == 0
     record = _record_line(capsys.readouterr().out)
     assert record["file_count"] == 2
+
+
+def test_shellcheck_counts_nested_scripts_recursively(tmp_path, capsys):
+    # Issue #1389: the shellcheck job's scan is a recursive find over
+    # ./scripts (ludeeus/action-shellcheck runs
+    # `find "${INPUT_SCANDIR}" ... -name '*.sh'`), so files in
+    # subdirectories must count. The flat *.sh glob undercounted the
+    # live tree 6-vs-35 the day the #1382 patrol split landed its 29
+    # nested files; this test fails on that glob.
+    repo = _make_repo(tmp_path, workflows=1, scripts=2, nested_scripts=3)
+    assert _mod.main(["--job", "shellcheck", "--status", "pass", "--repo-root", str(repo)]) == 0
+    record = _record_line(capsys.readouterr().out)
+    assert record["file_count"] == 5
 
 
 def test_the_count_ignores_non_matching_files_in_the_same_directory(tmp_path, capsys):

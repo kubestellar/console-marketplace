@@ -71,7 +71,7 @@ A single-line `LINT_SUMMARY: {...}` JSON record with fixed keys only:
 |---|---|
 | `job` | `actionlint` or `shellcheck` - which lint job the record describes |
 | `status` | The lint step's outcome: `pass` / `fail` / `unknown` (from `--status` / `JOB_STATUS`; absent or typo'd values never map to `pass` - the env default is re-validated the same way `fuzz_summary.py` re-validates `FUZZER_STATUS`) |
-| `file_count` | The input universe the job scans, counted at run time from the same directory the job reads (`.github/workflows/*.yml` for actionlint, `scripts/*.sh` for shellcheck) - never a pasted constant |
+| `file_count` | The input universe the job scans, counted at run time from the same tree the job reads (`.github/workflows/*.yml` for actionlint, `scripts/**/*.sh` recursively for shellcheck - the action's `find` walks nested directories, so the patrol-split files under `scripts/patrol-modes/` and `scripts/patrol-suite/` count; issue #1389) - never a pasted constant |
 | `overall_status` | Mirrors `status`: the one-word verdict for log readers |
 
 Counts are bounded by this repository's own workflow-file and shell-script lists,
@@ -147,9 +147,13 @@ merged-fork-unvalidated wiring-drift suites established).
 - Local run against `main`: `python3 scripts/lint_summary.py --job actionlint
   --status pass` emits `file_count` 26 (the `.github/workflows/*.yml` set;
   the `copilot-setup-steps.yml.disabled` stub and `.yaml` files do not match);
-  `--job shellcheck` emits `file_count` 6 (the `scripts/*.sh` set). Both counts
+  `--job shellcheck` emits `file_count` 35 (the recursive `scripts/**/*.sh`
+  set: 6 top-level plus the 29 nested files the #1382 patrol split put under
+  `scripts/patrol-modes/` and `scripts/patrol-suite/` - the flat `scripts/*.sh`
+  glob the record shipped with undercounted by those 29 files until issue
+  #1389 fixed it). Both counts
   are derived at run time - they drift as files are added, which is the point.
-- Unit tests: `tests/test_lint_summary.py` (23 tests, 100% line and branch
+- Unit tests: `tests/test_lint_summary.py` (24 tests, 100% line and branch
   coverage on the script), part of the repo's `--fail-under=100` gate.
 - Drift pins: `tests/lint-summary-drift.test.mjs` holds the script, the runbook,
   the SLO row, the README index row and the workflow wiring state together in
