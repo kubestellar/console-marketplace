@@ -217,3 +217,36 @@ assert_exit_code "check-issue-urls hostile-id exit" 0 "$code"
 assert_contains "check-issue-urls hostile id escaped" 'registry entry `ev&#96;il\|&#91;b&#93;(https://evil.example/x)&amp;&lt;i&gt;` points at' "$output"
 assert_not_contains "check-issue-urls hostile no live link" '[b](https://evil.example/x)' "$output"
 assert_not_contains "check-issue-urls hostile no raw backtick span breakout" '`ev`il' "$output"
+
+# --- check-issue-urls: the DEFAULT registry path resolves to the repo
+# root (issue #1396, the #1382 split regression) ---
+# Every assertion above sets REGISTRY_PATH, so none of them exercises
+# the default the patrol workflow actually runs with: the scheduled
+# funnel job checks out the repository and calls the mode with only
+# REPOSITORY set, so the default is the path that runs in production.
+# The #1382 per-mode split moved REPO_ROOT_DIR's derivation verbatim
+# from scripts/startup_failure_patrol.sh (where ".." climbed to the
+# repo root) into scripts/patrol-modes/patrol_lib.sh (one directory
+# deeper), silently repointing the default at scripts/registry.json -
+# a path that has never existed. The first scheduled run after the
+# split (2026-12-16 08:22 UTC) failed its funnel job with
+# "registry not found". This assertion runs the mode against an
+# isolated tree - a copied scripts/ directory beside a one-entry
+# registry.json at the tree root - from an unrelated working
+# directory with no REGISTRY_PATH set, so the only way to find the
+# registry is the derivation itself: a wrong climb exits 1 with the
+# registry-not-found diagnostic instead of querying the entry.
+default_tree="$work_dir/issue_urls_default_tree"
+mkdir -p "$default_tree"
+cp -R "$REPO_ROOT/scripts" "$default_tree/scripts"
+write_registry_fixture "$default_tree/registry.json" "$issue_fixture_dir/entries.tsv"
+make_issue_url_gh "$default_tree/stub" "$issue_fixture_dir/answers.tsv"
+cd "$work_dir"
+output=$(GH="$default_tree/stub/gh" REPOSITORY="kubestellar/console-marketplace" \
+  NOW="2026-12-08 09:00 UTC" "$default_tree/scripts/startup_failure_patrol.sh" \
+  check-issue-urls 2>&1)
+code=$?
+cd "$REPO_ROOT"
+assert_exit_code "check-issue-urls default-path exit" 0 "$code"
+assert_contains "check-issue-urls default-path finds the repo-root registry" 'registry entry `cncf-stale-card` points at https://github.com/kubestellar/console-marketplace/issues/41, which is **closed**' "$output"
+assert_not_contains "check-issue-urls default-path not the scripts/ miss" 'registry not found' "$output"
