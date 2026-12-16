@@ -50,6 +50,16 @@ test('the script reuses the shared step-summary writer and escaper, not private 
   assert.match(script, new RegExp(fromImport.source + 'validate_status_choices', 'm'));
 });
 
+test('the job leg carries the env-default re-validation guard too', () => {
+  // Issue #1407: --job's default is env-sourced (JOB), so argparse's
+  // choices check never sees a typo'd env value or the documented
+  // "unknown" default; before the guard both reached count_job_files'
+  // JOB_SPECS lookup and crashed with a raw KeyError instead of a clean
+  // refusal. The call pin (not just the import) is what holds the guard
+  // on this leg: the import alone is satisfied by the status leg's call.
+  assert.match(script, /validate_choices_default\(\s*parser,\s*"--job",\s*args\.job,\s*"JOB",\s*sorted\(JOB_SPECS\)/);
+});
+
 test('the file_count leg is derived from the scanned directory, not pasted', () => {
   // The tap's #810 class: a JOB_NAME arm with no file-counter reported
   // file_count:0 on every run. The count must come from JOB_SPECS and the

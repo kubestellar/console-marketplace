@@ -83,6 +83,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from step_summary_io import (  # noqa: E402
     md_escape,
+    validate_choices_default,
     validate_status_choices,
     write_step_summary,
 )
@@ -205,6 +206,11 @@ def main(argv: list[str] | None = None) -> int:
     # value is re-validated here (the step_summary_io guard a typo'd
     # JOB_STATUS would otherwise silently flow into the record as "pass").
     validate_status_choices(parser, "--status", args.status, "JOB_STATUS")
+    # The job leg carries the same env-default shape: without this guard a
+    # JOB typo (or the documented "unknown" default, with no flag and no
+    # env) reached count_job_files' JOB_SPECS lookup and crashed with a
+    # raw KeyError instead of argparse's clean refusal (issue #1407).
+    validate_choices_default(parser, "--job", args.job, "JOB", sorted(JOB_SPECS))
 
     repo_root = Path(args.repo_root)
     if args.workflows_dir is not None:
