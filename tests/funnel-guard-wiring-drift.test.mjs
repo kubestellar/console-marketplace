@@ -325,3 +325,140 @@ test('the ruled-stub replay arm stays recorded with its landed state (issue #129
     'the record must carry the fresh-filing disposition: a post-2026-12-11 installability issue is a non-placeholder finding or a failing arm, and the reader must be told to investigate it rather than re-close it as the ruled stub state',
   );
 });
+
+// ── The SLO table and the README index carry the class (issue #1414) ──
+// The runbook section is the primary record, but two other doc surfaces
+// state the class's coverage: runbooks/SLO.md's SLO table and the root
+// README's Operational Runbooks table. Every one of the four sibling
+// patrol classes (burst, liveness, stuck-queued,
+// merged-without-validation) is indexed on both with a drift pin
+// holding its row there - the funnel class was the only one absent
+// from both, five days after its detector landed and went
+// incident-live (the 2026-12-16 #1396 red window, in which a triager
+// grepping the SLO table for what monitors exist found four of the
+// five patrol classes). These arms close that asymmetry with the same
+// both-directions shape the stuck-queued (SLO 20) and
+// merged-without-validation (SLO 22) pins use: while the funnel job is
+// wired, both surfaces must carry the row in the wired state, and a
+// future unwiring cannot leave a live-coverage row behind.
+const slo = readFileSync(new URL('../runbooks/SLO.md', import.meta.url), 'utf8');
+const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+
+// A non-comment executed invocation of the mode in the workflow: the
+// family's standard keying (a comment mentioning the mode does not
+// wire it), the same shape the wired-claim arm above uses.
+const funnelWired = () =>
+  workflow
+    .split('\n')
+    .filter((line) => line.trim() !== '' && !line.trim().startsWith('#'))
+    .some((line) => line.includes('check-issue-urls'));
+
+test('SLO 26 tracks the class with the wired state spelled out', () => {
+  const row = slo.split('\n').find((line) => line.startsWith('| 26 |'));
+  assert.ok(
+    row,
+    'the SLO table must have a row 26 for the Contribute-funnel class: the stale-tracker detection is a detection target with its own SLO, the same shape rows 12 (burst), 18 (liveness), 20 (stuck-queued) and 22 (merged-without-validation) hold for their classes - until issue #1414 it was the only patrol-detected class with no row',
+  );
+  assert.match(
+    row,
+    /check-issue-urls/,
+    'SLO 26 must name the check-issue-urls mode as the tested half',
+  );
+  if (funnelWired()) {
+    assert.doesNotMatch(
+      row,
+      /not yet wired/,
+      'startup-failure-patrol.yml runs the funnel job but SLO 26 still says the workflow half is not yet wired; flip the row to the wired state in the wiring PR',
+    );
+  } else {
+    assert.match(
+      row,
+      /not yet wired/,
+      'SLO 26 must state that the workflow half is not yet wired while no executed line of startup-failure-patrol.yml invokes check-issue-urls: the row would otherwise document live coverage that does not exist',
+    );
+  }
+});
+
+test('the SLO 26 status note matches the wiring state', () => {
+  const note = slo
+    .split('## Reviewing These SLOs', 2)[0]
+    .split('- **SLO 26**', 2)[1];
+  assert.ok(
+    note,
+    'the SLO Status Notes must carry a SLO 26 bullet: the row alone does not record the class\'s incident history (#1121, #1194, the 2026-12-12 graduation, the #1396 first-run red) or the index gap this row closed (issue #1414)',
+  );
+  const noteBody = note.split('- **SLO')[0];
+  assert.match(
+    noteBody,
+    /check-issue-urls/,
+    'the SLO 26 note must name the check-issue-urls mode',
+  );
+  assert.match(
+    noteBody,
+    /#1414/,
+    'the SLO 26 note must cite the tracker that carried the index gap (issue #1414): the note is the record of which surfaces were missing and when they landed',
+  );
+  if (funnelWired()) {
+    assert.doesNotMatch(
+      noteBody.replace(/\s+/g, ' '),
+      /cannot push/,
+      'the funnel job is wired but the SLO 26 note still explains the wiring as unpublishable; rewrite the note for the wired state',
+    );
+  }
+});
+
+test('the README runbooks table indexes the Contribute-funnel row with its wired state', () => {
+  const row = readme
+    .split('\n')
+    .find((line) => line.includes('help-wanted') && line.includes('issueUrl'));
+  assert.ok(
+    row,
+    'the README runbooks table must have a row for the Contribute-funnel class (a help-wanted entry whose issueUrl points at a closed issue), pointing at the detector-classes section: the README table is the first place a triager lands, and until issue #1414 it was the only patrol-detected class with no row',
+  );
+  assert.match(
+    row,
+    /detector-classes\.md#marketplace-contribute-funnel-stale-tracker-links-help-wanted-class/,
+    'the README row must deep-link the Contribute-funnel section anchor',
+  );
+  assert.match(
+    row,
+    /check-issue-urls/,
+    'the README row must name the check-issue-urls mode as the manual fallback',
+  );
+  if (funnelWired()) {
+    assert.match(
+      row,
+      /funnel/,
+      'the README row must name the funnel job as the nightly detector while it is wired: a row naming only the manual command documents less coverage than exists',
+    );
+  }
+});
+
+test('a funnel SLO row or README row cannot outlive the detector it indexes', () => {
+  // The inverse direction, keyed directly on the current state: if the
+  // funnel job is ever unwired (renamed, restructured into another
+  // workflow, removed), the SLO row and the README row must flip back
+  // to the unwired state in the same change - the same inverse arm the
+  // wired-claim pin above holds for the runbook Status paragraph. While
+  // the job is wired this assertion is vacuous; it exists so the
+  // unwiring PR cannot leave live-coverage rows behind.
+  if (funnelWired()) return;
+  const row = slo.split('\n').find((line) => line.startsWith('| 26 |'));
+  if (row) {
+    assert.match(
+      row,
+      /not yet wired/,
+      'startup-failure-patrol.yml invokes no check-issue-urls but SLO 26 still describes the wired funnel job: flip the row back to the unwired state in the PR that unwires it',
+    );
+  }
+  const readmeRow = readme
+    .split('\n')
+    .find((line) => line.includes('help-wanted') && line.includes('issueUrl'));
+  if (readmeRow) {
+    assert.doesNotMatch(
+      readmeRow,
+      /funnel' job in `startup-failure-patrol\.yml`.*wired 2026-12-11/,
+      'startup-failure-patrol.yml invokes no check-issue-urls but the README row still names the wired funnel job: flip the row back to the manual-command-only state in the PR that unwires it',
+    );
+  }
+});

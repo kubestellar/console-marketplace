@@ -39,6 +39,7 @@ should be detected and resolved, not any request-latency/availability target.
 | 23 | Time from a validator category landing (a new check in `scripts/validate_marketplace_lib/`) to its three Auto-QA map rows (categoryLabels/categoryNames/categoryFixes in `marketplace-auto-qa.yml`) landing, so the nightly scan files that category with a category label, a human title and category-specific fix guidance instead of the raw-slug fallback | The rows land in the same change as the check (the drift gate fails the causing PR) | **Landed 2026-12-13 and enforced:** `tests/auto-qa-category-map-drift.test.mjs` (issue [#1352](https://github.com/kubestellar/console-marketplace/issues/1352)) derives the emitted-category set from the validator's own source and checks all three maps in both directions; the workflow half - the eight map rows for `registry-sha256`, `preset-metadata`, `duplication`, `unified-controls`, `workflow-concurrency`, `pinned-content`, `pinned-ref-reachability`, `installability` - landed with `WARNING_ONLY` flipped to `false` in the same change, so all 22 emitted categories map and a future mismatch fails the causing PR | [`auto-qa-pipeline-failure.md` category maps section](./auto-qa-pipeline-failure.md#the-category-maps-and-the-raw-slug-fallback) - **met since 2026-12-13**: the guard is landed and enforcing, and the map rows it was filed over landed in the same change |
 | 24 | Whether a completed `actionlint.yml` / `shellcheck.yml` run (the two repo-local lint jobs) left a bounded, machine-readable record of what it linted (input file count) and its verdict (notably: `shellcheck.yml`'s `continue-on-error` advisory gate means a red scan reads green at the run level, so the record line is that failure's only grep-able observable) | Every run's step log contains the `LINT_SUMMARY:` line and its Summary tab shows the table | **Landed 2026-12-15:** `scripts/lint_summary.py` (issue [#1376](https://github.com/kubestellar/console-marketplace/issues/1376); the port of the homebrew-tap sibling's `actionlint_summary.sh` into this repo's Python summary family) emits the record and the table, unit-tested in `tests/test_lint_summary.py` at the 100% gate and pinned by `tests/lint-summary-drift.test.mjs`; the `Lint observability summary` step (`if: always()`, feeding `steps.lint.outcome`) is wired into both `actionlint.yml` and `shellcheck.yml`, and both workflows' `paths:` filters name the script and its `step_summary_io.py` import (the `check_workflow_paths.py` gate) | [`lint-workflows-ci-summary-gap.md`](./lint-workflows-ci-summary-gap.md) - **met since 2026-12-15**: every run of either workflow emits the record (the pre-wiring runs 49349401057/49366196190, 2026-12-14, were the last with zero structured lines) |
 | 25 | Whether a completed `codeql.yml` / `scorecard.yml` / `stale.yml` run left a bounded, machine-readable record of its verdict (notably: `stale.yml` delegates to `kubestellar/infra`'s `reusable-stale.yml`, whose `actions/stale` step is `continue-on-error: true`, so a failed stale sweep concludes with a GREEN run and the SLO 6 alert arm - which fires only on `conclusion == 'failure'` - cannot see it; the record's `status` leg is that failure's only grep-able observable) | Every run's step log contains the `SCAN_SUMMARY:` line and its Summary tab shows the table | **Landed 2026-12-16:** `scripts/scan_summary.py` (issue [#1391](https://github.com/kubestellar/console-marketplace/issues/1391); the Python-family port of the homebrew-tap sibling's `scan_summary.sh`) emits the record and the table, unit-tested in [`tests/test_scan_summary.py`](../tests/test_scan_summary.py) at the 100% gate; each of the three workflows carries an `Emit CI-observability summary` job (`if: always()`, feeding `needs.<job>.result`, so the record can never disagree with the job conclusion - PRs [#1392](https://github.com/kubestellar/console-marketplace/pull/1392) and [#1393](https://github.com/kubestellar/console-marketplace/pull/1393)), and the codeql arm's `language_count` is derived at run time from `codeql.yml`'s own matrix (never a pasted constant) | [`scan-workflows-ci-summary-gap.md`](./scan-workflows-ci-summary-gap.md) - **met since 2026-12-16**: every scheduled, push and dispatch run of the three workflows emits the record (verified on main runs 49835736091 and 49835736912, 2026-12-16T15:40Z); the pre-wiring runs 49721711328 / 49721711626 / 49680483995, 2026-12-16, were the last with zero structured lines |
+| 26 | Time from a `help-wanted` registry entry's `issueUrl` target closing (so every "Contribute" button the console Marketplace UI renders for that entry - `MarketplaceCard.tsx:171`/`MarketplaceRow.tsx:78` open `item.issueUrl` directly - dead-ends at a completed tracker) to the class being detected | Same-day at most (the funnel job rides the patrol's daily 08:13 UTC cron; 24h worst case between runs, plus the by-hand backstop between runs) | **Wired 2026-12-11:** the `funnel` job in `startup-failure-patrol.yml` (issue [#1287](https://github.com/kubestellar/console-marketplace/issues/1287)'s workflow half, commit `25e2c3c`; the script half, `check-issue-urls`, landed 2026-12-08 under [#1202](https://github.com/kubestellar/console-marketplace/issues/1202)) selects the `help-wanted` entries from `registry.json`, queries each entry's `issueUrl` target state, files/comments on the `Marketplace Contribute funnel: stale tracker links` tracker through the tested `select-tracker` mode on a stale window, and emits the `FUNNEL_SUMMARY` record (`if: always()`) on every exit path; the mode exits 1 only on an unparsable registry, an off-shape `issueUrl` or a dead query, so a dead check never reports a false all-clear | [`scheduled-scan-alert-gap.md` Contribute-funnel section](./scheduled-scan-alert-gap/detector-classes.md#marketplace-contribute-funnel-stale-tracker-links-help-wanted-class) - **met since 2026-12-11**: the class was twice hand-fixed before the detector existed (#1121: 30 entries; #1194: four entries repointed), the 2026-12-12 graduation closed the ruled-stub window (#1332), and the job went incident-live on 2026-12-16 (the #1382 split regression redden its first post-split run, issue #1396, fixed 11:06Z the same day); the runbook's one-line manual invocation remains the between-runs backstop |
 
 ## SLO Status Notes
 
@@ -418,6 +419,36 @@ aspirational, already-healthy state:
   mismatch fails the causing PR. The live instance of the class is
   [#1343](https://github.com/kubestellar/console-marketplace/issues/1343)
   (raw slug in the title, generic guidance, generic label).
+
+- **SLO 26** records a detector that predates its row by five days: the
+  `funnel` job (running the regression-tested `check-issue-urls` mode)
+  landed 2026-12-11 (issue
+  [#1287](https://github.com/kubestellar/console-marketplace/issues/1287)'s
+  workflow half, commit `25e2c3c`) but neither the SLO table nor the
+  README's Operational Runbooks index carried the class until this row
+  (issue [#1414](https://github.com/kubestellar/console-marketplace/issues/1414)):
+  the four sibling patrol classes (SLO 12 burst, 18 liveness, 20
+  stuck-queued, 22 merged-without-validation) each had both surfaces,
+  pinned by their own wiring-drift suites. The class's incident history
+  a reader of this row needs: twice hand-fixed before any detector
+  existed ([#1121](https://github.com/kubestellar/console-marketplace/issues/1121):
+  30 entries at issues closed April-June 2026;
+  [#1194](https://github.com/kubestellar/console-marketplace/issues/1194):
+  the remaining four repointed at fresh trackers #1195-#1198), the
+  2026-12-08 owner ruling that made five entries an accepted stub state,
+  the 2026-12-12 re-point and graduation that closed it (issue
+  [#1332](https://github.com/kubestellar/console-marketplace/issues/1332)),
+  and the 2026-12-16 first post-split run reddening on the #1382
+  `REPO_ROOT_DIR` regression (issue
+  [#1396](https://github.com/kubestellar/console-marketplace/issues/1396),
+  fixed the same day 11:06Z by PR
+  [#1397](https://github.com/kubestellar/console-marketplace/pull/1397))
+  - the window in which the repository's top-level indexes named none
+  of this. The drift arms
+  `tests/funnel-guard-wiring-drift.test.mjs` gained in the same change
+  hold this row and the README row to the wired state in both
+  directions, the same shape the stuck-queued (SLO 20) and
+  merged-without-validation (SLO 22) pins hold theirs.
 
 ## Reviewing These SLOs
 
