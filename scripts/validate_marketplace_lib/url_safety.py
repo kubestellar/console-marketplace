@@ -608,6 +608,30 @@ def check_download_urls(base, results):
                         f"'{item_id}' URL unreachable: {e}")
 
 
+def _fetch_installability_payload(url, item_id, results, fetch):
+    """Fetch and parse one SHA-pinned installability payload.
+
+    Shared by the card-preset loop and the dashboard loop in
+    ``check_installability``: on fetch failure records the visible-skip
+    warning, on a parse failure records the parse error, and returns
+    ``None`` for either so the caller moves on. Returns the parsed JSON
+    value (any type; the caller owns the object-shape check) on success.
+    """
+    payload_bytes, reason = fetch(url)
+    if payload_bytes is None:
+        results.warn("installability",
+                     f"Registry '{item_id}': could not fetch payload "
+                     f"({reason}) - skipped")
+        return None
+    try:
+        return json.loads(payload_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as e:
+        results.error("installability",
+                      f"Registry '{item_id}': payload is not parseable "
+                      f"JSON ({e})")
+        return None
+
+
 def check_installability(base, results, console_path, *, fetch=None, offline=None):
     """Verify each card-preset downloadUrl resolves to an installable payload.
 
@@ -628,6 +652,18 @@ def check_installability(base, results, console_path, *, fetch=None, offline=Non
     console's card registry. Offline (or on fetch failure) it degrades
     to the same visible-skip rule as ``check_pinned_content`` so CI on a
     shallow clone reports the gap instead of failing silently.
+
+    Dashboard entries (``type: dashboard``, issue #1434) resolve the
+    same way: every ``cards[].card_type`` in the payload must exist in
+    console's registry — a removed/renamed console type degrades each
+    card using it into an empty slot with every other gate green, and
+    unlike a preset a dashboard has no ``format`` mismatch to catch it
+    (``kc-dashboard-v1`` stays valid). SHA-pinned dashboards are fetched
+    like presets; ``main``-tracking dashboards (the documented
+    submission dwell window between landing and the maintainer re-pin)
+    resolve against the working-tree ``<id>/dashboard.json`` — the file
+    ``main`` serves and the next re-pin hashes — so the check stays
+    meaningful during the window without requiring a fetch.
 
     ``fetch`` is injectable so unit tests can stub the network path.
     """
@@ -667,19 +703,10 @@ def check_installability(base, results, console_path, *, fetch=None, offline=Non
                          "- skipped")
             continue
 
-        payload_bytes, reason = fetch(url)
-        if payload_bytes is None:
-            results.warn("installability",
-                         f"Registry '{item_id}': could not fetch payload "
-                         f"({reason}) - skipped")
-            continue
-
-        try:
-            payload = json.loads(payload_bytes.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError) as e:
-            results.error("installability",
-                          f"Registry '{item_id}': payload is not parseable "
-                          f"JSON ({e})")
+        payload = _fetch_installability_payload(url, item_id, results, fetch)
+        if payload is None:
+            # The helper already recorded the fetch-failure warning or the
+            # parse error; nothing further to resolve here.
             continue
         if not isinstance(payload, dict):
             results.error("installability",
@@ -741,6 +768,113 @@ def check_installability(base, results, console_path, *, fetch=None, offline=Non
                        f"'{card_type}'")
             checked += 1
 
-    if checked:
+    dashboards_checked = _check_dashboard_installability(
+        base, results, console_types, data, fetch)
+
+    if checked or dashboards_checked:
+        parts = []
+        if checked:
+            parts.append(f"{checked} card-preset payload"
+                         f"{'s' if checked != 1 else ''}")
+        if dashboards_checked:
+            parts.append(f"{dashboards_checked} dashboard payload"
+                         f"{'s' if dashboards_checked != 1 else ''}")
         results.ok("installability",
-                   f"{checked} card-preset payloads verified installable")
+                   f"{' and '.join(parts)} verified installable")
+
+
+def _check_dashboard_installability(base, results, console_types, data, fetch):
+    """Resolve every dashboard payload's ``cards[].card_type`` (issue #1434).
+
+    Returns the count of dashboards verified installable. SHA-pinned
+    dashboards are fetched through the same injected ``fetch`` as the
+    card-preset loop above; ``main``-tracking ones resolve against the
+    working-tree ``<id>/dashboard.json`` (the file ``main`` serves and
+    the next re-pin hashes) so the submission dwell window stays
+    checked without a fetch.
+    """
+    from .checks_schema import (
+        get_registry_entries,
+        registry_download_url_path,
+        safe_repo_relative_path,
+    )
+
+    checked = 0
+    for item in get_registry_entries(data):
+        if item.get("type") != "dashboard":
+            continue
+        url = item.get("downloadUrl", "")
+        item_id = item.get("id", "?")
+        m = _RAW_REF_RE.search(url)
+        sha_pinned = bool(m and _SHA40_RE.match(m.group("ref") or ""))
+
+        payload = None
+        if sha_pinned:
+            payload = _fetch_installability_payload(
+                url, item_id, results, fetch)
+            if payload is None:
+                # The helper already recorded the fetch-failure warning or
+                # the parse error; nothing further to resolve here.
+                continue
+        else:
+            # A `main`-tracking entry downloads whatever HEAD looks like.
+            # The working-tree file is that payload on this branch (and the
+            # bytes the next re-pin hashes), so resolve against the tree
+            # instead of skipping: the dwell window is exactly when a bad
+            # card_type ships and nothing else would catch it.
+            rel_path = registry_download_url_path(url)
+            tree_path = (safe_repo_relative_path(base, rel_path)
+                         if rel_path else None)
+            if tree_path is None or not os.path.isfile(tree_path):
+                # Path traversal / missing file: check_registry_consistency
+                # already owns the file-existence error; do not duplicate.
+                continue
+            payload, err = load_json(tree_path)
+            if err:
+                # Unparseable tree file is check_json_syntax's error.
+                continue
+
+        if not isinstance(payload, dict):
+            results.error("installability",
+                          f"Registry '{item_id}': payload is not a JSON object")
+            continue
+
+        cards = payload.get("cards")
+        if not isinstance(cards, list) or not cards:
+            # Shape (missing cards array, empty list) is
+            # check_dashboard_schema's error; nothing to resolve here.
+            continue
+
+        issues = []
+        for i, card in enumerate(cards):
+            if not isinstance(card, dict):
+                # check_dashboard_schema's error (cards[i] must be an
+                # object with card_type + position).
+                continue
+            card_type = card.get("card_type")
+            if not isinstance(card_type, str) or not card_type:
+                # Non-string/missing card_type is check_dashboard_schema's
+                # card_field_issues error; do not duplicate it here.
+                continue
+            if card_type not in console_types:
+                local_dir = os.path.join(
+                    base, "web/src/components/cards", card_type)
+                if os.path.isdir(local_dir):
+                    # Same local-component ruling as the preset arm above:
+                    # a marketplace-local implementation is not an
+                    # installability error.
+                    continue
+                issues.append(f"cards[{i}] card_type '{card_type}' not found "
+                              f"in console card registry - installs as an "
+                              f"empty card")
+
+        if issues:
+            results.error("installability",
+                          f"Registry '{item_id}': " + "; ".join(issues))
+        else:
+            results.ok("installability",
+                       f"Registry '{item_id}': all {len(cards)} card types "
+                       f"resolve in console's registry")
+            checked += 1
+
+    return checked
