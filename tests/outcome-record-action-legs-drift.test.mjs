@@ -76,7 +76,7 @@ const recordJobs = Object.keys(jobBlocks).filter((job) =>
 // (the step moved above the summary step in the same change), so the
 // static every-filing-job-binds rule covers it like every other arm.
 const MODE_ACTION_ENV = {
-  'patrol-summary': ['PATROL_ACTION', 'STUCK_ACTION', 'UNVALIDATED_ACTION'],
+  'patrol-summary': ['PATROL_ACTION', 'STUCK_ACTION', 'UNVALIDATED_ACTION', 'EVENT_CALLER_ACTION'],
   'liveness-summary': ['LIVENESS_ACTION'],
   'funnel-summary': ['FUNNEL_ACTION'],
 };
@@ -224,8 +224,8 @@ test('the record carries the stuck action leg beside its measurement legs', () =
   // action shape after it, before lookback_hours.
   assert.match(
     script,
-    /"stuck_status":"%s","stuck_run_count":"%s","stuck_action":"%s","unvalidated_status":"%s","unvalidated_run_count":"%s","unvalidated_action":"%s","lookback_hours":"%s","action":"%s"/,
-    'the patrol-summary record must keep its stuck and unvalidated blocks in the status, count, action order with the burst action leg after lookback_hours',
+    /"stuck_status":"%s","stuck_run_count":"%s","stuck_action":"%s","unvalidated_status":"%s","unvalidated_run_count":"%s","unvalidated_action":"%s","event_caller_status":"%s","event_caller_run_count":"%s","event_caller_action":"%s","lookback_hours":"%s","action":"%s"/,
+    'the patrol-summary record must keep its stuck, unvalidated and event-caller blocks in the status, count, action order with the burst action leg after lookback_hours',
   );
 });
 
@@ -295,6 +295,104 @@ test('the unvalidated pair-coherence arms stay in patrol-summary', () => {
     script,
     /a query_error UNVALIDATED_STATUS requires UNVALIDATED_ACTION unknown or query_error, never a measured action/,
     'patrol-summary must keep its unvalidated dead-query coherence arm: the dead query cannot have filed',
+  );
+});
+
+// ── The event-caller arm's legs (the fold on #1426, the kb #4311
+// port, the #1400 shape on the fourth window): the event-caller
+// window the patrol job measures got its record legs after the
+// unvalidated window's, and its workflow-side env bindings land with
+// the same change. Both directions are held here the way the
+// unvalidated legs are held above.
+test('the record carries the event-caller legs the script documents', () => {
+  // The three legs in the summary printf, not merely a comment
+  // mentioning them (the family's standard keying).
+  assert.match(
+    script,
+    /"event_caller_status":"%s","event_caller_run_count":"%s","event_caller_action":"%s"/,
+    'the patrol-summary record must carry event_caller_status/event_caller_run_count/event_caller_action (the fold on #1426): the fourth window the patrol job measures had no legs, so a detected event-caller window that exited 1 after filing left the record reading status pass',
+  );
+  // The vocabulary constant exists and the leg routes through the
+  // shared guard (the fold-on-#1375 contract).
+  assert.match(
+    script,
+    /EVENT_CALLER_ACTION_VOCABULARY='none comment issue unknown query_error'/,
+    'the event-caller action leg needs its vocabulary constant (the two filing branches plus none for the measured-clean branch, unknown and the query_error refusal word)',
+  );
+  assert.match(
+    script,
+    /validate_action_leg EVENT_CALLER_ACTION "\$EVENT_CALLER_ACTION_VOCABULARY"/,
+    'patrol-summary must route the event-caller action leg through the vocabulary guard: a bare read emits a typo\'d binding verbatim at exit 0 (the fold on #1375 finding class)',
+  );
+  // The absent-measurement defaults: unknown, never clean/0/none.
+  assert.match(
+    script,
+    /event_caller_status="\$\{EVENT_CALLER_STATUS:-unknown\}"/,
+    'the event-caller status leg must default to the literal unknown so an absent (or not-yet-landed) binding can never read as a measured clean window',
+  );
+  assert.match(
+    script,
+    /event_caller_run_count="\$\{EVENT_CALLER_RUN_COUNT:-unknown\}"/,
+    'the event-caller count leg must default to the literal unknown so an absent binding can never read as a clean zero',
+  );
+});
+
+test('the event-caller pair-coherence arms stay in patrol-summary', () => {
+  // The three refusal messages the shell regression suite exercises;
+  // each names its pair so a wording change fails here loudly rather
+  // than silently dropping an arm.
+  assert.match(
+    script,
+    /a clean EVENT_CALLER_STATUS requires EVENT_CALLER_ACTION none or unknown/,
+    'patrol-summary must keep its event-caller clean-window coherence arm: a clean measurement paired with a filing action is a broken hand-off between the event-caller step\'s branches',
+  );
+  assert.match(
+    script,
+    /a detected EVENT_CALLER_STATUS requires a filing EVENT_CALLER_ACTION, not none/,
+    'patrol-summary must keep its event-caller detected-window coherence arm: the arm that measured an event-caller window always files, so a detected window recorded as none is the invisible-action shape this record exists to prevent',
+  );
+  assert.match(
+    script,
+    /a query_error EVENT_CALLER_STATUS requires EVENT_CALLER_ACTION unknown or query_error, never a measured action/,
+    'patrol-summary must keep its event-caller dead-query coherence arm: the dead query cannot have filed',
+  );
+});
+
+test('the workflow writes the event-caller action on every exit path its measurement selects', () => {
+  // The event-caller step's three action writes (none/comment/issue)
+  // each precede the exit on their branch, and the summary step
+  // binds EVENT_CALLER_ACTION from the step output with the outcome
+  // mapping. Keyed on the workflow's real text, both directions: the
+  // writes and the binding must move together.
+  const patrolBlock = jobBlocks.patrol.join('\n');
+  // Slice to the event-caller step's own run block (the step sits
+  // between the unvalidated step and the summary step): the action
+  // writes counted here are the ones after its invocation line.
+  const ecInvoke = patrolBlock.indexOf('startup_failure_patrol.sh event-caller-failure-count');
+  assert.ok(
+    ecInvoke >= 0,
+    'the patrol job must carry an executed event-caller-failure-count invocation for its action writes to exist (the fold on #1426 workflow half)',
+  );
+  const ecSpan = patrolBlock.slice(ecInvoke, patrolBlock.indexOf('Write patrol outcome record', ecInvoke));
+  const actionWrites = ecSpan.match(/echo "action=(none|comment|issue)" >> "\$GITHUB_OUTPUT"/g) || [];
+  assert.ok(
+    actionWrites.length >= 3,
+    `the patrol job's event-caller step must write action=none, action=comment and action=issue on their branches (found ${actionWrites.length} action writes in the step's span): a branch that exits without writing leaves the record's action leg unknown for a measured window`,
+  );
+  assert.match(
+    patrolBlock,
+    /EVENT_CALLER_ACTION: \$\{\{ steps\.event-caller\.outputs\.action \|\|/,
+    'the patrol job\'s summary step must bind EVENT_CALLER_ACTION from the event-caller step\'s output: without the binding every run reads unknown and the filing is invisible',
+  );
+  assert.match(
+    patrolBlock,
+    /EVENT_CALLER_STATUS: \$\{\{ steps\.event-caller\.outputs\.status \|\|/,
+    'the patrol job\'s summary step must bind EVENT_CALLER_STATUS from the event-caller step\'s output: without the binding a measured window reads unknown on every run',
+  );
+  assert.match(
+    patrolBlock,
+    /EVENT_CALLER_RUN_COUNT: \$\{\{ steps\.event-caller\.outputs\.count \|\|/,
+    'the patrol job\'s summary step must bind EVENT_CALLER_RUN_COUNT from the event-caller step\'s output: without the binding a measured count reads unknown on every run',
   );
 });
 

@@ -111,6 +111,49 @@ unvalidated_action="$(validate_action_leg UNVALIDATED_ACTION "$UNVALIDATED_ACTIO
 if [ "$unvalidated_action" = "query_error" ]; then
   level='error'
 fi
+# The event-caller window's legs (the fold on #1426, the kb #4311
+# port, the #1400 shape on the fourth window): the patrol job
+# measures a FOURTH window - the event-triggered reusable-caller
+# startup failures the event-caller alarm step counts - and until
+# these legs the record described only the first three, so a
+# detected event-caller window that exited 1 after filing left the
+# run-level record reading status pass while its own filing sat in
+# the raw step log. Absent means the literal "unknown", never
+# "clean"/"0": the workflow half that binds
+# EVENT_CALLER_STATUS/EVENT_CALLER_RUN_COUNT lands with this
+# change, and an absent binding means the step was skipped, not
+# measured - the same absent-measurement rule the stuck and
+# unvalidated legs landed with. A bound value outside the
+# vocabulary is query_error, never pass - the same arm the burst,
+# stuck and unvalidated statuses take above. detected is the
+# measured alarm state (info-level, exit 0: the alarm exit belongs
+# to the event-caller step), clean is the measured quiet window,
+# query_error is the dead-query state.
+event_caller_status="${EVENT_CALLER_STATUS:-unknown}"
+case "$event_caller_status" in
+  clean|detected) ;;
+  query_error) level='error' ;;
+  unknown) ;;
+  *) event_caller_status='query_error'; level='error' ;;
+esac
+if [ "$event_caller_status" = "query_error" ]; then
+  level='error'
+fi
+event_caller_run_count="${EVENT_CALLER_RUN_COUNT:-unknown}"
+# The event-caller arm's action leg (the fold on #1426, the #1400
+# shape on the fourth window): the burst arm's PATROL_ACTION
+# cannot speak for the event-caller arm either, so a run that
+# detected an event-caller window and filed or commented on its
+# tracker needs its own leg or its filing is invisible in the one
+# grep-able outcome line. Unset or empty means the literal
+# "unknown" - never "none" - and a bound value outside the
+# vocabulary is query_error, the same refusal arm every action leg
+# carries (routed through EVENT_CALLER_ACTION_VOCABULARY, the
+# fold-on-#1375 contract).
+event_caller_action="$(validate_action_leg EVENT_CALLER_ACTION "$EVENT_CALLER_ACTION_VOCABULARY")"
+if [ "$event_caller_action" = "query_error" ]; then
+  level='error'
+fi
 # The status/action pair coherence (issue #1335's option-A gate,
 # the mcp #1595 shape): a measured stuck_status pins what its
 # arm's action leg may say, because the workflow writes
@@ -138,12 +181,14 @@ action="$(validate_action_leg PATROL_ACTION "$PATROL_ACTION_VOCABULARY")"
 if [ "$action" = "query_error" ]; then
   level='error'
 fi
-printf 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"%s","status":"%s","run_count":"%s","stuck_status":"%s","stuck_run_count":"%s","stuck_action":"%s","unvalidated_status":"%s","unvalidated_run_count":"%s","unvalidated_action":"%s","lookback_hours":"%s","action":"%s","repository":"%s"}\n' \
+printf 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"%s","status":"%s","run_count":"%s","stuck_status":"%s","stuck_run_count":"%s","stuck_action":"%s","unvalidated_status":"%s","unvalidated_run_count":"%s","unvalidated_action":"%s","event_caller_status":"%s","event_caller_run_count":"%s","event_caller_action":"%s","lookback_hours":"%s","action":"%s","repository":"%s"}\n' \
   "$level" "$status" "$(json_escape "$RUN_COUNT")" \
   "$(json_escape "$stuck_status")" "$(json_escape "$stuck_run_count")" \
   "$(json_escape "$stuck_action")" \
   "$(json_escape "$unvalidated_status")" "$(json_escape "$unvalidated_run_count")" \
   "$(json_escape "$unvalidated_action")" \
+  "$(json_escape "$event_caller_status")" "$(json_escape "$event_caller_run_count")" \
+  "$(json_escape "$event_caller_action")" \
   "$(json_escape "$lookback_hours")" "$(json_escape "$action")" \
   "$(json_escape "$REPOSITORY")"
 summary_table="## Startup Failure Patrol
@@ -158,6 +203,9 @@ summary_table="## Startup Failure Patrol
 | Unvalidated-merge status | ${unvalidated_status} |
 | Runs merged unvalidated | ${unvalidated_run_count} |
 | Unvalidated arm action | ${unvalidated_action} |
+| Event-caller status | ${event_caller_status} |
+| Runs failing at startup | ${event_caller_run_count} |
+| Event-caller arm action | ${event_caller_action} |
 | Lookback (h) | ${lookback_hours} |
 | Action | ${action} |"
 write_step_summary "$summary_table"
@@ -202,6 +250,30 @@ if [ "$unvalidated_status" = "query_error" ] && [ "$unvalidated_action" != "unkn
   echo "startup_failure_patrol.sh: patrol-summary: a query_error UNVALIDATED_STATUS requires UNVALIDATED_ACTION unknown or query_error, never a measured action (got '${unvalidated_action}')" >&2
   exit 1
 fi
+# The event-caller arm's pair coherence (the fold on #1426, the same
+# option-A gate the stuck and unvalidated pairs carry): a measured
+# event_caller_status pins what its arm's action leg may say,
+# because the workflow writes event_caller_action on the exit path
+# its measurement selected - a clean window only reaches the branch
+# that filed nothing (none), and a detected window always reaches a
+# filing branch (never none: the arm that measured an event-caller
+# window and did nothing about it is the invisible-action shape
+# this record exists to prevent). An unknown status keeps any
+# action (the unbound-measurement case the fallback arms deliver),
+# and a query_error status pairs with unknown or query_error, never
+# with a measured action: the dead query cannot have filed.
+if [ "$event_caller_status" = "clean" ] && [ "$event_caller_action" != "unknown" ] && [ "$event_caller_action" != "none" ]; then
+  echo "startup_failure_patrol.sh: patrol-summary: a clean EVENT_CALLER_STATUS requires EVENT_CALLER_ACTION none or unknown (got '${event_caller_action}')" >&2
+  exit 1
+fi
+if [ "$event_caller_status" = "detected" ] && [ "$event_caller_action" = "none" ]; then
+  echo "startup_failure_patrol.sh: patrol-summary: a detected EVENT_CALLER_STATUS requires a filing EVENT_CALLER_ACTION, not none (got '${event_caller_action}')" >&2
+  exit 1
+fi
+if [ "$event_caller_status" = "query_error" ] && [ "$event_caller_action" != "unknown" ] && [ "$event_caller_action" != "query_error" ]; then
+  echo "startup_failure_patrol.sh: patrol-summary: a query_error EVENT_CALLER_STATUS requires EVENT_CALLER_ACTION unknown or query_error, never a measured action (got '${event_caller_action}')" >&2
+  exit 1
+fi
 # The run-wide status/action pair coherence (the fold on #1375,
 # the kb #4238 class port, keyed on the burst arm's own step
 # gating the same way the stuck pairs above key on the stuck
@@ -239,6 +311,12 @@ if [ "$unvalidated_status" = "query_error" ]; then
   exit 1
 fi
 if [ "$unvalidated_action" = "query_error" ]; then
+  exit 1
+fi
+if [ "$event_caller_status" = "query_error" ]; then
+  exit 1
+fi
+if [ "$event_caller_action" = "query_error" ]; then
   exit 1
 fi
 if [ "$action" = "query_error" ]; then

@@ -190,6 +190,55 @@ PATROL_ACTION_VOCABULARY='none comment issue clean_window unknown query_error'
 LIVENESS_ACTION_VOCABULARY='none comment issue unknown query_error'
 FUNNEL_ACTION_VOCABULARY='none comment issue unknown query_error'
 UNVALIDATED_ACTION_VOCABULARY='none comment issue unknown query_error'
+# The event-caller arm's action vocabulary (the fold on #1426, the kb
+# #4311 port, the #1400 shape one window over): the unvalidated arm's
+# closed set on the fourth window - the two filing branches the
+# event-caller alarm step writes plus `none` for the measured-clean
+# branch. `unknown` is the by-hand run's absent binding, which the
+# vocabulary and the coherence rule both accept - the honest
+# absent-measurement reading, never a refusal (the same polarity the
+# stuck and unvalidated action legs carry).
+EVENT_CALLER_ACTION_VOCABULARY='none comment issue unknown query_error'
+# The watch table for the event-caller-failure-count mode (the fold
+# on #1426, the kb #4311 / console #26039 / mcp #1712 sibling class):
+# the five event-triggered workflows that delegate their entire job
+# body to kubestellar/infra reusables at pinned SHA 220beeeb and sit
+# outside every startup-failure detector this repository runs. Two
+# columns, both load-bearing:
+#   file - the .github/workflows/<file> the drift suite joins on
+#          (a deleted workflow file leaves a stale entry);
+#   name - the workflow's top-level `name:` value, the field the
+#          Actions API's runs endpoint reports and the mode's --jq
+#          projection filters on (NOT the file name: the projection
+#          keys on API names, the same split the burst class's
+#          server-side event filter established; `?workflow_id=`
+#          would need one call per watched workflow).
+# Why these five and not the pull_request_target callers (greetings,
+# ai-fix, copilot-automation) or the scheduled callers (stale,
+# scorecard): a `pull_request_target` trigger puts the workflow
+# inside the patrol's burst projection (PATROL_EVENT) and its
+# 26-hour window, so list-runs already counts it; a `schedule:`
+# trigger puts it inside the liveness job's WATCHED_SCHED
+# staleness set. These five fire on `issues`, `issue_comment` and
+# `pull_request` events only, so the burst projection drops them
+# (the API's server-side event filter) and the liveness table has no
+# cadence to read them against - the exact blindness the fold on
+# #1426 files. Pinned in BOTH directions by the drift suite
+# tests/event-caller-watch-table-drift.test.mjs: an entry whose file
+# or name no longer matches the workflow tree fails, and a sixth
+# event-triggered infra-delegating caller that no other detector
+# covers lands un-enumerated.
+EVENT_CALLER_WATCH_TABLE="add-help-wanted.yml|Add Help Wanted Label
+assignment-helper.yml|Assignment Helper
+copilot-dco.yml|Copilot DCO
+feedback.yml|Feedback Wanted
+label-helper.yml|Label Helper"
+
+# The watch table's name column as a jq JSON array literal, built
+# from the table itself (not hand-copied) so the projection's
+# membership set cannot drift from the table the drift suite pins.
+# The mode inlines this literal into its --jq projection.
+EVENT_CALLER_WATCH_NAMES_JQ="$(printf '%s\n' "$EVENT_CALLER_WATCH_TABLE" | awk -F'|' '{printf "%s\"%s\"", (NR>1 ? "," : ""), $2}' | sed 's/^/[/; s/$/]/')"
 # Fallback burst cutoff (ISO-8601, whole seconds UTC), used only when
 # neither the repository's Actions policy API nor POLICY_CUTOFF yields
 # an instant: the earliest activation instant recorded for the fleet's

@@ -360,6 +360,110 @@ jobs:
           rm -f "$BODY_FILE"
           exit 1
 
+      - name: Check for event-caller startup failures
+        id: event-caller
+        # Guard (issue #1330's shape, the stuck and unvalidated steps'
+        # own guard): this step's alarm branch exits 1 by design, so
+        # without a guard a burst-step failure above it would skip the
+        # event-caller measurement for the run. `always() &&
+        # steps.list.outcome == 'success'` keeps the measurement
+        # independent of the burst steps' outcomes while a dead list
+        # query still skips this step honestly (its record legs then
+        # read `unknown`, never `clean`).
+        #
+        # The event-triggered reusable-caller leg (the fold on #1426,
+        # the console-kb #4311 / console #26039 /
+        # kubestellar-mcp #1712 sibling class): the five workflows
+        # that fire on `issues`, `issue_comment` and `pull_request`
+        # events and delegate their entire job bodies to
+        # kubestellar/infra reusables at pinned SHA 220beeeb
+        # (add-help-wanted, assignment-helper, copilot-dco, feedback,
+        # label-helper) sit outside every startup-failure detector
+        # this repository runs - the patrol's burst projection
+        # filters to pull_request_target (a server-side event filter,
+        # the API itself drops these runs before any client sees
+        # them), the liveness table keys on schedule:-bearing files
+        # only, the stuck-queued detector counts runs still queued (a
+        # startup_failure run has CONCLUDED), and a workflow_run arm
+        # can never observe a startup_failure source run at all. The
+        # class has a confirmed instance in this repository:
+        # greetings' five issues-event runs sat in continuous
+        # startup_failure for 28.6 hours (June 30 - July 1) before a
+        # chance agent audit found them (#355); every failure the
+        # five watched workflows can ever produce fell between the
+        # detectors until this step. The count comes from the
+        # regression-tested event-caller-failure-count mode of
+        # scripts/startup_failure_patrol.sh: one repository-wide runs
+        # query over the EVENT_CALLER_WINDOW_HOURS window (default
+        # 26) with the watch table's name filter riding the --jq
+        # projection, and the exit contract mirrors the other count
+        # modes - 0 on a successful query whether the count is zero
+        # or non-zero (the alarm branch belongs to this step), 1 on
+        # a failed or unparsable query or a malformed window, which
+        # under set -euo pipefail reds the patrol job instead of
+        # reading as a clean window. The run block captures the
+        # mode's whole two-line output in one pass (a second
+        # invocation would re-query the Actions API) and reads each
+        # line with the anchored sed line read (never a
+        # whole-stdout prefix strip on a multi-line stdout).
+        if: always() && steps.list.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          EVENT_CALLER_OUT="$(scripts/startup_failure_patrol.sh event-caller-failure-count)"
+          echo "$EVENT_CALLER_OUT"
+          COUNT="$(printf '%s\n' "$EVENT_CALLER_OUT" | sed -n 's/^run_count=//p')"
+          EVENT_CALLER_ST="$(printf '%s\n' "$EVENT_CALLER_OUT" | sed -n 's/^status=//p')"
+          # Publish the measurement BEFORE the alarm branch (issue
+          # #1317's shape, the stuck and unvalidated steps' own
+          # polarity): the outcome record step reads these legs, so
+          # a detected window can never read as a passing patrol in
+          # the one grep-able summary line.
+          echo "count=$COUNT" >> "$GITHUB_OUTPUT"
+          echo "status=$EVENT_CALLER_ST" >> "$GITHUB_OUTPUT"
+          if [ "$COUNT" -eq 0 ]; then
+            # The action leg (the #1335 shape on the fourth window):
+            # `none` is a MEASURED clean window that filed nothing -
+            # written before the exit 0 it precedes, so the summary
+            # step's EVENT_CALLER_ACTION binding reads it.
+            echo "action=none" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Dedup onto one stable title so a multi-day outage comments
+          # one issue instead of filing one per day. The selection uses
+          # the script's tested select-tracker mode (#1245), the same
+          # shape every alarm step in this workflow uses.
+          TITLE="Workflow failure: event-triggered workflow failing at startup"
+          export SEARCH_TITLE="$TITLE"
+          EXISTING="$(scripts/startup_failure_patrol.sh select-tracker)"
+          BODY_FILE="$GITHUB_WORKSPACE/event-caller-comment.md"
+          {
+            printf '## Event-triggered workflow failing at startup\n\n'
+            printf 'The patrol found **%s** `startup_failure` run(s) of the five event-triggered reusable-caller workflows (add-help-wanted, assignment-helper, copilot-dco, feedback, label-helper) in the 26h window - one of them delegated to a `kubestellar/infra` reusable that did not start: a stale infra pin, a callee contract change, or an Actions policy change rejecting its event type. A `startup_failure` run has no jobs and no logs, so no failure-based alert can see it; the patrol\'s burst projection drops these runs (a server-side `pull_request_target` event filter) and the workflow\'s own trigger event does not re-fire on its own.\n\n' "$COUNT"
+            printf '| Detail | Value |\n|--------|-------|\n'
+            printf '| **Repository** | `%s` |\n' "$REPOSITORY"
+            printf '| **Detected** | %s |\n' "$(date -u '+%Y-%m-%d %H:%M UTC')"
+            printf '| **Event-caller startup failures** | %s |\n\n' "$COUNT"
+            printf 'Re-read the mode by hand:\n\n```bash\n%s\n```\n\n' \
+              "REPOSITORY=$REPOSITORY GH=gh scripts/startup_failure_patrol.sh event-caller-failure-count"
+            printf 'See the [event-caller section of the Scheduled Scan Alert Gap runbook](https://github.com/%s/blob/main/runbooks/scheduled-scan-alert-gap/detector-classes.md#an-event-triggered-workflow-failing-at-startup-event-caller-class) for triage.\n' "$REPOSITORY"
+          } > "$BODY_FILE"
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --repo "$REPOSITORY" --body-file "$BODY_FILE"
+            echo "action=comment" >> "$GITHUB_OUTPUT"
+          else
+            gh label create "workflow-failure" --repo "$REPOSITORY" \
+              --description "Automated: a workflow-failure class the alert gates cannot see" \
+              --color "d93f0b" 2>/dev/null || true
+            gh issue create --repo "$REPOSITORY" --title "$TITLE" \
+              --label "workflow-failure,bug,lifecycle/frozen" --body-file "$BODY_FILE"
+            echo "action=issue" >> "$GITHUB_OUTPUT"
+          fi
+          rm -f "$BODY_FILE"
+          exit 1
+
       - name: Write patrol outcome record
         # The structured outcome record (the port of console-kb's
         # spec 8 patrol-summary step), placed after every measurement
@@ -425,6 +529,31 @@ jobs:
           # measured), the same absent-measurement polarity the two
           # measurement legs above carry.
           UNVALIDATED_ACTION: ${{ steps.unvalidated.outputs.action || (steps.unvalidated.outcome == 'failure' && 'query_error' || 'unknown') }}
+          # The fourth window this run measures (the fold on #1426,
+          # the #1400 shape one window over): the event-caller
+          # step's published legs, read the same polarity the stuck
+          # and unvalidated legs carry. The outputs are written
+          # before the alarm branch, so a detected run (which exits
+          # 1 by design) still reads `detected`; a step that failed
+          # before publishing (the dead-query arm) has no output and
+          # maps to query_error through the outcome mapping, never
+          # to a silent unknown-as-clean; a skipped step stays
+          # unknown (not measured). The count leg defaults to the
+          # literal unknown, so no leg can ever read as clean/0 by
+          # absence.
+          EVENT_CALLER_STATUS: ${{ steps.event-caller.outputs.status || (steps.event-caller.outcome == 'failure' && 'query_error' || 'unknown') }}
+          EVENT_CALLER_RUN_COUNT: ${{ steps.event-caller.outputs.count || 'unknown' }}
+          # The event-caller arm's action leg (the #1335 shape on
+          # the fourth window): what the event-caller step's own
+          # branch did - none on the clean window, comment or issue
+          # on the filing arms, both written before the exit they
+          # precede. A step that failed before publishing (the
+          # dead-query arm) has no output and reads query_error
+          # through the outcome mapping, never a silent none; a
+          # skipped step stays unknown (not measured), the same
+          # absent-measurement polarity every measurement leg
+          # carries.
+          EVENT_CALLER_ACTION: ${{ steps.event-caller.outputs.action || (steps.event-caller.outcome == 'failure' && 'query_error' || 'unknown') }}
           PATROL_ACTION: ${{ env.PATROL_ACTION || 'unknown' }}
         run: scripts/startup_failure_patrol.sh patrol-summary
 
