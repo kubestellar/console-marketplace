@@ -21,11 +21,17 @@ shape and that the ref is either a 40-hex SHA or `main`. It does NOT
 assert the cross-entry invariant that ALL SHA-pinned refs collapse to
 the same value. This module adds that lock.
 
-Empirically at time of authoring: 77/77 entries pin to a single SHA
-(no `main`-tracking entries), so this test also functions as a
-regression guard against reintroducing the mixed sha+main state
-without a corresponding update to
-`test_download_url_ref_is_sha_or_main_branch`.
+Empirically at time of authoring, every entry then in the registry
+pinned a single SHA (no `main`-tracking entries). That all-SHA state
+ended on 2026-12-13 and was not a regression: the mixed sha+main state
+is the documented submission steady-state — a new entry lands on
+`main` per CONTRIBUTING and a maintainer's re-pin folds it into the
+shared SHA — so this module is NOT a regression guard against the
+mixed state (it is green in it). What it locks is the invariant that
+matters across both poles of that cycle: every SHA-pinned entry pins
+the SAME SHA. The `main`-tracking dwell set changes with every
+submission and is deliberately not enumerated here — read the
+registry, not this docstring, for today's set.
 """
 
 import json
