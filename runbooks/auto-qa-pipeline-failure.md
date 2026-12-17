@@ -108,7 +108,13 @@ gh run view --job <job-id> --log | grep 'AUTO_QA_SUMMARY:'
 ```
 
 This is the same CI-observability contract every other workflow in this
-repo already has (`MARKETPLACE_QUALITY_SUMMARY:`, `FUZZ_SUMMARY:`,
+repo already has (`MARKETPLACE_QUALITY_SUMMARY:` (the family's first
+record, PR
+[#612](https://github.com/kubestellar/console-marketplace/pull/612);
+indexed on the SLO table and the README runbooks table as SLO 28, issue
+[#1425](https://github.com/kubestellar/console-marketplace/issues/1425),
+whose runbook documents the nightly-path stderr hole this scan's own
+`--json` invocation leaves), `FUZZ_SUMMARY:`,
 `VALIDATE_JSON_SUMMARY:`, `PYTHON_UNIT_TESTS_SUMMARY:` /
 `TS_UNIT_TESTS_SUMMARY:`, `RENDER_SMOKE_SUMMARY:`, plus
 `CARD_TEST_COVERAGE_SUMMARY:` from `scripts/check-card-test-coverage.sh`
