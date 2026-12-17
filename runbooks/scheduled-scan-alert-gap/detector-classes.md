@@ -946,3 +946,172 @@ gh api "repos/kubestellar/console-marketplace/actions/workflows/286081699/runs?p
    in this section - the same one-line flip the #1200 gate's grace
    period prescribed. The regression cases hold on both sides of the
    flip by construction.
+
+## An event-triggered workflow failing at startup (event-caller class)
+
+The burst class above scopes to `pull_request_target` workflows; the
+liveness class scopes to `schedule:`-bearing files; the stuck-queued
+class scopes to runs that never concluded. The hole between all
+three: **an event-triggered workflow that delegates its entire job
+body to a `kubestellar/infra` reusable and concludes
+`startup_failure`** on an `issues`, `issue_comment` or
+`pull_request` event. Five workflows in this repository have exactly
+that shape - `add-help-wanted.yml` ("Add Help Wanted Label"),
+`assignment-helper.yml` ("Assignment Helper"), `copilot-dco.yml`
+("Copilot DCO"), `feedback.yml` ("Feedback Wanted") and
+`label-helper.yml` ("Label Helper"), all delegating to reusables at
+pinned SHA `220beeeb` - and no startup-failure detector this
+repository ran could see any of them fail at startup, four layers
+deep:
+
+1. **The patrol's burst projection.** `list-runs` queries
+   `status=startup_failure` with the `PATROL_EVENT =
+   'pull_request_target'` filter (a server-side event filter - the
+   API itself drops an `issues`, `issue_comment` or `pull_request`
+   run before any client sees it).
+2. **The scheduled-workflow liveness table.** `WATCHED_SCHED` keys
+   on `schedule:`-bearing files only; an event-triggered workflow
+   has no cadence to go stale against.
+3. **The stuck-queued detector.** `stuck-queued-count` counts runs
+   still `queued`; a `startup_failure` run has *concluded*, so it is
+   not in that window either.
+4. **The alert's `workflow_run` watch list.** A `workflow_run` arm
+   can never observe a `startup_failure` source run anyway (GitHub
+   never dispatches the downstream run, proven in console-kb#3980
+   and cited by this repository's own patrol header), so the watch
+   list is not the vehicle for this class at any conclusion.
+
+The class has a confirmed real-world instance in this repository:
+**`greetings.yml` sat in continuous `startup_failure` on every
+`issues` event for 28.6 hours before a chance agent audit found
+it.** From 2026-06-30T17:23:58Z through 2026-07-01T21:59:06Z, five
+`issues`-triggered Greetings runs (28463194874, 28470417829,
+28470499435, 28476070115, 28550492523) concluded `startup_failure`
+with zero jobs - the stale `1a04a3fd` infra pin, the same shape
+console #20039 recorded and the same shape the four
+`pull_request_target` callers' Dec 2026 burst carried. The finding
+issue [#355](https://github.com/kubestellar/console-marketplace/issues/355)
+was filed at 21:59:03Z - the exact minute of the *last* failure,
+**28.6 hours after the first**, by a ci-maintainer agent pass, not
+by any detector; the fix
+[#356](https://github.com/kubestellar/console-marketplace/issues/356)
+inlined the greeting job (the reusable call was later restored at
+the bumped pin `220beeeb` the five files now share). Greetings'
+`pull_request_target`-event failures in that window were the burst
+class the patrol exists for; its `issues`-event failures - and
+every failure the five watched workflows above can ever produce -
+fell between all of the detectors, and still did until this class's
+detector landed.
+
+The failure mode is structural, not historical: all five delegate
+their entire job body to `kubestellar/infra` reusables at pinned
+SHA `220beeeb`, the same shape that produced both recorded incident
+classes in this repository. A future infra pin bump, a callee
+contract change, or another permissions reshape lands each of these
+workflows back in the June 30 shape: green in the Actions tab's
+default view (old runs pushed off page one by newer triggers),
+silent everywhere else, and the only detection a human or agent
+happening to query run conclusions - the #355 filing took 28.6
+hours of that luck.
+
+Verified 2026-12-17: the five workflows hold zero `startup_failure`
+runs ever and their newest runs are `success`/`skipped` - which is
+when the detector should land, before the first instance on these
+files, the same reasoning the stuck-queued detector (#1308), the
+liveness job (#1169) and the merged-fork-unvalidated detector (the
+fold on #1109) used. This is the console-marketplace port of the
+org-wide class filed as console-kb #4311, kubestellar/console
+#26039, kubestellar/kubestellar-mcp #1712 and homebrew-tap #1108.
+
+**Script half (landed).** `scripts/startup_failure_patrol.sh
+event-caller-failure-count` (the fold on #1426, the port of the
+merged kubestellar-mcp #1714 / console-kb #4312 /
+console #26050 siblings): counts the window's `startup_failure`
+runs whose workflow name is in the script's
+`EVENT_CALLER_WATCH_TABLE` (scripts/patrol-modes/patrol_lib.sh; the
+five `file|name` rows, name column keyed on the Actions API's
+reported workflow name), over `EVENT_CALLER_WINDOW_HOURS` (default
+26, the one-daily-slot-plus-slack shape) with BOTH window ends
+bounded server-side (`created=<since>..<until>` - an open-ended
+`..*` page serves the repository's *newest* matching runs, which
+with 560 `startup_failure` runs on record would serve December
+`pull_request_target` runs on page 1 of a June-window by-hand query
+and count zero watched names, the exact false clean the mode exists
+to prevent), the name filter riding the `--jq` projection (the same
+split the burst class uses; `?workflow_id=` would need one call per
+watched workflow), the list-runs page walk (`per_page=100`, a
+partial page ends the walk, a cap-exhausted walk is fatal with both
+numbers - the #1248/#1515 contract, never a truncated clean),
+prints one `run_count=<N>` line plus one `status=clean|detected`
+line, exits 0 whether the count is zero or non-zero (a non-zero
+count is the detected state - the alarm branch belongs to the
+caller) and exits 1 on a failed or unparsable query, a malformed
+`EVENT_CALLER_WINDOW_HOURS`/`EVENT_CALLER_MAX_PAGES`, or a
+page-cap-exhausted walk - a dead query can never read as a clean
+window. The watch table is pinned in both directions by
+`tests/event-caller-watch-table-drift.test.mjs`: an entry whose file
+or name no longer matches the workflow tree fails, and a sixth
+event-triggered infra-delegating caller that no other detector
+covers lands un-enumerated. The thirteen-case regression section
+(`scripts/patrol-suite/event-caller-failure-count.test.sh`, sourced
+by the flat suite) pins the query shape, the polarity, both refusal
+shapes and both page-cap arms.
+
+**Workflow half (landed).** The mode is invoked by the patrol job's
+`Check for event-caller startup failures` step in
+`startup-failure-patrol.yml` (between the unvalidated step and the
+summary step), carrying the console guard shape (issue #1330):
+`if: always() && steps.list.outcome == 'success'`, so a failure in
+any burst step above it cannot skip the event-caller measurement
+while a dead list query (the shared API path) still skips it
+honestly (its record legs then read `unknown`, never `clean`). On a
+non-zero count the step deduplicates its alarm onto the stable
+`Workflow failure: event-triggered workflow failing at startup`
+title through the tested `select-tracker` mode, labels the tracker
+`workflow-failure,bug,lifecycle/frozen` so stale.yml cannot
+auto-close it, and exits 1 so a detected window reds the patrol job.
+The outcome record carries the window's verdict in its
+`event_caller_status`/`event_caller_run_count` legs and the arm's
+filing in its `event_caller_action` leg (the #1317/#1335/#1400
+shape one window over: absent means `unknown`, never `clean`/`0`/
+`none`; vocabulary-guarded; status/action pair coherence refused
+after emission), bound by the `Write patrol outcome record` step
+from the step's outputs with the `|| 'unknown'` outcome mapping.
+`tests/event-caller-wiring-drift.test.mjs` holds this paragraph,
+the SLO row and the README row to the wired state in both
+directions, the same shape the stuck-queued wiring pins hold.
+
+### Detecting it manually
+
+```bash
+REPOSITORY=kubestellar/console-marketplace \
+  GH=gh scripts/startup_failure_patrol.sh event-caller-failure-count
+```
+
+A non-zero count is the alarm. To eyeball the raw data the mode
+reads:
+
+```bash
+gh api "repos/kubestellar/console-marketplace/actions/runs?status=startup_failure&created=<since>..<until>&per_page=100" \
+  --jq '.workflow_runs[] | select(.name as $n | ["Add Help Wanted Label","Assignment Helper","Copilot DCO","Feedback Wanted","Label Helper"] | index($n)) | [.id, .name, .created_at, .html_url] | @tsv'
+```
+
+### Triage
+
+1. A `startup_failure` run has no jobs and no logs, so there is
+   nothing to read in the run itself: the evidence is the conclusion
+   plus the caller's `uses:` line. Read the failing workflow's
+   `uses:` pin against `kubestellar/infra`'s tree at that SHA - a
+   reusable that no longer exists at the pinned ref is the #567/#877
+   nonexistent-callee shape (confirm the reusable exists at the
+   pinned SHA before re-pinning).
+2. An infra pin bump, a callee contract change, or a repository
+   Actions policy change rejecting the event type are the three
+   recorded causes. Several kubestellar repositories failing the
+   same reusable in the same window is an org-wide infra or policy
+   event, not repo-local: corroborate before changing anything, the
+   same rule the burst class carries.
+3. Fix the caller (bump the pin to a ref where the callee exists,
+   or inline the job the way #356 did for greetings), then let the
+   next patrol run measure the clean window - the tracker's close
+   follows the same all-clear contract the burst trackers carry.

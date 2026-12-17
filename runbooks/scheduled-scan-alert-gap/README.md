@@ -21,7 +21,7 @@ former `runbooks/scheduled-scan-alert-gap.md` was removed in the same change.
 |---|---|
 | [`runbook.md`](./runbook.md) | The runbook core: Scope Note, Current Status, When to Use This Runbook, Detecting a Failure Today, Triage, Recovery, Verifying Recovery, Stale Issues Workflow |
 | [`incident-class.md`](./incident-class.md) | Daily cross-repo checks (`console-render-smoke` and `console-registry-drift`), and the Incident class: correlated `startup_failure` bursts across all `pull_request_target` workflows — the full 2026-12-04 through 2026-12-10 burst record, response ladder, and the tracker's close condition |
-| [`detector-classes.md`](./detector-classes.md) | The patrol-detected classes: Marketplace Contribute funnel (stale tracker links, help-wanted class), Scheduled workflow liveness (never-started class), a run that starts but never leaves `queued` (stuck-queued class), and a merge no check ever ran for (merged-without-validation class) |
+| [`detector-classes.md`](./detector-classes.md) | The patrol-detected classes: Marketplace Contribute funnel (stale tracker links, help-wanted class), Scheduled workflow liveness (never-started class), a run that starts but never leaves `queued` (stuck-queued class), a merge no check ever ran for (merged-without-validation class), and an event-triggered workflow failing at startup (event-caller class) |
 | [`maintenance.md`](./maintenance.md) | Keeping the three lists honest: the drift gate (issue #1200), and Recording the Incident |
 
 ## Section index
@@ -54,6 +54,7 @@ Every heading anchor from the former single file, with its new home:
 - [Scheduled workflow liveness (never-started class)](detector-classes.md#scheduled-workflow-liveness-never-started-class)
 - [A run that starts but never leaves `queued` (stuck-queued class)](detector-classes.md#a-run-that-starts-but-never-leaves-queued-stuck-queued-class)
 - [A merge no check ever ran for (merged-without-validation class)](detector-classes.md#a-merge-no-check-ever-ran-for-merged-without-validation-class)
+- [An event-triggered workflow failing at startup (event-caller class)](detector-classes.md#an-event-triggered-workflow-failing-at-startup-event-caller-class)
 - [The registry pin that names no branch commit (squash-merge orphan class)](detector-classes.md#the-registry-pin-that-names-no-branch-commit-squash-merge-orphan-class)
 - [Keeping the three lists honest: the drift gate (issue #1200)](maintenance.md#keeping-the-three-lists-honest-the-drift-gate-issue-1200)
 - [Recording the Incident](maintenance.md#recording-the-incident)

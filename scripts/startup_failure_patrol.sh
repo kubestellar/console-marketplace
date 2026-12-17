@@ -354,6 +354,37 @@
 #     two stages, a capped candidate walk, or a non-numeric
 #     UNVALIDATED_WINDOW_HOURS, so a dead query can never read as a
 #     clean window.
+#   startup_failure_patrol.sh event-caller-failure-count
+#     The event-triggered reusable-caller observer (the fold on
+#     #1426, the console-kb #4311 / console #26039 /
+#     kubestellar-mcp #1712 sibling class, this repository's
+#     instance): counts the window's startup_failure runs whose
+#     workflow name is in EVENT_CALLER_WATCH_TABLE (patrol_lib.sh)
+#     - the five workflows (add-help-wanted, assignment-helper,
+#     copilot-dco, feedback, label-helper) that fire on `issues`,
+#     `issue_comment` and `pull_request` events and delegate their
+#     entire job bodies to kubestellar/infra reusables at pinned
+#     SHA 220beeeb, so no startup-failure detector this repository
+#     runs can see them fail at startup (the four-layer blindness
+#     the fold records: the burst projection's server-side
+#     pull_request_target event filter, the liveness table's
+#     schedule-only keys, the stuck-queued detector's queued-only
+#     window, and the workflow_run arm's never-dispatched
+#     downstream runs). One repository-wide runs query over the
+#     window with the watch table's name filter riding in the --jq
+#     projection, BOTH window ends bounded server-side
+#     (`created=<since>..<until>` - an open-ended `..*` page serves
+#     the repository's newest matching runs and would count zero
+#     watched names on an old window, the exact false clean the
+#     mode exists to prevent), the list-runs page walk (per_page=
+#     100, partial page ends the walk, a cap-exhausted walk is
+#     fatal with both numbers - the #1248/#1515 contract). Prints
+#     `run_count=<N>` plus `status=clean|detected`; a non-zero
+#     count is the detected state and still exits 0 (the alarm
+#     branch belongs to the caller), and exits 1 on a failed or
+#     unparsable query, a malformed EVENT_CALLER_WINDOW_HOURS or
+#     EVENT_CALLER_MAX_PAGES, or a page-cap-exhausted walk, so a
+#     dead query can never read as a clean window.
 #   startup_failure_patrol.sh select-tracker
 #     The dedup-selection leg (issue #1245): the four alerting sites
 #     (this workflow's burst job and liveness job, and
@@ -508,6 +539,54 @@
 #                       UNVALIDATED_ACTION_VOCABULARY is treated as
 #                       "query_error", the same refusal arm every
 #                       action leg carries.
+#   EVENT_CALLER_WINDOW_HOURS - event-caller-failure-count only: the
+#                       lookback window over the watched workflows'
+#                       startup_failure runs (default 26, the same
+#                       one-daily-slot-plus-slack shape LOOKBACK_HOURS
+#                       and UNVALIDATED_WINDOW_HOURS use, so a daily
+#                       patrol never misses a window that straddles
+#                       two patrol runs; independent of the stuck
+#                       threshold and the unvalidated window so
+#                       either can move without dragging this one).
+#                       A non-numeric value fails loudly exactly like
+#                       a malformed UNVALIDATED_WINDOW_HOURS, for the
+#                       same false-all-clear reason: a broken window
+#                       computation must not read as a clean window.
+#   EVENT_CALLER_MAX_PAGES - event-caller-failure-count only: the
+#                       page-walk bound (default 10 pages at
+#                       per_page=100). A non-numeric value fails
+#                       loudly exactly like LOOKBACK_HOURS. A
+#                       cap-exhausted walk whose total_count exceeds
+#                       the fetched total (or carries none to verify
+#                       against) is fatal, never clean.
+#   EVENT_CALLER_STATUS - patrol-summary only: the event-caller
+#                       step's outcome ("clean", "detected" - the
+#                       alarm state, not a patrol failure - or
+#                       "query_error"); optional, and absent means
+#                       the record carries the literal "unknown",
+#                       never "clean" (the fold on #1426, the #1400
+#                       shape on the fourth window): the
+#                       event-caller window the patrol job measures
+#                       had no legs until these, so a detected
+#                       event-caller window that exited 1 after
+#                       filing left the record reading status pass.
+#   EVENT_CALLER_RUN_COUNT - patrol-summary only: the event-caller
+#                       step's count output; optional, and absent
+#                       means the literal "unknown" so the record can
+#                       never be read as a clean zero
+#   EVENT_CALLER_ACTION - patrol-summary only: what the event-caller
+#                       arm did about ITS window ("none" - measured
+#                       clean, filed nothing; "issue"/"comment" - the
+#                       event-caller tracker's two filings; "unknown"
+#                       when unset, never "none"): the burst arm's
+#                       PATROL_ACTION cannot speak for the
+#                       event-caller arm either (the fold on #1426,
+#                       the #1400 shape on the fourth window).
+#                       Optional, and absent means the literal
+#                       "unknown". A value outside
+#                       EVENT_CALLER_ACTION_VOCABULARY is treated as
+#                       "query_error", the same refusal arm every
+#                       action leg carries.
 #   LIVENESS_STATUS   - liveness-summary only: "pass" (the check
 #                       succeeded, zero late workflows), "late" (the
 #                       check succeeded, one or more workflows late -
@@ -614,6 +693,12 @@
 # caller), 1 on a failed or unparsable query at either stage, a capped
 # candidate walk, a non-numeric UNVALIDATED_WINDOW_HOURS, or a missing
 # env var so a dead query can never read as a clean window.
+# event-caller-failure-count exit status: 0 on a successful query
+# whether the count is zero or non-zero (a non-zero count is the
+# detected state, the alarm branch belongs to the caller), 1 on a
+# failed or unparsable query, a non-numeric EVENT_CALLER_WINDOW_HOURS
+# or EVENT_CALLER_MAX_PAGES, or a page-cap-exhausted walk, so a dead
+# or truncated query can never read as a clean window.
 # audit-tracker-closes exit status: 0 on a successful audit (clean or
 # with historical violations), 1 on a failed query (a dead query must
 # never read as a clean audit) or a possibly-truncated comment page
@@ -685,8 +770,11 @@ case "$mode" in
   merged-fork-unvalidated-count)
     . "${MODES_DIR}/merged-fork-unvalidated-count.sh"
     ;;
+  event-caller-failure-count)
+    . "${MODES_DIR}/event-caller-failure-count.sh"
+    ;;
   *)
-    echo "startup_failure_patrol.sh: unknown mode '$mode' (expected list-runs|patrol-body|check-liveness|check-issue-urls|select-tracker|clean-window-body|patrol-summary|liveness-summary|funnel-summary|audit-tracker-closes|stuck-queued-count|badge-ratchet|merged-fork-unvalidated-count)" >&2
+    echo "startup_failure_patrol.sh: unknown mode '$mode' (expected list-runs|patrol-body|check-liveness|check-issue-urls|select-tracker|clean-window-body|patrol-summary|liveness-summary|funnel-summary|audit-tracker-closes|stuck-queued-count|badge-ratchet|merged-fork-unvalidated-count|event-caller-failure-count)" >&2
     exit 1
     ;;
 esac

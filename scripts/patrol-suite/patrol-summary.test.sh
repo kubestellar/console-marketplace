@@ -26,7 +26,7 @@ output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
   "$SCRIPT" patrol-summary 2>&1)
 code=$?
 assert_exit_code "patrol-summary pass exit" 0 "$code"
-assert_contains "patrol-summary pass record" 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"info","status":"pass","run_count":"0","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","unvalidated_status":"unknown","unvalidated_run_count":"unknown","unvalidated_action":"unknown","lookback_hours":"26","action":"clean_window","repository":"kubestellar/console-marketplace"}' "$output"
+assert_contains "patrol-summary pass record" 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"info","status":"pass","run_count":"0","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","unvalidated_status":"unknown","unvalidated_run_count":"unknown","unvalidated_action":"unknown","event_caller_status":"unknown","event_caller_run_count":"unknown","event_caller_action":"unknown","lookback_hours":"26","action":"clean_window","repository":"kubestellar/console-marketplace"}' "$output"
 assert_not_contains "patrol-summary pass table not on stdout" "## Startup Failure Patrol" "$output"
 assert_contains "patrol-summary table written to step summary" "## Startup Failure Patrol" "$(cat "$ps_summary_file")"
 assert_contains "patrol-summary table status row" "| Status | pass |" "$(cat "$ps_summary_file")"
@@ -187,7 +187,7 @@ assert_not_contains "patrol-summary absent stuck env never reads clean" '"stuck_
 output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
   RUN_COUNT="0" PATROL_ACTION="clean_window" "$SCRIPT" patrol-summary 2>&1)
 assert_contains "patrol-summary additive record keeps every previous field" \
-  'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"info","status":"pass","run_count":"0","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","unvalidated_status":"unknown","unvalidated_run_count":"unknown","unvalidated_action":"unknown","lookback_hours":"26","action":"clean_window","repository":"kubestellar/console-marketplace"}' "$output"
+  'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"info","status":"pass","run_count":"0","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","unvalidated_status":"unknown","unvalidated_run_count":"unknown","unvalidated_action":"unknown","event_caller_status":"unknown","event_caller_run_count":"unknown","event_caller_action":"unknown","lookback_hours":"26","action":"clean_window","repository":"kubestellar/console-marketplace"}' "$output"
 
 # A detected stuck window: status stuck is an info-level incident marker
 # that exits 0 - the alarm exit belongs to the stuck step that filed the
@@ -390,7 +390,7 @@ assert_contains "patrol-summary unvalidated-clean action leg" '"unvalidated_acti
 # unvalidated window third - the order the docs sibling's
 # PATROL_SUMMARY_ROWS renders and the patrol job's steps measure.
 assert_contains "patrol-summary unvalidated legs ordered after the stuck block" \
-  '"stuck_action":"unknown","unvalidated_status":"clean","unvalidated_run_count":"0","unvalidated_action":"none","lookback_hours"' "$output"
+  '"stuck_action":"unknown","unvalidated_status":"clean","unvalidated_run_count":"0","unvalidated_action":"none","event_caller_status"' "$output"
 
 # The absent-measurement default: a caller binding no unvalidated env
 # gets unknown/unknown/unknown, never clean/0/none. This is the arm
@@ -410,7 +410,7 @@ assert_not_contains "patrol-summary absent unvalidated env never reads clean" '"
 output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
   RUN_COUNT="0" PATROL_ACTION="clean_window" "$SCRIPT" patrol-summary 2>&1)
 assert_contains "patrol-summary additive record keeps every previous field" \
-  'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"info","status":"pass","run_count":"0","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","unvalidated_status":"unknown","unvalidated_run_count":"unknown","unvalidated_action":"unknown","lookback_hours":"26","action":"clean_window","repository":"kubestellar/console-marketplace"}' "$output"
+  'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"info","status":"pass","run_count":"0","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","unvalidated_status":"unknown","unvalidated_run_count":"unknown","unvalidated_action":"unknown","event_caller_status":"unknown","event_caller_run_count":"unknown","event_caller_action":"unknown","lookback_hours":"26","action":"clean_window","repository":"kubestellar/console-marketplace"}' "$output"
 
 # A detected unvalidated window: status detected is an info-level
 # incident marker that exits 0 - the alarm exit belongs to the
@@ -525,6 +525,123 @@ output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
   "$SCRIPT" patrol-summary 2>&1)
 code=$?
 assert_exit_code "patrol-summary unknown unvalidated status keeps any action exit" 0 "$code"
+
+# --- the event-caller window's legs (the fold on #1426, the kb
+# #4311 port, the #1400 shape on the fourth window): absent means
+# unknown, a measured detected pair rides at info level, a dead
+# query re-reds the summary step after emitting, and the same
+# option-A pair coherence the stuck and unvalidated arms carry
+# rejects the broken hand-offs ---
+
+# The three new table rows, following the unvalidated arm's action
+# row.
+ps_summary_file="$work_dir/patrol-summary-event-caller.md"
+rm -f "$ps_summary_file"
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" EVENT_CALLER_STATUS="detected" EVENT_CALLER_RUN_COUNT="4" \
+  EVENT_CALLER_ACTION="issue" GITHUB_STEP_SUMMARY="$ps_summary_file" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary event-caller detected exit" 0 "$code"
+assert_contains "patrol-summary event-caller detected legs" \
+  '"event_caller_status":"detected","event_caller_run_count":"4","event_caller_action":"issue"' "$output"
+assert_contains "patrol-summary table event-caller status row bound" "| Event-caller status | detected |" "$(cat "$ps_summary_file")"
+assert_contains "patrol-summary table event-caller count row bound" "| Runs failing at startup | 4 |" "$(cat "$ps_summary_file")"
+assert_contains "patrol-summary table event-caller action row bound" "| Event-caller arm action | issue |" "$(cat "$ps_summary_file")"
+
+# A clean measured pair rides at info level too.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" EVENT_CALLER_STATUS="clean" EVENT_CALLER_RUN_COUNT="0" \
+  EVENT_CALLER_ACTION="none" "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary event-caller clean exit" 0 "$code"
+assert_contains "patrol-summary event-caller clean legs" \
+  '"event_caller_status":"clean","event_caller_run_count":"0","event_caller_action":"none"' "$output"
+
+# An invalid event-caller status vocabulary is refused as
+# query_error, never as pass.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" EVENT_CALLER_STATUS="weird" EVENT_CALLER_RUN_COUNT="2" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary invalid event-caller status exit" 1 "$code"
+assert_contains "patrol-summary invalid event-caller status reads as query_error" '"event_caller_status":"query_error"' "$output"
+assert_contains "patrol-summary invalid event-caller status level" '"level":"error"' "$output"
+
+# An invalid event-caller action vocabulary is refused as
+# query_error through the shared validate_action_leg guard (the
+# fold on #1375 contract), never emitted verbatim.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" EVENT_CALLER_STATUS="detected" EVENT_CALLER_RUN_COUNT="1" \
+  EVENT_CALLER_ACTION="filed" "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary invalid event-caller action exit" 1 "$code"
+assert_contains "patrol-summary invalid event-caller action reads as query_error" '"event_caller_action":"query_error"' "$output"
+assert_contains "patrol-summary invalid event-caller action level" '"level":"error"' "$output"
+
+# A query_error status emits the record first, then exits 1: the
+# if: always() summary step must not wash the event-caller step's
+# own red out.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" EVENT_CALLER_STATUS="query_error" EVENT_CALLER_RUN_COUNT="unknown" \
+  EVENT_CALLER_ACTION="unknown" "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary event-caller query_error exit" 1 "$code"
+assert_contains "patrol-summary event-caller query_error record" '"event_caller_status":"query_error"' "$output"
+assert_contains "patrol-summary event-caller query_error count never a zero" '"event_caller_run_count":"unknown"' "$output"
+
+# The event-caller arm's pair coherence (the fold on #1426, the
+# option-A gate the stuck and unvalidated pairs carry): a measured
+# event_caller_status pins what its arm's action leg may say.
+
+# A clean window cannot carry a filing action.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" EVENT_CALLER_STATUS="clean" EVENT_CALLER_RUN_COUNT="0" EVENT_CALLER_ACTION="comment" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary event-caller clean-with-filing-action exit" 1 "$code"
+assert_contains "patrol-summary event-caller clean-with-filing-action record still emitted" \
+  '"event_caller_status":"clean","event_caller_run_count":"0","event_caller_action":"comment"' "$output"
+assert_contains "patrol-summary event-caller clean-with-filing-action refusal" \
+  "a clean EVENT_CALLER_STATUS requires EVENT_CALLER_ACTION none or unknown (got 'comment')" "$output"
+
+# A detected window cannot carry none: the arm that measured an
+# event-caller window always files (the invisible-action shape this
+# record exists to prevent).
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" EVENT_CALLER_STATUS="detected" EVENT_CALLER_RUN_COUNT="2" EVENT_CALLER_ACTION="none" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary event-caller detected-with-none-action exit" 1 "$code"
+assert_contains "patrol-summary event-caller detected-with-none-action refusal" \
+  "a detected EVENT_CALLER_STATUS requires a filing EVENT_CALLER_ACTION, not none (got 'none')" "$output"
+
+# A dead event-caller query cannot have filed.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" EVENT_CALLER_STATUS="query_error" EVENT_CALLER_RUN_COUNT="unknown" EVENT_CALLER_ACTION="comment" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary event-caller query-error-with-measured-action exit" 1 "$code"
+assert_contains "patrol-summary event-caller query-error-with-measured-action refusal" \
+  "a query_error EVENT_CALLER_STATUS requires EVENT_CALLER_ACTION unknown or query_error, never a measured action (got 'comment')" "$output"
+
+# The coherent query_error/query_error pair does not fire the
+# coherence refusal.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" EVENT_CALLER_STATUS="query_error" EVENT_CALLER_RUN_COUNT="unknown" EVENT_CALLER_ACTION="query_error" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary coherent event-caller query_error/query_error exit" 1 "$code"
+assert_not_contains "patrol-summary coherent event-caller query_error pair does not fire the coherence refusal" \
+  "never a measured action (got 'query_error')" "$output"
+
+# An unknown status keeps any action (the unbound-measurement case
+# the fallback arms deliver).
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" EVENT_CALLER_STATUS="unknown" EVENT_CALLER_ACTION="comment" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary unknown event-caller status keeps any action exit" 0 "$code"
 
 # --- patrol-summary: the record line stays well-formed JSON under a
 # hostile repository string (the JSON half of the #1178 render-escape
