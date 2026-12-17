@@ -44,27 +44,27 @@ then emits:
     homebrew-tap #810 lesson), so a watch-list edit flows into the record
     with no paired script edit.
 
-Polarity rules the record carries (the convention every sibling record in
-this repo already encodes - an absent measurement must never read as a
-clean window):
+Absent-measurement polarity (the family convention: what a leg did not
+measure must never read as a clean result):
 
-  - ``status`` comes from the caller-supplied job outcome only; unknown or
-    absent maps to the literal ``unknown``, never ``pass`` (validated
-    through ``step_summary_io.validate_status_choices`` so a typo'd env
-    value cannot flow a silent pass).
-  - ``action`` comes from the caller-supplied filing action only; unknown
-    or absent maps to the literal ``unknown``, never ``none`` (the
-    patrol's absent-measurement polarity: the checked-nothing class - a
-    run where the job was gated out - must not read as a measured
-    did-nothing). Validated through the same env-default guard.
-  - ``watched_count`` is counted at run time from the workflow's own
-    ``workflows:`` watch list (the monitor's list names the workflows it
-    watches; the watcher's names the monitor), never a pasted constant -
-    a missing workflow file or an unreadable list maps to ``0`` with the
-    ``status`` leg carrying any failure, never a clean 0-and-pass pair.
-  - the record is emitted BEFORE the exit status carries the verdict, so
-    a failing or unmeasured step still leaves the grep-able line (the
-    emit-before-exit contract ``patrol-summary`` holds).
+  - ``status`` is the caller-supplied job outcome and nothing else; the
+    unset or off-vocabulary value is the literal ``unknown``, never
+    ``pass`` - the re-validation through
+    ``step_summary_io.validate_status_choices`` is what keeps a typo'd
+    env value from flowing a silent pass into the record.
+  - ``action`` is the caller-supplied filing action on the same terms,
+    with one twist: its absent word is ``unknown`` too, never ``none``
+    (the patrol's checked-nothing rule - a gated-out job is not a
+    measured did-nothing, and the record must keep the two apart).
+  - ``watched_count`` counts the ``workflows:`` entries of the job's own
+    workflow file at run time (the monitor's list is the workflows it
+    watches; the watcher's names the monitor back). No pasted
+    constants: an unreadable or missing workflow file yields the honest
+    ``0`` while the ``status`` leg carries any failure, so the
+    0-and-pass pair can never stand in for a missing read.
+  - emission precedes the exit verdict (the ``patrol-summary``
+    emit-before-exit contract): a red or unmeasured step still leaves
+    the grep-able line behind.
 
 No exporter, metrics backend, or external data flow is added: stdout /
 ``$GITHUB_STEP_SUMMARY`` only.
@@ -88,6 +88,9 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+# The shared writer/escaper/env-default guards every summary script in the
+# family imports (scripts/step_summary_io.py); one import, no private
+# copies (the render-smoke drift suite's regression case).
 from step_summary_io import (  # noqa: E402
     md_escape,
     validate_choices_default,
@@ -95,6 +98,8 @@ from step_summary_io import (  # noqa: E402
     write_step_summary,
 )
 
+# The single-line record's stdout prefix (the runbook's grep command keys
+# on it; the drift suite pins its literal).
 SUMMARY_PREFIX = "MONITOR_SUMMARY:"
 
 # The two halves of the monitor pair this record covers. Each entry names
@@ -178,18 +183,18 @@ def format_step_summary_markdown(record: dict[str, object]) -> str:
     """
     job = str(record["job"])
     label = JOB_LABELS.get(job, job)
+    heading = f"### {md_escape(label)} Summary"
+    esc = lambda value: md_escape(str(value))  # noqa: E731
     rows = [
-        ("Job", md_escape(job)),
-        ("Status", md_escape(str(record["status"]))),
-        ("Action", md_escape(str(record["action"]))),
+        ("Job", esc(job)),
+        ("Status", esc(record["status"])),
+        ("Action", esc(record["action"])),
         ("Watched workflows", str(record["watched_count"])),
-        ("Overall status", md_escape(str(record["overall_status"]))),
+        ("Overall status", esc(record["overall_status"])),
     ]
-    table = ["### " + md_escape(label) + " Summary", ""]
-    table += ["| Field | Value |", "|---|---|"]
-    table += [f"| {field} | {value} |" for field, value in rows]
-    table.append("")
-    return "\n".join(table)
+    cells = [f"| {field} | {value} |" for field, value in rows]
+    lines = [heading, "", "| Field | Value |", "|---|---|", *cells, ""]
+    return "\n".join(lines)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -219,23 +224,23 @@ def main(argv: list[str] | None = None) -> int:
         help="what the job's filing arm did (file, comment, close, none; unknown when the arm was not admitted)",
     )
     parser.add_argument(
-        "--repo-root",
-        dest="repo_root",
-        default=".",
-        help="repository root to read the watched workflow file from",
-    )
-    parser.add_argument(
         "--workflows-dir",
         dest="workflows_dir",
         default=os.environ.get("WORKFLOWS_DIR"),
         help="override the .github/workflows directory (tests only)",
     )
+    parser.add_argument(
+        "--repo-root",
+        dest="repo_root",
+        default=".",
+        help="repository root to read the watched workflow file from",
+    )
     args = parser.parse_args(argv)
 
-    # argparse applies choices only to CLI-supplied values; a default sourced
-    # from an environment variable bypasses the check entirely, so the env
-    # value is re-validated here (the step_summary_io guard a typo'd
-    # JOB_STATUS would otherwise silently flow into the record as "pass").
+    # A default sourced from an environment variable never passes through
+    # argparse's choices check (only CLI-supplied values do), so each env
+    # default is re-validated by hand: the step_summary_io guards turn a
+    # typo'd JOB_STATUS into a clean refusal instead of a silent pass.
     validate_status_choices(parser, "--status", args.status, "JOB_STATUS")
     # The job and action legs carry the same env-default shape: without the
     # guard a JOB / MONITOR_ACTION typo (or the documented "unknown"
