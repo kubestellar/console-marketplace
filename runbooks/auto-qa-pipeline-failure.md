@@ -126,7 +126,11 @@ and
 `console-registry-drift.yml` step calls `scripts/registry_drift_summary.py`;
 its tracker chain #1089 → #1112 → #1110 → #1158 each closed on a different
 pushable half while the wiring stayed parked, until a workflows-permission
-lane landed it); `marketplace-auto-qa.yml` was
+lane landed it), and `MONITOR_SUMMARY:` for the failure-monitor pair
+itself (script half landed 2026-12-17 with its script-half-landed /
+workflow-half-parked state indexed as SLO 29, issue
+[#1428](https://github.com/kubestellar/console-marketplace/issues/1428));
+`marketplace-auto-qa.yml` was
 the last one without it (tracked as issue [#1110](https://github.com/kubestellar/console-marketplace/issues/1110)'s folded
 telemetry variant at the time, landed with its script half; no workflow edit was
 needed because the scan step already calls the script). The contract is
