@@ -111,6 +111,11 @@ This is the same CI-observability contract every other workflow in this
 repo already has (`MARKETPLACE_QUALITY_SUMMARY:`, `FUZZ_SUMMARY:`,
 `VALIDATE_JSON_SUMMARY:`, `PYTHON_UNIT_TESTS_SUMMARY:` /
 `TS_UNIT_TESTS_SUMMARY:`, `RENDER_SMOKE_SUMMARY:`, plus
+`CARD_TEST_COVERAGE_SUMMARY:` from `scripts/check-card-test-coverage.sh`
+(live since 2026-09-06, PR #600; indexed on the SLO table and the README
+runbooks table as SLO 27, issue
+[#1419](https://github.com/kubestellar/console-marketplace/issues/1419)),
+and
 `REGISTRY_DRIFT_SUMMARY:` which is wired since 2026-12-07 (the
 `console-registry-drift.yml` step calls `scripts/registry_drift_summary.py`;
 its tracker chain #1089 → #1112 → #1110 → #1158 each closed on a different
