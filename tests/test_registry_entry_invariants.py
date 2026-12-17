@@ -165,11 +165,15 @@ def test_download_url_ref_is_sha_or_main_branch(entries):
     # Every downloadUrl ref must be either a 40-hex commit sha or the
     # literal `main` branch. The nightly regen prefers pinned shas so a
     # ref outside these two shapes would be a template regression.
-    # Today most entries pin a sha; a handful (cncf-prometheus,
-    # cncf-kubescape, cncf-keda) still track main — that's tolerated by
-    # this invariant but worth surfacing in a follow-up so an
-    # accidental drift to a third form (e.g. a stale branch name) is
-    # still caught here.
+    # Most entries pin the shared sha; the entries that track `main`
+    # are those still inside the submission-to-re-pin dwell window —
+    # a new entry lands on `main` per CONTRIBUTING and a maintainer's
+    # re-pin folds it into the shared sha (today: gpu-reservations,
+    # nodes-overview; the set changes with every submission, so read
+    # the registry for the current set, not this comment). That mixed
+    # state is tolerated by this invariant; the thing worth catching
+    # is an accidental drift to a third form (e.g. a stale branch
+    # name).
     sha_re = re.compile(r"^[0-9a-f]{40}$")
     bad = []
     for e in entries:
