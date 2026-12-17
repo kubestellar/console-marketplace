@@ -381,12 +381,22 @@ console card/hook/locale contract:
    the parser to rewrite `expected.json`, and update the SHA in the snapshot
    README's code block. The exact commands are in
    `tests/fixtures/console_registry_snapshot/README.md` § Regenerating.
-4. Open a PR with those changes and confirm the affected workflows pass.
+4. Regenerate the tsconfig snapshot so
+   `tests/tsconfig-compiler-options-drift.test.mjs` keeps holding
+   `tsconfig.marketplace.json` to console's `compilerOptions` at the new pin:
+   `git -C /path/to/console show <new-pin-sha>:web/tsconfig.json >
+   tests/fixtures/console_tsconfig_snapshot/tsconfig.json`, then update the
+   SHA in that snapshot's README, and update `tsconfig.marketplace.json`'s
+   `compilerOptions` to match (the two structural keys the suite's allowlist
+   names - `typeRoots`, `paths` - stay excluded). The exact commands are in
+   `tests/fixtures/console_tsconfig_snapshot/README.md` § Regenerating.
+5. Open a PR with those changes and confirm the affected workflows pass.
 
-All three SHA sites (the action's `ref:`, `expected.json`'s `console_pin`, and
-the snapshot README's code block) must agree;
-`tests/test_console_pin_consistency.py` fails the unit-test suite if they
-drift apart, with a message naming the site that moved.
+All four SHA sites (the action's `ref:`, `expected.json`'s `console_pin`, the
+registry snapshot README's code block, and the tsconfig snapshot README's
+code block) must agree; `tests/test_console_pin_consistency.py` and the
+tsconfig drift suite's provenance arm fail the unit-test suite if they drift
+apart, with a message naming the site that moved.
 
 Note on card-type validation: the quality gate's "which card types exist"
 answer prefers console's published `card-registry-manifest.json` (present in
