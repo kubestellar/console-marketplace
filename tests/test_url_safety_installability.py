@@ -5,6 +5,12 @@ payload's parseability, the ``kc-card-preset-v1`` schema shape, the
 resolution of the payload's ``card_type`` against console's card
 registry, and the visible skips (offline, fetch failure, non-SHA pins)
 that mirror ``check_pinned_content``'s degrade rules.
+
+The ``TestDashboardInstallability`` class covers the dashboard arm
+(issue #1434): every ``cards[].card_type`` in a dashboard payload must
+resolve in console's registry, with SHA-pinned dashboards fetched like
+presets and ``main``-tracking ones resolved against the working-tree
+``<id>/dashboard.json``.
 """
 from __future__ import annotations
 
@@ -349,3 +355,276 @@ class TestCheckInstallability:
                        for cat, _ in results.errors)
         assert not any(cat == "installability"
                        for cat, _ in results.passes)
+
+
+def _dashboard_payload(card_types):
+    return json.dumps({
+        "format": "kc-dashboard-v1",
+        "name": "Dash",
+        "cards": [{"card_type": ct, "config": {},
+                   "position": {"x": 0, "y": 0, "w": 6, "h": 4}}
+                  for ct in card_types],
+    })
+
+
+def _make_dashboard_base(tmp_path, dashboards, presets=()):
+    """A marketplace base whose registry carries the given dashboards.
+
+    ``dashboards`` is a list of (id, url) pairs; for each, a working-tree
+    ``dashboards/<id>/dashboard.json`` is written only when the id
+    appears in ``tree_files`` (callers use this to model the
+    main-tracking arm and the missing-file arm).
+    """
+    base = tmp_path / "marketplace"
+    base.mkdir()
+    registry = {"items": dashboards, "presets": list(presets),
+                "updatedAt": "2026-01-01T00:00:00Z"}
+    (base / "registry.json").write_text(json.dumps(registry))
+    return base
+
+
+def _write_tree_dashboard(base, entry_id, card_types):
+    dash_dir = base / "dashboards" / entry_id
+    dash_dir.mkdir(parents=True)
+    (dash_dir / "dashboard.json").write_text(
+        _dashboard_payload(card_types))
+
+
+class TestDashboardInstallability:
+    """The dashboard arm added by issue #1434: dashboards' cards[].card_type
+    lists resolve against console's registry through the same check the
+    card-preset loop uses."""
+
+    def _entry(self, entry_id, url):
+        return {"id": entry_id, "type": "dashboard", "downloadUrl": url}
+
+    def test_resolved_dashboard_records_ok(self, tmp_path):
+        """A SHA-pinned dashboard whose every cards[].card_type resolves
+        in console's registry is verified installable, exactly like a
+        preset."""
+        base = _make_dashboard_base(
+            tmp_path,
+            dashboards=[self._entry("sre", _url("dashboards/sre/dashboard.json"))])
+        console = _make_console(tmp_path, {"cluster_health", "top_pods"})
+        results = Results()
+        payload = _dashboard_payload(["cluster_health", "top_pods"])
+        check_installability(str(base), results, str(console),
+                             fetch=lambda url: (payload.encode(), None))
+        msgs = [msg for cat, msg in results.passes if cat == "installability"]
+        assert any("'sre': all 2 card types resolve" in m for m in msgs)
+        assert not any(cat == "installability" for cat, _ in results.errors)
+
+    def test_unresolvable_dashboard_card_type_records_error(self, tmp_path):
+        """The failure the arm exists to prevent (issue #1434): a console
+        card-type removal/rename leaves a dashboard's card as an empty
+        slot with every other gate green - the installability check must
+        fail it, naming the offending cards[] index and type."""
+        base = _make_dashboard_base(
+            tmp_path,
+            dashboards=[self._entry("sre", _url("dashboards/sre/dashboard.json"))])
+        console = _make_console(tmp_path, {"cluster_health"})
+        results = Results()
+        payload = _dashboard_payload(["cluster_health", "ghost_card"])
+        check_installability(str(base), results, str(console),
+                             fetch=lambda url: (payload.encode(), None))
+        errs = [msg for cat, msg in results.errors if cat == "installability"]
+        assert any("cards[1] card_type 'ghost_card' not found in console "
+                   "card registry" in m for m in errs)
+        assert not any(cat == "installability" for cat, _ in results.passes)
+
+    def test_unparseable_dashboard_payload_records_error(self, tmp_path):
+        base = _make_dashboard_base(
+            tmp_path,
+            dashboards=[self._entry("sre", _url("dashboards/sre/dashboard.json"))])
+        console = _make_console(tmp_path, {"cluster_health"})
+        results = Results()
+        check_installability(str(base), results, str(console),
+                             fetch=lambda url: (b"{not json", None))
+        errs = [msg for cat, msg in results.errors if cat == "installability"]
+        assert any("'sre': payload is not parseable JSON" in m for m in errs)
+
+    def test_fetch_failure_degrades_to_warning_not_error(self, tmp_path):
+        base = _make_dashboard_base(
+            tmp_path,
+            dashboards=[self._entry("sre", _url("dashboards/sre/dashboard.json"))])
+        console = _make_console(tmp_path, {"cluster_health"})
+        results = Results()
+        check_installability(
+            str(base), results, str(console),
+            fetch=lambda url: (None, "offline: network check skipped"))
+        warns = [msg for cat, msg in results.warnings if cat == "installability"]
+        assert any("could not fetch payload" in m for m in warns)
+        assert not any(cat == "installability" for cat, _ in results.errors)
+
+    def test_main_ref_dashboard_resolves_against_working_tree(self, tmp_path):
+        """The submission dwell window: a main-tracking entry's payload is
+        never fetched (the existing non-SHA skip warning fires for the
+        preset arm), but the dashboard arm reads the working-tree
+        ``<id>/dashboard.json`` - the file ``main`` serves and the next
+        re-pin hashes - so a bad card_type is caught during the window."""
+        base = _make_dashboard_base(
+            tmp_path,
+            dashboards=[self._entry(
+                "gpu", "https://raw.githubusercontent.com/kubestellar/"
+                        "console-marketplace/main/dashboards/gpu/dashboard.json")])
+        _write_tree_dashboard(base, "gpu", ["gpu_inventory", "gpu_overview"])
+        console = _make_console(tmp_path, {"gpu_inventory", "gpu_overview"})
+        results = Results()
+        fetched = []
+
+        def _fetch(url):
+            fetched.append(url)
+            return (b"{}", None)
+
+        check_installability(str(base), results, str(console), fetch=_fetch)
+        # The main-tracking entry is resolved from the tree, not fetched.
+        assert not any("gpu" in u for u in fetched)
+        msgs = [msg for cat, msg in results.passes if cat == "installability"]
+        assert any("'gpu': all 2 card types resolve" in m for m in msgs)
+        assert not any(cat == "installability" for cat, _ in results.errors)
+
+    def test_main_ref_dashboard_unresolvable_tree_type_records_error(self, tmp_path):
+        """The red arm of the tree resolution: a main-tracking dashboard
+        whose tree file names a console-removed card_type fails the check
+        today, not at the next re-pin."""
+        base = _make_dashboard_base(
+            tmp_path,
+            dashboards=[self._entry(
+                "gpu", "https://raw.githubusercontent.com/kubestellar/"
+                        "console-marketplace/main/dashboards/gpu/dashboard.json")])
+        _write_tree_dashboard(base, "gpu", ["gpu_inventory", "ghost_card"])
+        console = _make_console(tmp_path, {"gpu_inventory"})
+        results = Results()
+        check_installability(str(base), results, str(console),
+                             fetch=lambda url: (b"{}", None))
+        errs = [msg for cat, msg in results.errors if cat == "installability"]
+        assert any("cards[1] card_type 'ghost_card' not found in console "
+                   "card registry" in m for m in errs)
+
+    def test_local_component_dir_card_type_is_not_an_error(self, tmp_path):
+        """The same local-component ruling as the preset arm: a
+        marketplace-local component directory for the card type is a
+        local implementation, not an installability failure."""
+        base = _make_dashboard_base(
+            tmp_path,
+            dashboards=[self._entry(
+                "gpu", "https://raw.githubusercontent.com/kubestellar/"
+                        "console-marketplace/main/dashboards/gpu/dashboard.json")])
+        _write_tree_dashboard(base, "gpu", ["gpu_inventory", "local_status"])
+        comp_dir = base / "web/src/components/cards/local_status"
+        comp_dir.mkdir(parents=True)
+        console = _make_console(tmp_path, {"gpu_inventory"})
+        results = Results()
+        check_installability(str(base), results, str(console),
+                             fetch=lambda url: (b"{}", None))
+        assert not any(cat == "installability" for cat, _ in results.errors)
+        msgs = [msg for cat, msg in results.passes if cat == "installability"]
+        assert any("'gpu': all 2 card types resolve" in m for m in msgs)
+
+    def test_malformed_dashboard_cards_are_left_to_schema_checks(self, tmp_path):
+        """A payload whose cards array is missing/not-a-list, or whose
+        entries are non-objects / non-string card_types, is
+        check_dashboard_schema's error to report; the dashboard arm
+        skips those shapes without duplicating the findings."""
+        base = _make_dashboard_base(
+            tmp_path,
+            dashboards=[self._entry("sre", _url("dashboards/sre/dashboard.json"))])
+        console = _make_console(tmp_path, {"cluster_health"})
+        results = Results()
+        # cards present but entries malformed: card 0 is not a dict,
+        # card 1 has a non-string card_type, card 2 resolves fine.
+        payload = json.dumps({
+            "format": "kc-dashboard-v1", "name": "Dash",
+            "cards": ["not-a-dict", {"card_type": 5}, {"card_type": "cluster_health"}],
+        })
+        check_installability(str(base), results, str(console),
+                             fetch=lambda url: (payload.encode(), None))
+        assert not any(cat == "installability" for cat, _ in results.errors)
+        msgs = [msg for cat, msg in results.passes if cat == "installability"]
+        assert any("'sre': all 3 card types resolve" in m for m in msgs)
+
+    def test_missing_cards_array_is_left_to_schema_checks(self, tmp_path):
+        base = _make_dashboard_base(
+            tmp_path,
+            dashboards=[self._entry("sre", _url("dashboards/sre/dashboard.json"))])
+        console = _make_console(tmp_path, {"cluster_health"})
+        results = Results()
+        payload = json.dumps({"format": "kc-dashboard-v1", "name": "Dash"})
+        check_installability(str(base), results, str(console),
+                             fetch=lambda url: (payload.encode(), None))
+        assert not any(cat == "installability" for cat, _ in results.errors)
+        assert not any("'sre'" in m for cat, m in results.passes
+                       if cat == "installability")
+
+    def test_missing_tree_file_for_main_ref_is_left_to_consistency(self, tmp_path):
+        """A main-tracking dashboard whose tree file does not exist gets
+        no installability finding: check_registry_consistency owns the
+        file-existence error."""
+        base = _make_dashboard_base(
+            tmp_path,
+            dashboards=[self._entry(
+                "gpu", "https://raw.githubusercontent.com/kubestellar/"
+                        "console-marketplace/main/dashboards/gpu/dashboard.json")])
+        console = _make_console(tmp_path, {"gpu_inventory"})
+        results = Results()
+        check_installability(str(base), results, str(console),
+                             fetch=lambda url: (b"{}", None))
+        assert not any(cat == "installability" for cat, _ in results.errors)
+        assert not any("gpu" in m for cat, m in results.passes
+                       if cat == "installability")
+
+    def test_unparseable_tree_file_for_main_ref_is_left_to_json_syntax(self, tmp_path):
+        """A main-tracking dashboard whose tree file is not parseable JSON
+        is check_json_syntax's error to report; the dashboard arm skips
+        it without a duplicate finding."""
+        base = _make_dashboard_base(
+            tmp_path,
+            dashboards=[self._entry(
+                "gpu", "https://raw.githubusercontent.com/kubestellar/"
+                        "console-marketplace/main/dashboards/gpu/dashboard.json")])
+        dash_dir = base / "dashboards" / "gpu"
+        dash_dir.mkdir(parents=True)
+        (dash_dir / "dashboard.json").write_text("{not json")
+        console = _make_console(tmp_path, {"gpu_inventory"})
+        results = Results()
+        check_installability(str(base), results, str(console),
+                             fetch=lambda url: (b"{}", None))
+        assert not any(cat == "installability" for cat, _ in results.errors)
+        assert not any("gpu" in m for cat, m in results.passes
+                       if cat == "installability")
+
+    def test_non_object_dashboard_payload_records_error(self, tmp_path):
+        """A SHA-pinned dashboard whose fetched payload is a JSON array
+        is not a dashboard object; the arm reports it like the preset
+        loop's non-object branch does."""
+        base = _make_dashboard_base(
+            tmp_path,
+            dashboards=[self._entry("sre", _url("dashboards/sre/dashboard.json"))])
+        console = _make_console(tmp_path, {"cluster_health"})
+        results = Results()
+        check_installability(str(base), results, str(console),
+                             fetch=lambda url: (b"[1, 2, 3]", None))
+        errs = [msg for cat, msg in results.errors if cat == "installability"]
+        assert any("'sre': payload is not a JSON object" in m for m in errs)
+
+    def test_summary_line_counts_both_entry_types(self, tmp_path):
+        """The closing ok names both arms' counts (presets and dashboards)
+        so the auto-qa grouped summary keeps one installability line."""
+        base = _make_dashboard_base(
+            tmp_path,
+            dashboards=[self._entry("sre", _url("dashboards/sre/dashboard.json"))],
+            presets=[{"id": "pods", "type": "card-preset",
+                      "downloadUrl": _url("card-presets/pods.json")}])
+        console = _make_console(tmp_path, {"pods", "cluster_health"})
+        results = Results()
+        dash = _dashboard_payload(["cluster_health"])
+
+        def _fetch(url):
+            if "dashboards/" in url:
+                return (dash.encode(), None)
+            return (_payload().encode(), None)
+
+        check_installability(str(base), results, str(console), fetch=_fetch)
+        msgs = [msg for cat, msg in results.passes if cat == "installability"]
+        assert any("1 card-preset payload and 1 dashboard payload verified "
+                   "installable" in m for m in msgs)
