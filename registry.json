@@ -1,6 +1,6 @@
 {
   "version": "2.0.0",
-  "updatedAt": "2026-12-14T23:50:00Z",
+  "updatedAt": "2026-12-17T08:06:46Z",
   "items": [
     {
       "id": "sre-overview",
@@ -70,6 +70,23 @@
       "cardCount": 6,
       "type": "dashboard",
       "sha256": "146dca4fff34f5911ee64d1e21badb52b3b2afecd6e87281450ca7ce735cf74d"
+    },
+    {
+      "id": "nodes-overview",
+      "name": "Nodes Overview",
+      "description": "Node status, resource usage and capacity, top pods, and upgrade status across clusters.",
+      "author": "kubestellar",
+      "authorGithub": "clubanderson",
+      "version": "1.0.0",
+      "downloadUrl": "https://raw.githubusercontent.com/kubestellar/console-marketplace/main/dashboards/nodes-overview/dashboard.json",
+      "sha256": "5f369e422c75dec25abae5ce1f2d0a8de0cf868d41189c5ffd76778dfe673fda",
+      "tags": [
+        "nodes",
+        "capacity",
+        "monitoring"
+      ],
+      "cardCount": 5,
+      "type": "dashboard"
     }
   ],
   "presets": [

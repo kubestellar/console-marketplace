@@ -453,5 +453,21 @@
   "wasmcloud_status": {
     "title": "wasmCloud",
     "description": "Displays wasmCloud actor and provider lattice status"
+  },
+  "node_status": {
+    "title": "Node Status",
+    "description": "Node readiness and condition status across clusters"
+  },
+  "resource_capacity": {
+    "title": "Resource Capacity",
+    "description": "Node CPU and memory capacity across clusters"
+  },
+  "resource_usage": {
+    "title": "Resource Usage",
+    "description": "Node CPU and memory utilization across clusters"
+  },
+  "upgrade_status": {
+    "title": "Upgrade Status",
+    "description": "Cluster and node upgrade progress"
   }
 }

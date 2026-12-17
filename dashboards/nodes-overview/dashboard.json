@@ -1,0 +1,36 @@
+{
+  "format": "kc-dashboard-v1",
+  "name": "Nodes Overview",
+  "description": "Node status, resource usage and capacity, top pods, and upgrade status across clusters.",
+  "exported_at": "2026-12-17T00:00:00Z",
+  "layout": {
+    "columns": 12
+  },
+  "cards": [
+    {
+      "card_type": "node_status",
+      "config": {},
+      "position": { "x": 0, "y": 0, "w": 12, "h": 4 }
+    },
+    {
+      "card_type": "resource_usage",
+      "config": {},
+      "position": { "x": 0, "y": 4, "w": 6, "h": 3 }
+    },
+    {
+      "card_type": "resource_capacity",
+      "config": {},
+      "position": { "x": 6, "y": 4, "w": 6, "h": 3 }
+    },
+    {
+      "card_type": "top_pods",
+      "config": {},
+      "position": { "x": 0, "y": 7, "w": 6, "h": 3 }
+    },
+    {
+      "card_type": "upgrade_status",
+      "config": {},
+      "position": { "x": 6, "y": 7, "w": 6, "h": 3 }
+    }
+  ]
+}
