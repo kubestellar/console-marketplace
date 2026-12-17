@@ -441,7 +441,7 @@ jobs:
           BODY_FILE="$GITHUB_WORKSPACE/event-caller-comment.md"
           {
             printf '## Event-triggered workflow failing at startup\n\n'
-            printf 'The patrol found **%s** `startup_failure` run(s) of the five event-triggered reusable-caller workflows (add-help-wanted, assignment-helper, copilot-dco, feedback, label-helper) in the 26h window - one of them delegated to a `kubestellar/infra` reusable that did not start: a stale infra pin, a callee contract change, or an Actions policy change rejecting its event type. A `startup_failure` run has no jobs and no logs, so no failure-based alert can see it; the patrol\'s burst projection drops these runs (a server-side `pull_request_target` event filter) and the workflow\'s own trigger event does not re-fire on its own.\n\n' "$COUNT"
+            printf 'The patrol found **%s** `startup_failure` run(s) of the five event-triggered reusable-caller workflows (add-help-wanted, assignment-helper, copilot-dco, feedback, label-helper) in the 26h window - one of them delegated to a `kubestellar/infra` reusable that did not start: a stale infra pin, a callee contract change, or an Actions policy change rejecting its event type. A `startup_failure` run has no jobs and no logs, so no failure-based alert can see it; the patrol burst projection drops these runs (a server-side `pull_request_target` event filter) and the workflow trigger event does not re-fire on its own.\n\n' "$COUNT"
             printf '| Detail | Value |\n|--------|-------|\n'
             printf '| **Repository** | `%s` |\n' "$REPOSITORY"
             printf '| **Detected** | %s |\n' "$(date -u '+%Y-%m-%d %H:%M UTC')"
