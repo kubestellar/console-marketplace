@@ -58,10 +58,11 @@ JSON Fuzzing - SLO 7, `SCAN_SUMMARY` for codeql/scorecard/stale - SLO 25,
 `AUTO_QA_SUMMARY` - SLO 16, plus the nightly scan's own
 `MARKETPLACE_QUALITY_SUMMARY` - SLO 28, `PYTHON_UNIT_TESTS_SUMMARY` /
 `TS_UNIT_TESTS_SUMMARY` - SLO 9, `RENDER_SMOKE_SUMMARY` - SLO 15,
-`REGISTRY_DRIFT_SUMMARY` - SLO 17, and
-`STARTUP_FAILURE_PATROL_SUMMARY` from the patrol it watches); the monitor
-pair itself - the mechanism behind those
-SLOs - was the last alert-layer surface with nothing. (The watched set
+`REGISTRY_DRIFT_SUMMARY` - SLO 17,
+`STARTUP_FAILURE_PATROL_SUMMARY` from the patrol it watches, and the
+monitor's own `MONITOR_SUMMARY` since its summary job landed - SLO 29); the monitor
+pair itself was the last alert-layer surface with nothing,
+and its record closed the set. (The watched set
 named here is derived from `workflow-failure-issue.yml`'s own
 `workflow_run.workflows:` list and held to it in both directions by
 [`tests/record-family-enumeration-drift.test.mjs`](../tests/record-family-enumeration-drift.test.mjs),
@@ -77,20 +78,23 @@ runbook's own subject.)
 
 ## Current Status
 
-> **The script half has landed** ([issue #1428](https://github.com/kubestellar/console-marketplace/issues/1428)):
+> **The record is fully wired.** The script half
+> ([issue #1428](https://github.com/kubestellar/console-marketplace/issues/1428)):
 > [`scripts/monitor_summary.py`](../scripts/monitor_summary.py) computes
 > the record, is unit-tested in
 > [`tests/test_monitor_summary.py`](../tests/test_monitor_summary.py) at the
 > repo's 100% coverage gate, and is pinned by
 > [`tests/monitor-summary-drift.test.mjs`](../tests/monitor-summary-drift.test.mjs).
 >
-> **The workflow half is not yet wired.** Neither `workflow-failure-issue.yml`
-> nor `workflow-failure-watcher.yml` invokes the script yet (a
-> workflows-capable lane must land the Applying the Fix section's step text),
-> so no run of either workflow emits the `MONITOR_SUMMARY:` record; the manual
-> command below is the only way to get one, and the drift suite's wiring pins
-> keep this wording anchored until the steps land. The record can still be
-> run by hand:
+> **The workflow half has landed** (the folded ask on
+> [issue #1457](https://github.com/kubestellar/console-marketplace/issues/1457)):
+> `workflow-failure-issue.yml` carries an `if: always()` `summary` job
+> (`Emit CI-observability summary`) that reads `needs.<job>.result` and the
+> `open-issue` job's `exists` output, and `workflow-failure-watcher.yml`
+> carries an `if: always()` `Emit CI-observability summary` step inside the
+> `watch` job - so every completed run of both workflows, including the
+> skipped checked-nothing class, emits the `MONITOR_SUMMARY:` record. The
+> record can still be run by hand:
 >
 > ```bash
 > python3 scripts/monitor_summary.py --job monitor --status pass --action none
@@ -163,16 +167,17 @@ Grep it from the log to get the verdict without reading the raw step log:
 gh run view <run-id> --repo kubestellar/console-marketplace --log | grep 'MONITOR_SUMMARY:'
 ```
 
-## Applying the Fix (workflow wiring - pending a workflows-capable lane)
+## Applying the Fix (workflow wiring - landed, kept as the porting spec)
 
 The wiring act is one `if: always()` job on the monitor and one `if:
 always()` step on the watcher, each feeding the filing arms' real action so
 the record can never disagree with what the run did.
 
 For `.github/workflows/workflow-failure-issue.yml`, after the two existing
-jobs (the job-outputs lift that publishes `exists` and `closed` is part of
-the same edit; `steps.check.outputs.exists` and the close job's result are
-the action feed):
+jobs (the job-outputs lift that publishes `exists` is part of the same
+edit; `needs.open-issue.outputs.exists` and the close job's result are
+the action feed - the landed wiring reads the output through `needs`,
+which is how a sibling job addresses it):
 
 ```yaml
   summary:
@@ -189,7 +194,7 @@ the action feed):
       - name: Emit CI-observability summary
         env:
           JOB_STATUS: ${{ needs.open-issue.result == 'skipped' && needs.close-on-recovery.result || needs.open-issue.result }}
-        run: python3 scripts/monitor_summary.py --job monitor --status "${{ needs.open-issue.result == 'success' || needs.close-on-recovery.result == 'success' ? 'pass' : 'fail' }}" --action "${{ needs.open-issue.result == 'success' && (steps.check.outputs.exists == 'true' && 'comment' || 'file') || needs.close-on-recovery.result == 'success' && 'close' || 'unknown' }}"
+        run: python3 scripts/monitor_summary.py --job monitor --status "${{ needs.open-issue.result == 'success' || needs.close-on-recovery.result == 'success' ? 'pass' : 'fail' }}" --action "${{ needs.open-issue.result == 'success' && (needs.open-issue.outputs.exists == 'true' && 'comment' || 'file') || needs.close-on-recovery.result == 'success' && 'close' || 'unknown' }}"
 ```
 
 The `open-issue` job needs `outputs: exists: ${{ steps.check.outputs.exists }}`
@@ -234,8 +239,12 @@ Notes for the applying lane:
 - Local run against `main`: `python3 scripts/monitor_summary.py --job
   monitor --status pass --action none` emits `watched_count` 11 (the
   monitor's eleven watched workflows, including the watcher itself - the
-  mutual-watch pair); `--job watcher` emits `watched_count` 1 (the monitor).
-  Both counts are derived at run time - they drift as the watch lists
+  mutual-watch pair); `--job watcher` emits `watched_count` 1 (the monitor)
+  when run from a checkout that has the workflow tree on disk. The wired
+  watcher step runs without a checkout inside the `watch` job, so on the
+  workflow path that leg reads the honest `0`-with-status-carried fallback
+  (the polarity rules) - the monitor's own paired run carries the derived
+  count. Both counts are derived at run time - they drift as the watch lists
   change, which is the point of the derivation.
 - Unit tests: `tests/test_monitor_summary.py` (30 tests, 100% line and
   branch coverage on the script), part of the repo's `--fail-under=100`

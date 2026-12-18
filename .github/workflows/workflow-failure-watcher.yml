@@ -38,6 +38,7 @@ jobs:
       github.event.workflow_run.conclusion == 'startup_failure'
     steps:
       - name: File or update the monitor-down issue
+        id: file-or-update
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -112,3 +113,20 @@ jobs:
               body,
               labels: ['workflow/monitor-down', 'kind/bug', 'lifecycle/frozen'],
             });
+
+      # The workflow half of the monitor-summary record (issue #1428 /
+      # #1457's folded ask, runbooks/monitor-ci-summary-gap.md's Applying
+      # the Fix section): if: always() so a red filing step still leaves
+      # the bounded MONITOR_SUMMARY: line behind (emit-before-exit, the
+      # patrol-summary contract). The action leg cannot distinguish the
+      # script's file vs comment branches at step level, so a green step
+      # reads file and anything else reads unknown - the runbook's note
+      # accepts any binding that names the real branch; the script's own
+      # polarity rules keep unknown distinct from none. No checkout here:
+      # the step runs inside the watch job, whose github-script step
+      # needs no tree; without one the record's watched_count leg reads
+      # the honest 0-with-status-carried fallback (the runbook's
+      # polarity rules), never a stale pasted count.
+      - name: Emit CI-observability summary
+        if: always()
+        run: python3 scripts/monitor_summary.py --job watcher --status "${{ steps.file-or-update.outcome == 'success' && 'pass' || 'fail' }}" --action "${{ steps.file-or-update.outcome == 'success' && 'file' || 'unknown' }}"

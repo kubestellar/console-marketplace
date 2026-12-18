@@ -35,6 +35,10 @@ permissions: read-all  # default read; writes scoped to job below
 
 jobs:
   open-issue:
+    # The exists output feeds the summary job's action leg (file vs
+    # comment - the record's contract, runbooks/monitor-ci-summary-gap.md).
+    outputs:
+      exists: ${{ steps.check.outputs.exists }}
     permissions:
       issues: write
     runs-on: ubuntu-latest
@@ -278,3 +282,42 @@ jobs:
           SAFE_WORKFLOW_NAME="$(printf '%s' "$WORKFLOW_NAME" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/`/\&#96;/g' -e 's/\[/\&#91;/g' -e 's/\]/\&#93;/g' -e 's/|/\\|/g')"
           gh issue close "$ISSUE_NUMBER" --repo "$REPOSITORY" \
             --comment "The ${SAFE_WORKFLOW_NAME} workflow completed green again (${RUN_URL}); closing per this issue's own close condition. Filed by the failure monitor's recovery-close job."
+
+  summary:
+    # The workflow half of the monitor-summary record (issue #1428 /
+    # #1457's folded ask, runbooks/monitor-ci-summary-gap.md's Applying
+    # the Fix section): every completed run - including the skipped
+    # checked-nothing class - leaves the bounded MONITOR_SUMMARY: line
+    # and its Summary-tab table, so "correctly gated out" and "the gate
+    # broke" are distinguishable from the Actions tab. needs both jobs
+    # with if: always() because a job-level gate that evaluates false
+    # skips the whole job (the same lesson the homebrew-tap #1124 record
+    # landed): gated-out runs are the record's majority audience.
+    name: Emit CI-observability summary
+    needs: [open-issue, close-on-recovery]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        # The record's watched_count leg derives from the workflow's own
+        # watch list at run time (the #810 lesson), so the summary job
+        # needs the tree on disk. Shallow and credential-less: the
+        # script only reads.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Emit CI-observability summary
+        # JOB_STATUS maps the pair's outcome: the close job's result wins
+        # when the open job was gated out (a green source run admits only
+        # the close arm); the pass/fail leg is pass only when either arm
+        # succeeded. The action leg names the filing branch the run took:
+        # file vs comment reads the open job's dedup output, close reads
+        # the recovery arm, and everything else - including the skipped
+        # checked-nothing class - is the literal unknown, never none (the
+        # runbook's polarity rules).
+        env:
+          JOB_STATUS: ${{ needs.open-issue.result == 'skipped' && needs.close-on-recovery.result || needs.open-issue.result }}
+        run: python3 scripts/monitor_summary.py --job monitor --status "${{ needs.open-issue.result == 'success' || needs.close-on-recovery.result == 'success' ? 'pass' : 'fail' }}" --action "${{ needs.open-issue.result == 'success' && (needs.open-issue.outputs.exists == 'true' && 'comment' || 'file') || needs.close-on-recovery.result == 'success' && 'close' || 'unknown' }}"
