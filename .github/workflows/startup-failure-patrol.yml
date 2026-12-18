@@ -373,14 +373,17 @@ jobs:
         #
         # The event-triggered reusable-caller leg (the fold on #1426,
         # the console-kb #4311 / console #26039 /
-        # kubestellar-mcp #1712 sibling class): the five workflows
+        # kubestellar-mcp #1712 sibling class): the seven workflows
         # that fire on `issues`, `issue_comment` and `pull_request`
         # events and delegate their entire job bodies to
         # kubestellar/infra reusables at pinned SHA 220beeeb
-        # (add-help-wanted, assignment-helper, copilot-dco, feedback,
-        # label-helper) sit outside every startup-failure detector
+        # (add-help-wanted, ai-fix, assignment-helper, copilot-dco,
+        # feedback, greetings, label-helper) sit outside every
+        # startup-failure detector
         # this repository runs - the patrol's burst projection
-        # filters to pull_request_target (a server-side event filter,
+        # selects pull_request_target runs only (an event-scoped
+        # --jq filter, so an issues-event run of a dual-trigger
+        # caller like greetings or ai-fix is dropped too,
         # the API itself drops these runs before any client sees
         # them), the liveness table keys on schedule:-bearing files
         # only, the stuck-queued detector counts runs still queued (a
@@ -390,7 +393,7 @@ jobs:
         # greetings' five issues-event runs sat in continuous
         # startup_failure for 28.6 hours (June 30 - July 1) before a
         # chance agent audit found them (#355); every failure the
-        # five watched workflows can ever produce fell between the
+        # seven watched workflows can ever produce fell between the
         # detectors until this step. The count comes from the
         # regression-tested event-caller-failure-count mode of
         # scripts/startup_failure_patrol.sh: one repository-wide runs
@@ -441,7 +444,7 @@ jobs:
           BODY_FILE="$GITHUB_WORKSPACE/event-caller-comment.md"
           {
             printf '## Event-triggered workflow failing at startup\n\n'
-            printf 'The patrol found **%s** `startup_failure` run(s) of the five event-triggered reusable-caller workflows (add-help-wanted, assignment-helper, copilot-dco, feedback, label-helper) in the 26h window - one of them delegated to a `kubestellar/infra` reusable that did not start: a stale infra pin, a callee contract change, or an Actions policy change rejecting its event type. A `startup_failure` run has no jobs and no logs, so no failure-based alert can see it; the patrol burst projection drops these runs (a server-side `pull_request_target` event filter) and the workflow trigger event does not re-fire on its own.\n\n' "$COUNT"
+            printf 'The patrol found **%s** `startup_failure` run(s) of the seven event-triggered reusable-caller workflows (add-help-wanted, ai-fix, assignment-helper, copilot-dco, feedback, greetings, label-helper) in the 26h window - one of them delegated to a `kubestellar/infra` reusable that did not start: a stale infra pin, a callee contract change, or an Actions policy change rejecting its event type. A `startup_failure` run has no jobs and no logs, so no failure-based alert can see it; the patrol burst projection drops these runs (a server-side `pull_request_target` event filter) and the workflow trigger event does not re-fire on its own.\n\n' "$COUNT"
             printf '| Detail | Value |\n|--------|-------|\n'
             printf '| **Repository** | `%s` |\n' "$REPOSITORY"
             printf '| **Detected** | %s |\n' "$(date -u '+%Y-%m-%d %H:%M UTC')"
