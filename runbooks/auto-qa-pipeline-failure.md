@@ -116,7 +116,11 @@ indexed on the SLO table and the README runbooks table as SLO 28, issue
 whose runbook documents the nightly-path stderr hole this scan's own
 `--json` invocation leaves), `FUZZ_SUMMARY:`,
 `VALIDATE_JSON_SUMMARY:`, `PYTHON_UNIT_TESTS_SUMMARY:` /
-`TS_UNIT_TESTS_SUMMARY:`, `RENDER_SMOKE_SUMMARY:`, plus
+`TS_UNIT_TESTS_SUMMARY:`, `NODE_UNIT_TESTS_SUMMARY:` (SLO 9's node arm:
+the script half parses the node-test step's own TAP counts, landed with
+its invoking step parked for a workflows-capable lane in
+[`python-ts-unit-tests-ci-summary-gap.md`](./python-ts-unit-tests-ci-summary-gap.md)),
+`RENDER_SMOKE_SUMMARY:`, plus
 `CARD_TEST_COVERAGE_SUMMARY:` from `scripts/check-card-test-coverage.sh`
 (live since 2026-09-06, PR #600; indexed on the SLO table and the README
 runbooks table as SLO 27, issue
