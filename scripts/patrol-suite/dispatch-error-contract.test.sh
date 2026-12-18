@@ -20,6 +20,7 @@ assert_contains "unknown mode names stuck-queued-count" "stuck-queued-count" "$o
 assert_contains "unknown mode names badge-ratchet" "badge-ratchet" "$output"
 assert_contains "unknown mode names merged-fork-unvalidated-count" "merged-fork-unvalidated-count" "$output"
 assert_contains "unknown mode names event-caller-failure-count" "event-caller-failure-count" "$output"
+assert_contains "unknown mode names event-caller-clean-window-body" "event-caller-clean-window-body" "$output"
 
 output=$("$SCRIPT" 2>&1)
 code=$?

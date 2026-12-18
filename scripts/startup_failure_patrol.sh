@@ -389,6 +389,32 @@
 #     unparsable query, a malformed EVENT_CALLER_WINDOW_HOURS or
 #     EVENT_CALLER_MAX_PAGES, or a page-cap-exhausted walk, so a
 #     dead query can never read as a clean window.
+#   startup_failure_patrol.sh event-caller-clean-window-body
+#     The resolution half of the event-caller tracker's close
+#     condition (issue #1446, the #1238 recovery-gap class on the
+#     fourth window): the event-caller alarm step above fires only on
+#     a detected window, so on a clean window the open tracker would
+#     otherwise wait forever for the all-clear its own close
+#     condition names - the exact gap the burst arm's
+#     clean-window-body mode closed for the burst tracker (the #1238
+#     folded finding, console-kb spec 8's port). Renders the markdown
+#     all-clear body for the event-caller tracker from the shared
+#     environment: the class-specific heading (NEVER the burst
+#     CLEAN_WINDOW_HEADING - the burst heading names the
+#     pull_request_target burst, and closing this tracker on burst
+#     evidence would close it on a comment about a different class),
+#     the repository, the window (EVENT_CALLER_WINDOW_HOURS, default
+#     26 - the event-caller arm's own window constant, not the burst
+#     lookback_hours, so the all-clear attests the window the arm
+#     actually measured), the timestamp, the optional PATROL_RUN_URL
+#     link, the human-closes rule and the runbook deep-link. Like
+#     clean-window-body it deliberately does NOT close the issue:
+#     ending an incident stays a human act, so a maintainer closes
+#     the tracker with this comment as the evidence. Until the
+#     workflow half lands (the `Comment clean event-caller window`
+#     step issue #1446 specifies for a workflows-permission lane or a
+#     human), the by-hand invocation is the between-runs path the
+#     runbook's triage step documents.
 #   startup_failure_patrol.sh select-tracker
 #     The dedup-selection leg (issue #1245): the four alerting sites
 #     (this workflow's burst job and liveness job, and
@@ -543,7 +569,8 @@
 #                       UNVALIDATED_ACTION_VOCABULARY is treated as
 #                       "query_error", the same refusal arm every
 #                       action leg carries.
-#   EVENT_CALLER_WINDOW_HOURS - event-caller-failure-count only: the
+#   EVENT_CALLER_WINDOW_HOURS - event-caller-failure-count and
+#                       event-caller-clean-window-body only: the
 #                       lookback window over the watched workflows'
 #                       startup_failure runs (default 26, the same
 #                       one-daily-slot-plus-slack shape LOOKBACK_HOURS
@@ -777,8 +804,11 @@ case "$mode" in
   event-caller-failure-count)
     . "${MODES_DIR}/event-caller-failure-count.sh"
     ;;
+  event-caller-clean-window-body)
+    . "${MODES_DIR}/event-caller-clean-window-body.sh"
+    ;;
   *)
-    echo "startup_failure_patrol.sh: unknown mode '$mode' (expected list-runs|patrol-body|check-liveness|check-issue-urls|select-tracker|clean-window-body|patrol-summary|liveness-summary|funnel-summary|audit-tracker-closes|stuck-queued-count|badge-ratchet|merged-fork-unvalidated-count|event-caller-failure-count)" >&2
+    echo "startup_failure_patrol.sh: unknown mode '$mode' (expected list-runs|patrol-body|check-liveness|check-issue-urls|select-tracker|clean-window-body|patrol-summary|liveness-summary|funnel-summary|audit-tracker-closes|stuck-queued-count|badge-ratchet|merged-fork-unvalidated-count|event-caller-failure-count|event-caller-clean-window-body)" >&2
     exit 1
     ;;
 esac

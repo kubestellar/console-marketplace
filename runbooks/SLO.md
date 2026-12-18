@@ -545,7 +545,19 @@ aspirational, already-healthy state:
   watch table until the mcp #1715 class-boundary correction added it
   and ai-fix (the burst projection's event-scoped select covers a
   dual-trigger workflow's `pull_request_target` runs only, so its
-  file-scoped exclusion was over-broad).
+  file-scoped exclusion was over-broad). The arm's recovery half
+  landed its script half only (issue
+  [#1446](https://github.com/kubestellar/console-marketplace/issues/1446),
+  2026-12-18): the `event-caller-clean-window-body` mode renders the
+  tracker's all-clear - by hand until the `Comment clean
+  event-caller window` workflow step lands with a
+  workflows-permission lane - because the patrol's only all-clear
+  step is burst-scoped (gated on the burst window's count, searching
+  the burst dedup title, rendering the burst heading), so it can
+  neither select this tracker nor attest this class's window; the
+  both-directions pins in
+  `tests/event-caller-clean-window-drift.test.mjs` hold the SLO's
+  by-hand state to the mechanism until the step lands.
 
 - **The record family's shared enumerations are now tree-derived**
   (issue
