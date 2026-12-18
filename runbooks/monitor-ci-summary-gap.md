@@ -194,7 +194,7 @@ which is how a sibling job addresses it):
       - name: Emit CI-observability summary
         env:
           JOB_STATUS: ${{ needs.open-issue.result == 'skipped' && needs.close-on-recovery.result || needs.open-issue.result }}
-        run: python3 scripts/monitor_summary.py --job monitor --status "${{ needs.open-issue.result == 'success' || needs.close-on-recovery.result == 'success' ? 'pass' : 'fail' }}" --action "${{ needs.open-issue.result == 'success' && (needs.open-issue.outputs.exists == 'true' && 'comment' || 'file') || needs.close-on-recovery.result == 'success' && 'close' || 'unknown' }}"
+        run: python3 scripts/monitor_summary.py --job monitor --status "${{ (needs.open-issue.result == 'success' || needs.close-on-recovery.result == 'success') && 'pass' || 'fail' }}" --action "${{ needs.open-issue.result == 'success' && (needs.open-issue.outputs.exists == 'true' && 'comment' || 'file') || needs.close-on-recovery.result == 'success' && 'close' || 'unknown' }}"
 ```
 
 The `open-issue` job needs `outputs: exists: ${{ steps.check.outputs.exists }}`

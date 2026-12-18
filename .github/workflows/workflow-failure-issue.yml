@@ -320,4 +320,8 @@ jobs:
         # runbook's polarity rules).
         env:
           JOB_STATUS: ${{ needs.open-issue.result == 'skipped' && needs.close-on-recovery.result || needs.open-issue.result }}
-        run: python3 scripts/monitor_summary.py --job monitor --status "${{ needs.open-issue.result == 'success' || needs.close-on-recovery.result == 'success' ? 'pass' : 'fail' }}" --action "${{ needs.open-issue.result == 'success' && (needs.open-issue.outputs.exists == 'true' && 'comment' || 'file') || needs.close-on-recovery.result == 'success' && 'close' || 'unknown' }}"
+        # The status leg uses the && 'pass' || 'fail' chain, not a ternary:
+        # a "? x : y" expression's ": " breaks the plain YAML scalar the
+        # run: line is (actionlint syntax-check), the same reason every
+        # sibling summary step (actionlint.yml line 29) uses the chain.
+        run: python3 scripts/monitor_summary.py --job monitor --status "${{ (needs.open-issue.result == 'success' || needs.close-on-recovery.result == 'success') && 'pass' || 'fail' }}" --action "${{ needs.open-issue.result == 'success' && (needs.open-issue.outputs.exists == 'true' && 'comment' || 'file') || needs.close-on-recovery.result == 'success' && 'close' || 'unknown' }}"
