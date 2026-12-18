@@ -467,6 +467,33 @@ jobs:
           rm -f "$BODY_FILE"
           exit 1
 
+      - name: Comment clean event-caller window
+        # The recovery half of the event-caller tracker's close contract
+        # (the runbook's triage step 3 names the same all-clear contract
+        # the burst trackers carry): the alarm step above fires only on a
+        # detected window, so on a clean window the open tracker would
+        # otherwise wait forever for the all-clear its own close condition
+        # names - the same gap the burst arm's clean-window step closed
+        # (#1238). Body rendering delegated to the tested
+        # event-caller-clean-window-body mode; the mode deliberately does
+        # not close the issue (ending an incident stays a human act).
+        if: always() && steps.event-caller.outcome == 'success' && steps.event-caller.outputs.count == '0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          PATROL_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          export SEARCH_TITLE="Workflow failure: event-triggered workflow failing at startup"
+          EXISTING="$(scripts/startup_failure_patrol.sh select-tracker)"
+          if [ -n "$EXISTING" ]; then
+            BODY_FILE="$GITHUB_WORKSPACE/event-caller-clean-window-comment.md"
+            scripts/startup_failure_patrol.sh event-caller-clean-window-body > "$BODY_FILE"
+            gh issue comment "$EXISTING" --repo "$REPOSITORY" --body-file "$BODY_FILE"
+            rm -f "$BODY_FILE"
+          else
+            echo "No open event-caller tracker; nothing to resolve."
+          fi
+
       - name: Write patrol outcome record
         # The structured outcome record (the port of console-kb's
         # spec 8 patrol-summary step), placed after every measurement
