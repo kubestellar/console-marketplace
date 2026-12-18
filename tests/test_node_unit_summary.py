@@ -151,6 +151,38 @@ def test_a_digit_lookalike_remainder_leaves_the_leg_unknown(capsys, monkeypatch)
     assert record["tests_failed"] == "unknown"
 
 
+def test_an_overlong_digit_remainder_leaves_the_leg_unknown(capsys, monkeypatch):
+    # CPython caps int() string conversion at 4300 digits by default
+    # (sys.set_int_max_str_digits), so an isdecimal-true remainder longer
+    # than that still raises ValueError from int() - the third
+    # crash-before-emit shape, the #1455 review's residual case. A count
+    # of 4301 digits cannot be a real node count (the suite is hundreds
+    # of tests), so the length bound maps the leg to its unknown default
+    # like any other non-count remainder, and the record still emits.
+    huge = "9" * (_mod.MAX_COUNT_DIGITS + 1)
+    tap = f"# tests {huge}\n# pass 1\n"
+    monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(tap))
+    assert _mod.main(["--status", "pass"]) == 0
+    record = _record_line(capsys.readouterr().out)
+    assert record["tests_total"] == "unknown"
+    assert record["tests_passed"] == 1
+
+
+def test_a_digit_run_at_the_bound_still_converts(capsys, monkeypatch):
+    # The bound is the exact int() limit CPython carries (4300 digits
+    # convert; 4301 refuse), so the parser must not clip one short of
+    # it: a remainder at MAX_COUNT_DIGITS is a real conversion, keeping
+    # the bound honest as "int()'s own limit" rather than an arbitrary
+    # smaller number.
+    at_bound = "7" * _mod.MAX_COUNT_DIGITS
+    tap = f"# tests {at_bound}\n# pass 1\n"
+    monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(tap))
+    assert _mod.main(["--status", "pass"]) == 0
+    record = _record_line(capsys.readouterr().out)
+    assert record["tests_total"] == int(at_bound)
+    assert record["tests_passed"] == 1
+
+
 def test_a_missing_tap_input_maps_every_leg_unknown_never_zero(capsys, monkeypatch):
     # The absent-measurement rule: no TAP text at all (the workflow half is
     # not wired yet, so nothing was captured) must not read as a clean

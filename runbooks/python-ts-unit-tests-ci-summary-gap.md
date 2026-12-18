@@ -342,8 +342,11 @@ already encodes - an absent measurement must never read as a clean window):
 - Each count leg comes from the step's own TAP summary lines and nothing
   else - the script never re-runs the suite, so the record can never
   disagree with the step's real output. A TAP input with no such line (or
-  an unreadable file) maps that leg to the literal `unknown`, never `0`: a
-  missing measurement must not read as a measured clean zero-count run.
+  an unreadable file, or a count the parser cannot honestly convert - a
+  non-digit remainder, a digit-lookalike, or a digit run past CPython's
+  4300-digit `int()` conversion limit, the bound `MAX_COUNT_DIGITS`
+  carries) maps that leg to the literal `unknown`, never `0`: a missing
+  measurement must not read as a measured clean zero-count run.
 - The record is emitted before the exit status carries the verdict
   (emit-before-exit, the `patrol-summary` contract), so a failing or
   unmeasured step still leaves the grep-able line.
@@ -401,7 +404,7 @@ Notes for the applying lane:
   `--status` (the `unknown` default) exits 1 - a `--status pass` run exits
   0 whatever the count legs carry, since the exit contract carries the
   status verdict, not the counts.
-- Unit tests: `tests/test_node_unit_summary.py` (28 tests, 100% line and
+- Unit tests: `tests/test_node_unit_summary.py` (30 tests, 100% line and
   branch coverage on the script), part of the repo's `--fail-under=100`
   gate.
 - Drift pins: `tests/node-unit-summary-drift.test.mjs` holds the script,
