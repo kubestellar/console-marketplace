@@ -136,6 +136,21 @@ def test_a_non_digit_remainder_leaves_the_leg_unknown(capsys, monkeypatch):
     assert record["tests_failed"] == "unknown"
 
 
+def test_a_digit_lookalike_remainder_leaves_the_leg_unknown(capsys, monkeypatch):
+    # str.isdigit() admits Unicode digit characters int() refuses (a
+    # superscript two), so the gate must be isdecimal (whose grammar is
+    # exactly int()'s decimal digits): a lookalike remainder leaves the
+    # leg at its unknown default instead of crashing the parse before
+    # the record is emitted.
+    tap = "# tests 3\n# pass 3\n# fail ²\n"
+    monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(tap))
+    assert _mod.main(["--status", "pass"]) == 0
+    record = _record_line(capsys.readouterr().out)
+    assert record["tests_total"] == 3
+    assert record["tests_passed"] == 3
+    assert record["tests_failed"] == "unknown"
+
+
 def test_a_missing_tap_input_maps_every_leg_unknown_never_zero(capsys, monkeypatch):
     # The absent-measurement rule: no TAP text at all (the workflow half is
     # not wired yet, so nothing was captured) must not read as a clean
@@ -173,6 +188,27 @@ def test_an_unreadable_tap_file_maps_every_leg_unknown_never_zero(
     assert _mod.main(["--status", "pass", "--tap-file", str(missing)]) == 0
     record = _record_line(capsys.readouterr().out)
     assert record["tests_total"] == "unknown"
+    assert record["status"] == "pass"
+
+
+def test_a_non_utf8_tap_file_maps_every_leg_unknown_never_zero(
+    tmp_path, capsys
+):
+    # The parked wiring spec pipes the node step's combined stdout+stderr
+    # into the TAP file, so binary output on stderr (or a killed step
+    # leaving a partial multibyte sequence) produces a file that is
+    # present but not valid UTF-8: reading it raises UnicodeDecodeError
+    # (a ValueError subclass, NOT an OSError), and the fallback must
+    # still emit the record with every count unknown rather than crash
+    # before the grep-able line (emit-before-exit).
+    binary = tmp_path / "binary-tap.log"
+    binary.write_bytes(b"\xff\xfe not utf-8")
+    assert _mod.main(["--status", "pass", "--tap-file", str(binary)]) == 0
+    record = _record_line(capsys.readouterr().out)
+    assert record["tests_total"] == "unknown"
+    assert record["tests_passed"] == "unknown"
+    assert record["tests_failed"] == "unknown"
+    assert record["tests_skipped"] == "unknown"
     assert record["status"] == "pass"
 
 

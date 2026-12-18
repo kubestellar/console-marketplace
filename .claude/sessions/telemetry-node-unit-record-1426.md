@@ -25,7 +25,7 @@ failure path).
   `--tap-file`/stdin, `step_summary_io` writer for the Summary-tab table,
   the #1407 env-default guards on both `--status` (NODE_UNIT_STATUS) and
   `--job` (JOB), emit-before-exit contract.
-- `tests/test_node_unit_summary.py`: 26 tests, 100% line and branch
+- `tests/test_node_unit_summary.py`: 28 tests, 100% line and branch
   coverage on the script (verified with the ops venv's coverage 7.x).
 - `tests/node-unit-summary-drift.test.mjs`: 14 arms, both directions -
   the unwired state (the runbook keeps the not-yet wording while
