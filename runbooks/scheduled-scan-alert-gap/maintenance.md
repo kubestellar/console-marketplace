@@ -58,6 +58,55 @@ derived case into a hard failure with no test-body edits. The last test in
 the suite pins the switch's presence and boolean form so the ratchet cannot
 be silently disarmed, in either direction.
 
+## Keeping the infra pin landscape derived: the pin-landscape gate (issue #1457)
+
+Every `uses: kubestellar/infra/...` reference in this repository is
+SHA-pinned, but the LANDSCAPE those pins form was hand-maintained and
+underived until this gate landed: ten call sites share the family pin
+`220beeeb` and `scorecard.yml` alone sits on `cfe3dcac`, a deliberate
+divergence whose reason lived only in commit
+[838f6b36](https://github.com/kubestellar/console-marketplace/commit/838f6b36)'s
+message (it picks up `dd836e8`, which pins `ossf/scorecard-action`
+v2.4.4 pulling from ghcr.io - the
+[#712](https://github.com/kubestellar/console-marketplace/issues/712)
+GCR-billing outage fix the family pin does not carry). Three recorded
+incidents share that root cause: this repository's
+[#355](https://github.com/kubestellar/console-marketplace/issues/355)
+(Greetings sat in `startup_failure` 28.6 hours on a stale pin),
+[console #17765](https://github.com/kubestellar/console/issues/17765)
+(Label Helper) and
+[kubestellar-mcp #291](https://github.com/kubestellar/kubestellar-mcp/issues/291)
+(PR Verifier + Copilot PR Automation).
+
+The gate that closes the class is
+[`tests/infra-pin-landscape-drift.test.mjs`](../../tests/infra-pin-landscape-drift.test.mjs):
+it derives every `kubestellar/infra` pin from `.github/workflows/*.yml`,
+identifies the family pin (the SHA the majority of callers share), and
+pins the rest in both directions through a per-pin divergence ledger
+(the `DIVERGENT_PINS` table in the test file): every caller that
+diverges from the family pin must carry a ledger row with a one-line
+reason, and every ledger row must name a caller that still diverges. It
+runs in the existing `node --test 'tests/**/*.test.mjs'` step of Python
+Unit Tests, so a PR that lands a third pin, bumps the family partially,
+or removes a divergent caller without the ledger edit fails its own
+checks. Tree-local by construction: no network, no `kubestellar/infra`
+API calls in CI.
+
+**Responder contract for a red run:** a mismatch is a finding to fix in
+the same PR, not a note to ignore. Either the divergence is deliberate -
+then add or correct the `DIVERGENT_PINS` row in the same PR, citing the
+commit/issue that made it deliberate - or it is a forgotten bump, then
+realign the caller to the family pin. Never delete the ledger row
+without one of those two moves; the gate exists so an unexplained
+divergence cannot land silently again.
+
+**Maintenance:** when a family-wide bump lands (every caller moves to a
+new SHA together), the family pin changes with it and the ledger must be
+re-checked: any row whose caller came along to the new pin is stale and
+must be removed in the same PR; any caller left behind is now a
+divergence and needs a row. The derivation counts callers, never pins
+them by value, so the family pin needs no test edit.
+
 ## Recording the Incident
 
 Use the [Incident Report issue template](../../.github/ISSUE_TEMPLATE/incident-report.md)
