@@ -20,6 +20,11 @@
 # because the burst heading names the pull_request_target burst and a
 # maintainer closing this tracker on burst evidence would close it on
 # a comment about a different class.
+# shellcheck shell=bash
+# shellcheck disable=SC2154  # work_dir, SCRIPT, REPO_ROOT, the record_*
+# and assert_* helpers and the make_*_stub_gh factories come from
+# scripts/test_startup_failure_patrol.sh, which sources this file; a
+# part cannot be linted or run standalone.
 
 # The rendered body: heading first, repository, window, timestamp, the
 # optional patrol run link, and the human-closes rule. The mode writes
