@@ -25,7 +25,7 @@ This module follows the summary-script family (``lint_summary.py``,
 writer, the 100% coverage gate over ``scripts/**`` Python). It reads the
 node step's own TAP summary lines from a file or stdin - never re-running
 the suite, so the record can never disagree with the step's real output -
-and takes the step's outcome from ``--status`` / ``JOB_STATUS``, then emits:
+and takes the step's outcome from ``--status`` / ``NODE_UNIT_STATUS``, then emits:
 
   - a bounded markdown table (written to ``$GITHUB_STEP_SUMMARY`` when set,
     else stdout)
@@ -130,10 +130,15 @@ def parse_tap_counts(tap_text: str) -> dict[str, int | str]:
             prefix = f"# {tap_key} "
             if stripped.startswith(prefix):
                 value = stripped[len(prefix):].strip()
-                if value.isdigit():
+                # isdecimal, not isdigit: the isdigit grammar admits
+                # Unicode digit lookalikes int() refuses (a superscript
+                # two), which would crash the parse before the record is
+                # emitted; isdecimal's grammar is exactly int()'s decimal
+                # digits, so a lookalike leaves the leg at its unknown
+                # default like any other non-count remainder (a comment,
+                # not a summary line).
+                if value.isdecimal():
                     counts[leg] = int(value)
-                # A non-digit remainder (a comment, not a summary line)
-                # leaves the leg at its unknown default.
     return counts
 
 
@@ -222,12 +227,18 @@ def main(argv: list[str] | None = None) -> int:
         try:
             with open(args.tap_file, encoding="utf-8") as fh:
                 tap_text = fh.read()
-        except OSError:
+        except (OSError, UnicodeDecodeError):
             # An unreadable TAP file leaves every count unknown - the
             # honest-unreadable fallback, never a clean zero - and the
             # status leg still carries the caller-supplied outcome, so an
             # unreadable read can never pair with a pass to fake a clean
-            # measured run.
+            # measured run. UnicodeDecodeError rides the same fallback:
+            # the parked wiring spec pipes the node step's combined
+            # stdout+stderr into the TAP file, so a test process emitting
+            # binary output to stderr (or a killed step leaving a partial
+            # multibyte sequence) produces a file that is present but not
+            # valid UTF-8, and the record must still be emitted rather
+            # than crashing before the grep-able line (emit-before-exit).
             tap_text = ""
 
     counts = parse_tap_counts(tap_text)
