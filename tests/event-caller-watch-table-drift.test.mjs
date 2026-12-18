@@ -1,7 +1,7 @@
 // Pins the event-caller-failure-count mode's EVENT_CALLER_WATCH_TABLE to
 // the repository's actual workflow state, in both directions (the fold on
 // #1426, the console-kb #4311 / kubestellar/console #26039 /
-// kubestellar-mcp #1712 sibling class: the five event-triggered
+// kubestellar-mcp #1712 sibling class: the event-triggered
 // reusable-caller workflows no startup-failure detector this repository
 // runs can see). The watch table is the mode's membership set: the
 // count's --jq projection filters the window's startup_failure runs by
@@ -28,15 +28,24 @@
 //     reusable (the stale-pin shape that produced both recorded incident
 //     classes: the June 30/July 1 greetings window and the 2026-12-04/09
 //     org-wide pull_request_target burst), AND is not already covered by
-//     another startup-failure detector must be in the table: a sixth
+//     another startup-failure detector must be in the table: an eighth
 //     caller landing un-enumerated fails here.
 //
 // What "already covered by another detector" means in THIS repository
 // (the four layers the fold on #1426 names):
-//   - a `pull_request_target` trigger puts the workflow inside the
-//     patrol's burst projection (list-runs' server-side
-//     event=pull_request_target filter) - greetings.yml, ai-fix.yml and
-//     copilot-automation.yml live there;
+//   - a `pull_request_target`-ONLY trigger (no other trigger) puts the
+//     workflow entirely inside the patrol's burst projection. The
+//     projection's cover is EVENT-scoped, not FILE-scoped: list-runs
+//     queries `status=startup_failure` with no `event=` server-side
+//     filter and selects `.event == "pull_request_target"` inside its
+//     --jq projection, so a workflow that ALSO fires on `issues`
+//     (greetings.yml, ai-fix.yml) has those runs dropped by the
+//     projection exactly like the pure event callers. The recorded
+//     instance of the class IS greetings' five issues-event runs
+//     (#355, 28.6 hours undetected), which is why both carry a class
+//     trigger AND stay in the table; copilot-automation.yml is the
+//     pull_request_target-only file that lives wholly in the burst
+//     projection;
 //   - a `schedule:` trigger puts the workflow inside the liveness job's
 //     WATCHED_SCHED staleness set - stale.yml and scorecard.yml live
 //     there.
@@ -89,7 +98,12 @@ function hasClassTrigger(text) {
 }
 
 // Whether the workflow triggers on pull_request_target (the burst
-// projection's class - covered by list-runs).
+// projection's class). NOT a coverage test on its own: the burst
+// projection's cover is event-scoped (its --jq select keeps only
+// pull_request_target-event runs), so a workflow that ALSO fires on
+// issues/issue_comment/pull_request has those runs dropped by the
+// projection too - its pull_request_target trigger covers exactly its
+// pull_request_target runs and nothing else.
 function hasPrTargetTrigger(text) {
   return /^  pull_request_target:/m.test(text);
 }
@@ -105,7 +119,7 @@ function usesInfraReusable(text) {
   return text.includes('uses: kubestellar/infra/');
 }
 
-test('the watch table constant exists and carries the five recorded class members', () => {
+test('the watch table constant exists and carries the seven recorded class members', () => {
   const table = readWatchTable();
   assert.ok(
     table,
@@ -115,25 +129,59 @@ test('the watch table constant exists and carries the five recorded class member
     table.length >= 3,
     `implausibly few watch-table entries (${table.length}) - the extraction is likely broken`,
   );
-  // The class this mode covers has five members (add-help-wanted,
-  // assignment-helper, copilot-dco, feedback, label-helper); a change to
+  // The class this mode covers has seven members: the five pure event
+  // callers (add-help-wanted, assignment-helper, copilot-dco, feedback,
+  // label-helper) plus the two dual-trigger callers (greetings, ai-fix)
+  // whose issues-event runs the burst projection's event filter drops
+  // even though their pull_request_target runs it keeps. A change to
   // that set is a class change - update the runbook's event-caller
   // section and this pin in the same PR.
   assert.strictEqual(
     table.length,
-    5,
-    `the watch table carries ${table.length} entries, expected the five recorded class members (add-help-wanted, assignment-helper, copilot-dco, feedback, label-helper)`,
+    7,
+    `the watch table carries ${table.length} entries, expected the seven recorded class members (add-help-wanted, ai-fix, assignment-helper, copilot-dco, feedback, greetings, label-helper)`,
   );
   for (const expected of [
     'add-help-wanted.yml',
+    'ai-fix.yml',
     'assignment-helper.yml',
     'copilot-dco.yml',
     'feedback.yml',
+    'greetings.yml',
     'label-helper.yml',
   ]) {
     assert.ok(
       table.some((entry) => entry.file === expected),
-      `the watch table must keep its ${expected} entry: the recorded class membership (the fold on #1426) names it; a wholesale table replacement cannot quietly drop a member`,
+      `the watch table must keep its ${expected} entry: the recorded class membership (the fold on #1426 plus the dual-trigger correction) names it; a wholesale table replacement cannot quietly drop a member`,
+    );
+  }
+});
+
+test('the dual-trigger members stay in the table: their class-trigger runs are burst-blind', () => {
+  // The class-boundary correction (the mcp #1715 sibling finding, this
+  // repository's instance): greetings.yml and ai-fix.yml carry BOTH a
+  // pull_request_target trigger and an issues trigger. The burst
+  // projection selects `.event == "pull_request_target"` inside its
+  // --jq projection, so their issues-event startup_failure runs are
+  // dropped exactly like the pure event callers' runs - and the
+  // class's recorded instance IS one of those runs (greetings' five
+  // issues-event runs, #355, 28.6 hours undetected). Without this pin
+  // a re-application of the old file-scoped exclusion ("carries
+  // pull_request_target, so list-runs covers it") silently drops the
+  // workflow that produced the incident from the incident class's
+  // detector.
+  const table = readWatchTable();
+  assert.ok(table);
+  for (const file of ['greetings.yml', 'ai-fix.yml']) {
+    const entry = table.find((row) => row.file === file);
+    assert.ok(
+      entry,
+      `${file} must stay in EVENT_CALLER_WATCH_TABLE: it fires on issues (a class trigger) as well as pull_request_target, and the burst projection's --jq select drops its issues-event startup_failure runs - the recorded instance of this class is greetings' five issues-event runs (issue #355)`,
+    );
+    const text = readFileSync(new URL(`../.github/workflows/${file}`, import.meta.url), 'utf8');
+    assert.ok(
+      hasClassTrigger(text),
+      `${file} was expected to carry a class trigger (issues/issue_comment/pull_request); if that trigger was removed, its burst-blindness premise changed - update this pin and the table together`,
     );
   }
 });
@@ -174,7 +222,19 @@ test('every unlisted event-triggered infra-delegating workflow is in the table',
     const text = readFileSync(new URL(`../.github/workflows/${file}`, import.meta.url), 'utf8');
     if (!hasClassTrigger(text)) continue;
     if (!usesInfraReusable(text)) continue;
-    if (hasPrTargetTrigger(text)) continue;
+    // A pull_request_target trigger only covers that trigger's OWN
+    // runs: the burst projection selects `.event ==
+    // "pull_request_target"` inside its --jq projection, so the
+    // class-trigger runs of a multi-trigger workflow stay invisible
+    // to it. The file is excluded ONLY when pull_request_target is
+    // its sole event trigger (copilot-automation's shape) - a
+    // workflow with BOTH a class trigger and a pull_request_target
+    // trigger needs the table (greetings' and ai-fix's shape, the
+    // recorded instance being greetings' issues-event runs).
+    const triggers = [...text.matchAll(/^  ([a-z_]+):/gm)].map((m) => m[1]);
+    const prTargetOnly = triggers.includes('pull_request_target') &&
+      !triggers.some((t) => t === 'issues' || t === 'issue_comment' || t === 'pull_request');
+    if (prTargetOnly) continue;
     if (hasSchedule(text)) continue;
     if (!tableFiles.has(file)) unlisted.push(file);
   }
@@ -193,13 +253,22 @@ test("no watch-table entry sits inside another startup-failure detector's class"
     const path = new URL(`../.github/workflows/${entry.file}`, import.meta.url);
     if (!existsSync(path)) continue;
     const text = readFileSync(path, 'utf8');
-    if (hasPrTargetTrigger(text)) duplicateClass.push(`${entry.file}(pull_request_target)`);
+    // A pull_request_target trigger is a duplicate ONLY when the file
+    // carries no class trigger: the burst projection's event-scoped
+    // select covers pull_request_target runs and drops
+    // issues/issue_comment/pull_request runs, so a dual-trigger entry
+    // (greetings, ai-fix) is covered for one event type and blind for
+    // the other - in class, not duplicate. A schedule: trigger is
+    // always a duplicate (the liveness staleness set is file-scoped).
+    if (hasPrTargetTrigger(text) && !hasClassTrigger(text)) {
+      duplicateClass.push(`${entry.file}(pull_request_target)`);
+    }
     if (hasSchedule(text)) duplicateClass.push(`${entry.file}(schedule)`);
   }
   assert.deepStrictEqual(
     duplicateClass,
     [],
-    `watch-table entries another detector already covers: ${duplicateClass.join(', ')} - a pull_request_target trigger puts the workflow inside the patrol's burst projection and a schedule: trigger inside the liveness job's staleness set; remove the duplicate entry from EVENT_CALLER_WATCH_TABLE in the same change`,
+    `watch-table entries another detector wholly covers: ${duplicateClass.join(', ')} - a pull_request_target-only trigger puts every run the workflow can produce inside the patrol's burst projection, and a schedule: trigger inside the liveness job's staleness set; remove the duplicate entry from EVENT_CALLER_WATCH_TABLE in the same change`,
   );
 });
 

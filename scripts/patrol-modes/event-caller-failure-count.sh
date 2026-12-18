@@ -11,16 +11,18 @@
 # console-kb #4311 / kubestellar/console #26039 /
 # kubestellar/kubestellar-mcp #1712 sibling class, this repository's
 # instance): counts the window's `startup_failure` runs whose workflow
-# name is in EVENT_CALLER_WATCH_TABLE (patrol_lib.sh) - the five
-# workflows (add-help-wanted, assignment-helper, copilot-dco, feedback,
-# label-helper) that fire on `issues`, `issue_comment` and
-# `pull_request` events and delegate their entire job bodies to
-# kubestellar/infra reusables at pinned SHA 220beeeb, so no
-# startup-failure detector this repository runs could see them fail at
-# startup, four layers deep: the patrol's burst projection queries
-# `status=startup_failure&event=pull_request_target` (a server-side
-# event filter - the API itself drops an `issues`, `issue_comment` or
-# `pull_request` run before any client sees it), the scheduled-workflow
+# name is in EVENT_CALLER_WATCH_TABLE (patrol_lib.sh) - the seven
+# workflows (add-help-wanted, ai-fix, assignment-helper, copilot-dco,
+# feedback, greetings, label-helper) that fire on `issues`,
+# `issue_comment` and/or `pull_request` events and delegate their
+# entire job bodies to kubestellar/infra reusables at pinned SHA
+# 220beeeb, so no startup-failure detector this repository runs could
+# see them fail at startup, four layers deep: the patrol's burst
+# projection queries `status=startup_failure` with no `event=`
+# server-side filter and selects `.event == "pull_request_target"`
+# inside its --jq projection (an event filter - the API serves the
+# `issues`, `issue_comment` and `pull_request` runs and the projection
+# drops them), the scheduled-workflow
 # liveness table keys on `schedule:`-bearing files only (an
 # event-triggered workflow has no cadence to be late against), the
 # stuck-queued detector counts runs still `queued` (a startup_failure
@@ -34,13 +36,18 @@
 # sat in continuous `startup_failure` for 28.6 hours before a chance
 # agent audit found them (issue #355, filed at the exact minute of the
 # LAST failure); greetings' `pull_request_target`-event failures in
-# that window were the burst class the patrol exists for, its
-# `issues`-event failures - and every failure the five watched
-# workflows can ever produce - fell between all of the detectors.
-# The five watched workflows hold zero startup_failure runs ever
-# (verified 2026-12-17), which is when the detector should land,
-# before the first instance on these files - the same reasoning the
-# stuck-queued detector (#1308) and the liveness job (#1169) used.
+# that window were the burst class the patrol exists for, and its
+# `issues`-event failures fell between all of the detectors until
+# this table grew the dual-trigger correction (the mcp #1715 class
+# boundary: a workflow carrying pull_request_target AND a class
+# trigger is burst-covered for its pull_request_target runs only -
+# which is why greetings and ai-fix are in the table; the gap that
+# produced the class's own recorded incident was exactly this
+# exclusion). The five pure event callers held zero startup_failure
+# runs ever at the fold's landing (verified 2026-12-17), which is
+# when the detector should land, before the first instance on those
+# files - the same reasoning the stuck-queued detector (#1308) and
+# the liveness job (#1169) used.
 # One repository-wide runs query over the window with the watch
 # table's name filter riding in the --jq projection (the same split
 # the burst class uses; `?workflow_id=` would need one call per

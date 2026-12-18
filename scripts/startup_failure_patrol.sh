@@ -360,14 +360,18 @@
 #     kubestellar-mcp #1712 sibling class, this repository's
 #     instance): counts the window's startup_failure runs whose
 #     workflow name is in EVENT_CALLER_WATCH_TABLE (patrol_lib.sh)
-#     - the five workflows (add-help-wanted, assignment-helper,
-#     copilot-dco, feedback, label-helper) that fire on `issues`,
-#     `issue_comment` and `pull_request` events and delegate their
+#     - the seven workflows (add-help-wanted, ai-fix,
+#     assignment-helper, copilot-dco, feedback, greetings,
+#     label-helper) that fire on `issues`, `issue_comment` and/or
+#     `pull_request` events and delegate their
 #     entire job bodies to kubestellar/infra reusables at pinned
 #     SHA 220beeeb, so no startup-failure detector this repository
 #     runs can see them fail at startup (the four-layer blindness
-#     the fold records: the burst projection's server-side
-#     pull_request_target event filter, the liveness table's
+#     the fold records: the burst projection's --jq
+#     pull_request_target event select (its cover is event-scoped,
+#     not file-scoped - greetings and ai-fix are in the table
+#     because their issues-event runs fall through that select; the
+#     mcp #1715 class boundary), the liveness table's
 #     schedule-only keys, the stuck-queued detector's queued-only
 #     window, and the workflow_run arm's never-dispatched
 #     downstream runs). One repository-wide runs query over the

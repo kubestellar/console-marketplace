@@ -213,25 +213,40 @@ EVENT_CALLER_ACTION_VOCABULARY='none comment issue unknown query_error'
 #          keys on API names, the same split the burst class's
 #          server-side event filter established; `?workflow_id=`
 #          would need one call per watched workflow).
-# Why these five and not the pull_request_target callers (greetings,
-# ai-fix, copilot-automation) or the scheduled callers (stale,
-# scorecard): a `pull_request_target` trigger puts the workflow
-# inside the patrol's burst projection (PATROL_EVENT) and its
-# 26-hour window, so list-runs already counts it; a `schedule:`
-# trigger puts it inside the liveness job's WATCHED_SCHED
-# staleness set. These five fire on `issues`, `issue_comment` and
-# `pull_request` events only, so the burst projection drops them
-# (the API's server-side event filter) and the liveness table has no
-# cadence to read them against - the exact blindness the fold on
-# #1426 files. Pinned in BOTH directions by the drift suite
+# Why these seven and not the pure pull_request_target caller
+# (copilot-automation) or the scheduled callers (stale, scorecard):
+# a pull_request_target-ONLY trigger puts the workflow entirely
+# inside the patrol's burst projection (every run it can ever
+# produce is a pull_request_target run, which list-runs' --jq
+# select keeps), and a `schedule:` trigger puts it inside the
+# liveness job's WATCHED_SCHED staleness set. The burst projection's
+# cover is EVENT-scoped, not FILE-scoped: list-runs queries
+# `status=startup_failure` with no `event=` server-side filter and
+# selects `.event == "pull_request_target"` inside the --jq
+# projection, so a workflow that ALSO fires on `issues` (greetings,
+# ai-fix) has those runs dropped by the projection exactly like the
+# pure event callers - its pull_request_target cover is real for
+# those runs only (the mcp #1715 class boundary correction).
+# greetings and ai-fix are therefore in the table, and the drift
+# suite holds them there: the class's recorded instance IS
+# greetings' five `issues`-event runs (#355, 28.6 hours
+# undetected), so excluding the workflow that produced the incident
+# from the incident class's detector would be the gap re-opened one
+# file over. These seven fire on `issues`, `issue_comment` and/or
+# `pull_request` events, so the burst projection drops at least one
+# of their event types and the liveness table has no cadence to read
+# them against - the exact blindness the fold on #1426 files. Pinned
+# in BOTH directions by the drift suite
 # tests/event-caller-watch-table-drift.test.mjs: an entry whose file
-# or name no longer matches the workflow tree fails, and a sixth
+# or name no longer matches the workflow tree fails, and an eighth
 # event-triggered infra-delegating caller that no other detector
 # covers lands un-enumerated.
 EVENT_CALLER_WATCH_TABLE="add-help-wanted.yml|Add Help Wanted Label
+ai-fix.yml|AI Fix with Copilot
 assignment-helper.yml|Assignment Helper
 copilot-dco.yml|Copilot DCO
 feedback.yml|Feedback Wanted
+greetings.yml|Greetings
 label-helper.yml|Label Helper"
 
 # The watch table's name column as a jq JSON array literal, built
