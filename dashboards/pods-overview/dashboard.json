@@ -1,0 +1,38 @@
+{
+  "format": "kc-dashboard-v1",
+  "name": "Pods Overview",
+  "description": "Pod issues, health trend, top pods, warning events, and resource usage across clusters.",
+  "exported_at": "2026-03-30",
+  "cards": [
+    {
+      "id": "pod_issues",
+      "width": 6,
+      "height": 4
+    },
+    {
+      "id": "pod_health_trend",
+      "width": 6,
+      "height": 4
+    },
+    {
+      "id": "top_pods",
+      "width": 6,
+      "height": 4
+    },
+    {
+      "id": "warning_events",
+      "width": 6,
+      "height": 4
+    },
+    {
+      "id": "resource_usage",
+      "width": 6,
+      "height": 4
+    },
+    {
+      "id": "namespace_overview",
+      "width": 6,
+      "height": 4
+    }
+  ]
+}
