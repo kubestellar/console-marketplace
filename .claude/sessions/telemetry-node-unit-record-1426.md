@@ -25,7 +25,7 @@ failure path).
   `--tap-file`/stdin, `step_summary_io` writer for the Summary-tab table,
   the #1407 env-default guards on both `--status` (NODE_UNIT_STATUS) and
   `--job` (JOB), emit-before-exit contract.
-- `tests/test_node_unit_summary.py`: 28 tests, 100% line and branch
+- `tests/test_node_unit_summary.py`: 30 tests, 100% line and branch
   coverage on the script (verified with the ops venv's coverage 7.x).
 - `tests/node-unit-summary-drift.test.mjs`: 14 arms, both directions -
   the unwired state (the runbook keeps the not-yet wording while
@@ -63,3 +63,27 @@ gains `id: node-tests` and a `tee node-tap.log`, the summary step reads
 `steps.node-tests.outcome` and the TAP file. This lane's token cannot
 push workflow files; a workflows-capable lane applies the spec and flips
 the drift suite's wiring pins in the same change.
+
+## Follow-up: the #1455 review's residual crash (landed after PR #1455)
+
+PR #1455 (the scanner lane's fix set for the four review findings on
+#1454) left one same-class crash open, noted by the reviewer as a
+non-blocking line comment on `node_unit_summary.py:141`: an
+isdecimal-true digit run longer than CPython's default int-string
+conversion limit (4300 digits) still raised `ValueError: Exceeds the
+limit (4300 digits)` from `int()` before the record was emitted -
+reproduced on main `b2121bf` (`# tests` with 4301 digits: exit 1, zero
+stdout). The 2026-12-18 pass closed it on branch
+`telemetry/node-unit-huge-int-guard-1426`:
+
+- `MAX_COUNT_DIGITS = 4300` (the exact int() limit: 4300 converts, 4301
+  refuses) with the parse gate widened to
+  `value.isdecimal() and len(value) <= MAX_COUNT_DIGITS`.
+- Two unit arms: the overlong remainder (4301 digits) maps the leg to
+  `unknown` and still emits; the at-bound remainder (4300 digits) still
+  converts, keeping the bound honest as int()'s own limit rather than an
+  arbitrary smaller number.
+- The runbook's polarity bullet now names the unconvertible-count class
+  (non-digit, lookalike, past-the-limit) and the
+  `Node-arm Verification` count moves 28 to 30 (the drift suite derives
+  it from the file).

@@ -100,6 +100,17 @@ TAP_COUNT_KEYS = {
     "skipped": "tests_skipped",
 }
 
+# The longest decimal string the parser will convert with int(). CPython's
+# default integer-string-conversion limit is 4300 digits (int() accepts
+# exactly that many and refuses 4301), so an isdecimal-true remainder
+# longer than this bound would raise ValueError from int()
+# (crash-before-emit, the #1455 review's residual case). The bound is a
+# sanity ceiling, not a meaningful count: node's own summary counts are
+# three digits, so any remainder anywhere near the bound is a corrupt or
+# adversarial log whose leg must read unknown, never a crash and never a
+# fabricated integer.
+MAX_COUNT_DIGITS = 4300
+
 # The job leg this record describes. Kept a closed vocabulary of one so the
 # record names which arm of the workflow produced it (the family's --job
 # shape) without admitting arms no workflow carries.
@@ -137,7 +148,18 @@ def parse_tap_counts(tap_text: str) -> dict[str, int | str]:
                 # digits, so a lookalike leaves the leg at its unknown
                 # default like any other non-count remainder (a comment,
                 # not a summary line).
-                if value.isdecimal():
+                #
+                # The length bound is the same class of guard: CPython
+                # caps int() string conversion at 4300 digits by default
+                # (sys.set_int_max_str_digits), so an isdecimal-true
+                # remainder longer than that still raises ValueError from
+                # int() - the third crash-before-emit shape, found by the
+                # #1455 review. No real node count can approach the bound
+                # (the whole suite is hundreds of tests), so an over-long
+                # digit run is a corrupt or adversarial log, and the leg
+                # reads unknown - the same honest-unmeasured verdict as
+                # every other non-count remainder.
+                if value.isdecimal() and len(value) <= MAX_COUNT_DIGITS:
                     counts[leg] = int(value)
     return counts
 
