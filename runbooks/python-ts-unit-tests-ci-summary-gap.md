@@ -397,8 +397,11 @@ Notes for the applying lane:
 
 - Local run against a captured TAP: `python3 scripts/node_unit_summary.py
   --status pass < node-tap.log` emits the four count legs as integers; an
-  empty input emits `unknown` on every count leg (never `0`) and exits 1.
-- Unit tests: `tests/test_node_unit_summary.py` (26 tests, 100% line and
+  empty input emits `unknown` on every count leg (never `0`), and with no
+  `--status` (the `unknown` default) exits 1 - a `--status pass` run exits
+  0 whatever the count legs carry, since the exit contract carries the
+  status verdict, not the counts.
+- Unit tests: `tests/test_node_unit_summary.py` (28 tests, 100% line and
   branch coverage on the script), part of the repo's `--fail-under=100`
   gate.
 - Drift pins: `tests/node-unit-summary-drift.test.mjs` holds the script,
