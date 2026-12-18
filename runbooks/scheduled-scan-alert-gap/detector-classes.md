@@ -1106,9 +1106,8 @@ from the step's outputs with the `|| 'unknown'` outcome mapping.
 the SLO row and the README row to the wired state in both
 directions, the same shape the stuck-queued wiring pins hold.
 
-**Recovery half (script half landed, issue
-[#1446](https://github.com/kubestellar/console-marketplace/issues/1446);
-the workflow half waits on a workflows-permission lane or a human).**
+**Recovery half (both halves landed, issue
+[#1446](https://github.com/kubestellar/console-marketplace/issues/1446)).**
 The alarm step above fires only on a detected window, so on a clean
 window the open tracker would wait forever for the all-clear its own
 close condition names - the exact gap the burst arm's `Comment clean
@@ -1119,8 +1118,14 @@ this class: it is gated on the *burst* window's `run_count`, searches
 the *burst* dedup title, and renders the burst `CLEAN_WINDOW_HEADING`
 (`## Clean window: pull_request_target startup_failure burst`) - a
 maintainer closing this tracker on that comment would close it on
-evidence about a different class. The landed script half is the
-`event-caller-clean-window-body` mode of
+evidence about a different class. The all-clear is now wired: the
+`Comment clean event-caller window` step in
+`startup-failure-patrol.yml` sits immediately after the alarm step,
+gated on the measured clean window
+(`steps.event-caller.outputs.count == '0'`, never a bare outcome - the
+alarm step exits 0 on both clean and detected windows), reuses the
+tested `select-tracker` mode to find the open tracker, and delegates
+body rendering to the `event-caller-clean-window-body` mode of
 `scripts/startup_failure_patrol.sh`: it renders this class's all-clear
 body (the class-specific heading above, the repository, the window -
 `EVENT_CALLER_WINDOW_HOURS`, the arm's own constant, never the burst
@@ -1132,13 +1137,13 @@ human act. Its regression section lives in
 `scripts/patrol-suite/event-caller-clean-window-body.test.sh` (the
 heading is pinned to never be the burst heading), the mode-registry
 derivation gate holds its three lockstep sites, and
-`tests/event-caller-clean-window-drift.test.mjs` holds the by-hand
-state of this paragraph and the triage step's note: while no executed
-line of `startup-failure-patrol.yml` invokes the mode, these lines
-must keep saying the all-clear is by hand; once the `Comment clean
-event-caller window` step lands, the same test forces this paragraph,
-the triage note and the drift arm to flip together (the both-directions
-shape every wiring pin in this runbook carries).
+`tests/event-caller-clean-window-drift.test.mjs` holds the wired
+state of this paragraph and the triage step's note in both
+directions: while the workflow step invokes the mode, the by-hand
+caveat must stay gone; if the step ever stops invoking it, the same
+test forces this paragraph and the triage note back to the by-hand
+state (the both-directions shape every wiring pin in this runbook
+carries).
 
 ### Detecting it manually
 
@@ -1173,18 +1178,19 @@ gh api "repos/kubestellar/console-marketplace/actions/runs?status=startup_failur
 3. Fix the caller (bump the pin to a ref where the callee exists,
    or inline the job the way #356 did for greetings), then let the
    next patrol run measure the clean window. The tracker's close
-   follows the same all-clear contract the burst trackers carry, with
-   one difference as of [issue
+   follows the same all-clear contract the burst trackers carry, now
+   wired end to end by [issue
    #1446](https://github.com/kubestellar/console-marketplace/issues/1446)'s
-   script half: **the all-clear is posted by hand until the workflow
-   half lands.** The alarm step above fires only on a detected window,
-   and the patrol's only all-clear step (`Comment clean window on open
-   tracker`) is gated on the *burst* window's count and renders
-   burst-specific text, so it can neither select this tracker nor
-   attest this class's window. Post the all-clear by hand on the open
-   tracker once a patrol run's record reads
-   `event_caller_status: clean` (or the mode below reads
-   `run_count=0, status=clean`):
+   two halves: **the `Comment clean event-caller window` step posts
+   the all-clear on the patrol's cron whenever the measured window is
+   clean** (`steps.event-caller.outputs.count == '0'`). The alarm step
+   fires only on a detected window, and the burst all-clear step
+   (`Comment clean window on open tracker`) is gated on the *burst*
+   window's count and renders burst-specific text, so it can neither
+   select this tracker nor attest this class's window. Between patrol
+   runs, the all-clear can still be posted by hand on the open tracker
+   once a patrol run's record reads `event_caller_status: clean` (or
+   the mode below reads `run_count=0, status=clean`):
 
    ```bash
    REPOSITORY=kubestellar/console-marketplace \
@@ -1193,10 +1199,7 @@ gh api "repos/kubestellar/console-marketplace/actions/runs?status=startup_failur
 
    renders the comment body (the class-specific heading, the window,
    the human-closes rule); a maintainer closes the tracker with that
-   comment as the evidence. The step's workflow half - a `Comment
-   clean event-caller window` step invoking this mode on the patrol's
-   cron - is specified in [issue
-   #1446](https://github.com/kubestellar/console-marketplace/issues/1446)
-   for a workflows-permission lane or a human, and
+   comment as the evidence. The workflow step invokes this same mode
+   with `PATROL_RUN_URL` set, and
    `tests/event-caller-clean-window-drift.test.mjs` holds this
    paragraph to whichever state is true.
