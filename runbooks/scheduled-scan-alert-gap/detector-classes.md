@@ -955,20 +955,30 @@ class scopes to runs that never concluded. The hole between all
 three: **an event-triggered workflow that delegates its entire job
 body to a `kubestellar/infra` reusable and concludes
 `startup_failure`** on an `issues`, `issue_comment` or
-`pull_request` event. Five workflows in this repository have exactly
+`pull_request` event. Seven workflows in this repository have exactly
 that shape - `add-help-wanted.yml` ("Add Help Wanted Label"),
-`assignment-helper.yml` ("Assignment Helper"), `copilot-dco.yml`
-("Copilot DCO"), `feedback.yml` ("Feedback Wanted") and
-`label-helper.yml` ("Label Helper"), all delegating to reusables at
-pinned SHA `220beeeb` - and no startup-failure detector this
+`ai-fix.yml` ("AI Fix with Copilot"), `assignment-helper.yml`
+("Assignment Helper"), `copilot-dco.yml` ("Copilot DCO"),
+`feedback.yml` ("Feedback Wanted"), `greetings.yml` ("Greetings")
+and `label-helper.yml` ("Label Helper"), all delegating to reusables
+at pinned SHA `220beeeb` - and no startup-failure detector this
 repository ran could see any of them fail at startup, four layers
 deep:
 
 1. **The patrol's burst projection.** `list-runs` queries
-   `status=startup_failure` with the `PATROL_EVENT =
-   'pull_request_target'` filter (a server-side event filter - the
-   API itself drops an `issues`, `issue_comment` or `pull_request`
-   run before any client sees it).
+   `status=startup_failure` with no `event=` server-side filter and
+   selects `.event == "pull_request_target"` inside its `--jq`
+   projection, so an `issues`, `issue_comment` or `pull_request`
+   run is dropped by the projection before the alarm branch sees
+   it. That select is EVENT-scoped, not file-scoped: a workflow that
+   also carries a `pull_request_target` trigger (greetings, ai-fix)
+   has its non-`pull_request_target` runs dropped exactly like the
+   pure event callers - which is why both dual-trigger workflows
+   are watch-table members (the mcp #1715 class boundary
+   correction; the fold's first cut excluded any file carrying a
+   `pull_request_target` trigger and thereby left the class's own
+   recorded instance, greetings, outside the detector that was
+   built for it).
 2. **The scheduled-workflow liveness table.** `WATCHED_SCHED` keys
    on `schedule:`-bearing files only; an event-triggered workflow
    has no cadence to go stale against.
@@ -996,12 +1006,15 @@ was filed at 21:59:03Z - the exact minute of the *last* failure,
 by any detector; the fix
 [#356](https://github.com/kubestellar/console-marketplace/issues/356)
 inlined the greeting job (the reusable call was later restored at
-the bumped pin `220beeeb` the five files now share). Greetings'
+the bumped pin `220beeeb` the watched files now share). Greetings'
 `pull_request_target`-event failures in that window were the burst
 class the patrol exists for; its `issues`-event failures - and
-every failure the five watched workflows above can ever produce -
+every failure the five pure event callers above can ever produce -
 fell between all of the detectors, and still did until this class's
-detector landed.
+detector landed. Greetings' own `issues`-event runs stayed outside
+the detector too until the watch table grew the dual-trigger
+correction above, because the fold's first class boundary excluded
+the whole file for carrying a `pull_request_target` trigger.
 
 The failure mode is structural, not historical: all five delegate
 their entire job body to `kubestellar/infra` reusables at pinned
@@ -1014,12 +1027,18 @@ silent everywhere else, and the only detection a human or agent
 happening to query run conclusions - the #355 filing took 28.6
 hours of that luck.
 
-Verified 2026-12-17: the five workflows hold zero `startup_failure`
-runs ever and their newest runs are `success`/`skipped` - which is
+Verified 2026-12-17: the five pure event callers hold zero
+`startup_failure` runs ever and their newest runs are
+`success`/`skipped` - which is
 when the detector should land, before the first instance on these
 files, the same reasoning the stuck-queued detector (#1308), the
 liveness job (#1169) and the merged-fork-unvalidated detector (the
-fold on #1109) used. This is the console-marketplace port of the
+fold on #1109) used. The two dual-trigger members are the opposite
+case: greetings' five `issues`-event runs ARE the class's recorded
+instance (#355), and ai-fix's 100 `startup_failure` runs on record
+are all `pull_request_target`-event ones the burst projection
+counts - the table covers both so the next `issues`-event failure
+on either file is detected rather than excluded by trigger shape. This is the console-marketplace port of the
 org-wide class filed as console-kb #4311, kubestellar/console
 #26039, kubestellar/kubestellar-mcp #1712 and homebrew-tap #1108.
 
@@ -1029,8 +1048,10 @@ merged kubestellar-mcp #1714 / console-kb #4312 /
 console #26050 siblings): counts the window's `startup_failure`
 runs whose workflow name is in the script's
 `EVENT_CALLER_WATCH_TABLE` (scripts/patrol-modes/patrol_lib.sh; the
-five `file|name` rows, name column keyed on the Actions API's
-reported workflow name), over `EVENT_CALLER_WINDOW_HOURS` (default
+seven `file|name` rows - the five pure event callers plus the two
+dual-trigger callers whose `issues`-event runs the burst
+projection's event-scoped select drops; name column keyed on the
+Actions API's reported workflow name), over `EVENT_CALLER_WINDOW_HOURS` (default
 26, the one-daily-slot-plus-slack shape) with BOTH window ends
 bounded server-side (`created=<since>..<until>` - an open-ended
 `..*` page serves the repository's *newest* matching runs, which
@@ -1050,9 +1071,13 @@ caller) and exits 1 on a failed or unparsable query, a malformed
 page-cap-exhausted walk - a dead query can never read as a clean
 window. The watch table is pinned in both directions by
 `tests/event-caller-watch-table-drift.test.mjs`: an entry whose file
-or name no longer matches the workflow tree fails, and a sixth
+or name no longer matches the workflow tree fails, an eighth
 event-triggered infra-delegating caller that no other detector
-covers lands un-enumerated. The thirteen-case regression section
+covers lands un-enumerated, and the two dual-trigger members are
+held in the table by their own pin (a re-application of the
+file-scoped pull_request_target exclusion fails the suite, so the
+class's recorded instance cannot be excluded from its own detector
+again). The thirteen-case regression section
 (`scripts/patrol-suite/event-caller-failure-count.test.sh`, sourced
 by the flat suite) pins the query shape, the polarity, both refusal
 shapes and both page-cap arms.
@@ -1093,7 +1118,7 @@ reads:
 
 ```bash
 gh api "repos/kubestellar/console-marketplace/actions/runs?status=startup_failure&created=<since>..<until>&per_page=100" \
-  --jq '.workflow_runs[] | select(.name as $n | ["Add Help Wanted Label","Assignment Helper","Copilot DCO","Feedback Wanted","Label Helper"] | index($n)) | [.id, .name, .created_at, .html_url] | @tsv'
+  --jq '.workflow_runs[] | select(.name as $n | ["Add Help Wanted Label","AI Fix with Copilot","Assignment Helper","Copilot DCO","Feedback Wanted","Greetings","Label Helper"] | index($n)) | [.id, .name, .created_at, .html_url] | @tsv'
 ```
 
 ### Triage
