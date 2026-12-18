@@ -129,6 +129,40 @@ treat `Refs #N` as the only correct citation shape, and verify with
 relay has not rewritten it (the same re-check the collateral-close class
 below mandates, for the same reason).
 
+**First live firing (2026-12-18, PR #1450 / auto-filed issue #1449): the
+guard caught the relay-rewrite vector the rule's own drafting re-check
+cannot reach.** The fix PR for the #1448 merged-without-validation red
+carried the rule's exact citation discipline - its submitted body cited the
+auto-filed issue with `Refs #1449` and its head commit message ended with a
+`Refs #1449` line naming the close-on-recovery job as the owner - and the
+opening relay nonetheless rewrote the body's citation into a closing keyword
+(the `hive:issue-link-fixed` marker, the same rewrite vector the
+collateral-close class below records for the tracker contracts), prow's
+12:28:22Z merge closed #1449 two seconds later, and the run-state guard in
+`tests/workflow-failure-fix-pr-citation.test.mjs` failed the next
+`push`-to-`main` run (50295299453, started 12:28:25Z, one second after the
+merge; test 358 of 421, the suite's only failure) with the recovery command
+in the failure message itself. Two facts this firing adds to the #1396
+measurement:
+
+1. The drafting re-check ("verify with `gh pr view N --json
+   closingIssuesReferences` before merge") is not sufficient even when a
+   lane runs it correctly at drafting time, because the rewrite happens at
+   PR-open and can land after the last check window. PR #1450 was opened
+   09:53:52Z with the rewrite already in the live body, and its authoring
+   lane's post-open re-check window (the PR's CI runs) had closed before
+   any re-read. The recoverable shape is the re-check at REVIEW time: a
+   reviewer or verifying lane reading `closingIssuesReferences` on an open
+   fix PR for a monitor-filed red sees the rewrite and can edit the body
+   back to `Refs` before the merge (which is how this firing was recovered:
+   the body was restored to its submitted shape and the link cleared).
+2. The guard's failure message names the full recovery: reopen the issue
+   and let the recovery-close job close it on the green run. Measured on
+   this firing: the reopen at 13:03:04Z, the body restored to `Refs`, the
+   link cleared (`closingIssuesReferences` empty), and the suite green on
+   the very next local run - 421/421 - with no code change anywhere in the
+   recovery. The red was the state, not the tree.
+
 ## Failure Class: Closing-Keyword Collateral Close (2026-12-07, #1163)
 
 `Validator Unit Tests` can fail on `main` with no code defect at all: a
