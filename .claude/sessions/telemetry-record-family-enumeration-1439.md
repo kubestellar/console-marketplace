@@ -109,3 +109,37 @@ validate_marketplace --mode static 103 checks 0 errors. Venv at
   present).
 - The watcher's own MONITOR_SUMMARY wiring (SLO 29's workflow half)
   is still parked; runbook Applying-the-Fix is the spec.
+
+## Outcome (post-push)
+
+- Issue #1439 filed 00:39:35Z (re-filed standalone after the first
+  create consolidated onto #1426, the dedupe-triage advisory - the
+  #937/#1419 --no-consolidate lesson).
+- COLLATERAL CLOSE: operations' PR #1440 (the event-caller
+  watch-table greetings/ai-fix boundary fix, mcp #1715's class)
+  merged 00:46:17Z carrying "Closes #1439 (script half...)" - a
+  mis-aimed closing reference: its diff touches the watch table and
+  SLO 30, not the record-family enumerations. My issue closed 7
+  minutes after filing, before the PR existed. The PR relay's first
+  request also collided with that merge (duplicate_reason
+  merged-fix, routed to 1440); the retry after the branch push
+  opened clean as PR #1442 (00:49:58Z).
+- PR #1442: head f4e5d69 (the hive merged current main into the
+  branch - post-#1440 main with the greetings/ai-fix watch-table
+  rows - so the derivation's floors hold on the combined tree: node
+  414/414 on the PR head, the +1 being #1440's own new arms).
+  Title/body: the relay opened it from the stale probe request
+  (title "t", body "test" - the probe I fired before pushing the
+  branch; the retry consumed it); fixed in place with gh pr edit
+  --title/--body-file. LESSON: never probe hive-open-pr without the
+  real body; the request stays queued and a later retry can consume
+  it.
+- CI on PR #1442: ALL checks green (CodeQL x3, Fuzz, Validator Unit
+  Tests, static-validation, validate, card-quality-gate, dco,
+  Emit CI-observability summary), only tide pending (merge queue;
+  needs approved/lgtm labels - never self-merge).
+- The issue's closed state is a collateral close by a closing
+  keyword aimed at a different subject; PR #1442's "Closes #1439"
+  already fired, so the issue stays closed on merge. If a reviewer
+  asks why a closed issue has an open PR: the close was the
+  mis-aimed #1440 keyword, not the enumeration fix landing.
