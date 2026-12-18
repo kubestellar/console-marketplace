@@ -89,6 +89,15 @@
       "type": "dashboard"
     }
   ],
+  "dashboards": [
+    {
+      "id": "pods-overview",
+      "type": "dashboard",
+      "name": "Pods Overview",
+      "description": "Pod issues, health trend, top pods, warning events, and resource usage across clusters.",
+      "path": "dashboards/pods-overview/dashboard.json"
+    }
+  ],
   "presets": [
     {
       "id": "pod-health-monitor",
