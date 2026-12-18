@@ -547,6 +547,34 @@ aspirational, already-healthy state:
   dual-trigger workflow's `pull_request_target` runs only, so its
   file-scoped exclusion was over-broad).
 
+- **The record family's shared enumerations are now tree-derived**
+  (issue
+  [#1439](https://github.com/kubestellar/console-marketplace/issues/1439),
+  2026-12-17): the auto-qa runbook's "every other workflow in this repo
+  already has" completeness claim - the one sentence that states what
+  records a run's log can carry - had named 8 of the 17 record families
+  the tree emits, omitting every record that landed after its last
+  clause (`LINT_SUMMARY` Dec 15, `SCAN_SUMMARY` Dec 16,
+  `MONITOR_SUMMARY` Dec 17) and every record the patrol workflow itself
+  emits (`STARTUP_FAILURE_PATROL_SUMMARY`,
+  `BURST_TRACKER_CLOSE_AUDIT_SUMMARY`, `SCHEDULED_LIVENESS_SUMMARY`,
+  `FUNNEL_SUMMARY`, `BADGE_RATCHET_SUMMARY`) - the #1419 omission class
+  (it omitted `CARD_TEST_COVERAGE_SUMMARY` then) re-opened family-wide,
+  because the per-record drift suites each pin only their own member's
+  presence and nothing derived the enumeration from the tree. The same
+  finding's second half: the monitor runbook's watched-set sentence
+  named `LINT_SUMMARY` - whose `actionlint.yml`/`shellcheck.yml` are
+  `pull_request`-gated and so can never sit on a `workflow_run` watch
+  list - while omitting the watched `FUZZ_SUMMARY` and
+  `REGISTRY_DRIFT_SUMMARY`. Both enumerations are now held to
+  derivations in both directions by
+  `tests/record-family-enumeration-drift.test.mjs`: the record
+  inventory from the emitting sites (`SUMMARY_PREFIX` constants,
+  f-string/printf/echo emitters, the one inline workflow step), the
+  watched set from `workflow-failure-issue.yml`'s own watch list, so a
+  record that lands without its enumeration line reddens the causing
+  PR and a name the tree cannot produce reddens the doc edit.
+
 ## Reviewing These SLOs
 
 Re-check this table whenever:

@@ -53,12 +53,27 @@ monitor failure since landing, per SLO 11's not-yet-observed note), so when
 it fires for the first time its filing action would be readable only from
 the same free-text shape.
 
-Every workflow the monitor watches now emits a record (`SCAN_SUMMARY` for
-codeql/scorecard/stale - SLO 25, `LINT_SUMMARY` - SLO 24, `AUTO_QA_SUMMARY` -
-SLO 16, `PYTHON_UNIT_TESTS_SUMMARY` / `TS_UNIT_TESTS_SUMMARY` - SLO 9,
-`RENDER_SMOKE_SUMMARY` - SLO 15, `STARTUP_FAILURE_PATROL_SUMMARY` from the
-patrol it watches); the monitor pair itself - the mechanism behind those
-SLOs - was the last alert-layer surface with nothing.
+Every workflow the monitor watches now emits a record (`FUZZ_SUMMARY` from
+JSON Fuzzing - SLO 7, `SCAN_SUMMARY` for codeql/scorecard/stale - SLO 25,
+`AUTO_QA_SUMMARY` - SLO 16, plus the nightly scan's own
+`MARKETPLACE_QUALITY_SUMMARY` - SLO 28, `PYTHON_UNIT_TESTS_SUMMARY` /
+`TS_UNIT_TESTS_SUMMARY` - SLO 9, `RENDER_SMOKE_SUMMARY` - SLO 15,
+`REGISTRY_DRIFT_SUMMARY` - SLO 17, and
+`STARTUP_FAILURE_PATROL_SUMMARY` from the patrol it watches); the monitor
+pair itself - the mechanism behind those
+SLOs - was the last alert-layer surface with nothing. (The watched set
+named here is derived from `workflow-failure-issue.yml`'s own
+`workflow_run.workflows:` list and held to it in both directions by
+[`tests/record-family-enumeration-drift.test.mjs`](../tests/record-family-enumeration-drift.test.mjs),
+issue
+[#1439](https://github.com/kubestellar/console-marketplace/issues/1439):
+the sentence previously named `LINT_SUMMARY`, whose workflows -
+`actionlint.yml` / `shellcheck.yml` - are `pull_request`-gated and so
+cannot appear on a `workflow_run` watch list at all, while omitting
+`FUZZ_SUMMARY` and `REGISTRY_DRIFT_SUMMARY`, both watched. The one
+watched workflow with no record of its own is the watcher
+(`Workflow Failure Watcher`, SLO 11's mutual-watch half), which is this
+runbook's own subject.)
 
 ## Current Status
 

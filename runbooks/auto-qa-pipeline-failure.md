@@ -126,11 +126,29 @@ and
 `console-registry-drift.yml` step calls `scripts/registry_drift_summary.py`;
 its tracker chain #1089 → #1112 → #1110 → #1158 each closed on a different
 pushable half while the wiring stayed parked, until a workflows-permission
-lane landed it); `marketplace-auto-qa.yml` was
+lane landed it); the lint pair's `LINT_SUMMARY:` (SLO 24, both
+`actionlint.yml` and `shellcheck.yml` carry the summary step), the scan
+trio's `SCAN_SUMMARY:` (SLO 25, codeql/scorecard/stale), the failure
+monitor pair's `MONITOR_SUMMARY:` (SLO 29, script half landed; the
+workflow half is parked for a workflows-permission lane in
+[`monitor-ci-summary-gap.md`](./monitor-ci-summary-gap.md)), and the
+patrol workflow's own four records: `STARTUP_FAILURE_PATROL_SUMMARY:`
+(the patrol job's outcome record, SLO 12),
+`BURST_TRACKER_CLOSE_AUDIT_SUMMARY:` (its audit step),
+`SCHEDULED_LIVENESS_SUMMARY:` (its liveness job, SLO 18) and
+`FUNNEL_SUMMARY:` (its funnel job, SLO 26), plus `BADGE_RATCHET_SUMMARY:`
+from its badge-ratchet step; `marketplace-auto-qa.yml` was
 the last one without it (tracked as issue [#1110](https://github.com/kubestellar/console-marketplace/issues/1110)'s folded
 telemetry variant at the time, landed with its script half; no workflow edit was
 needed because the scan step already calls the script). The contract is
-pinned by [`tests/auto-qa-summary-drift.test.mjs`](../tests/auto-qa-summary-drift.test.mjs).
+pinned by [`tests/auto-qa-summary-drift.test.mjs`](../tests/auto-qa-summary-drift.test.mjs),
+and the enumeration above is held to the tree's actual record inventory
+(both directions) by
+[`tests/record-family-enumeration-drift.test.mjs`](../tests/record-family-enumeration-drift.test.mjs)
+(issue
+[#1439](https://github.com/kubestellar/console-marketplace/issues/1439),
+the #1419 omission class closed at the family level: a record that lands
+without a line here reddens the causing PR).
 
 ## The category maps and the raw-slug fallback
 
