@@ -222,7 +222,7 @@
     "category": "Category",
     "updated": "Updated",
     "ago": "ago",
-    "searchPlaceholder": "Search Kubeflow resources\u2026",
+    "searchPlaceholder": "Search Kubeflow resources…",
     "filterByResource": "Filter by resource type",
     "totalResources": "total Kubeflow resources",
     "activeResources": "active resources",
@@ -365,10 +365,10 @@
     "notInstalledHint": "No OpenYurt controller pods found. Deploy OpenYurt to enable edge computing features.",
     "fetchError": "Failed to fetch OpenYurt status",
     "fetchError_pods": "Failed to fetch OpenYurt pods.",
-    "fetchError_nodepools": "Failed to list nodepools.apps.openyurt.io \u2014 check RBAC.",
-    "fetchError_gateways": "Failed to list gateways.raven.openyurt.io \u2014 check RBAC.",
+    "fetchError_nodepools": "Failed to list nodepools.apps.openyurt.io — check RBAC.",
+    "fetchError_gateways": "Failed to list gateways.raven.openyurt.io — check RBAC.",
     "demoBadge": "Demo",
-    "demoBadgeHint": "Showing demo data \u2014 live backend unavailable",
+    "demoBadgeHint": "Showing demo data — live backend unavailable",
     "controllerPods": "pods",
     "totalNodes": "Nodes",
     "edgePools": "Edge Pools",
@@ -376,7 +376,7 @@
     "gateways": "Gateways",
     "nodes": "nodes",
     "autonomous": "Autonomous",
-    "searchPlaceholder": "Search node pools\u2026",
+    "searchPlaceholder": "Search node pools…",
     "noNodePools": "Controller running",
     "noNodePoolsHint": "NodePool data requires the OpenYurt CRD API.",
     "noSearchResults": "No node pools match your search.",
@@ -469,5 +469,13 @@
   "upgrade_status": {
     "title": "Upgrade Status",
     "description": "Cluster and node upgrade progress"
+  },
+  "pod_health_trend": {
+    "title": "Pod Health Trend",
+    "description": "Pod health and restart trend over time"
+  },
+  "namespace_overview": {
+    "title": "Namespace Overview",
+    "description": "Pod and workload counts per namespace"
   }
 }
