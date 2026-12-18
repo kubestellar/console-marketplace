@@ -269,3 +269,139 @@ index e54d6b4..c93fb6e 100644
 - Temporarily reintroducing a failing test causes the final summary step to
   `exit 1` with `overall_status: fail` and a non-zero failed count, rather than the
   job failing silently with only raw pytest/vitest output to inspect.
+
+## The node arm's own record (`NODE_UNIT_TESTS_SUMMARY`) - the last measurement surface with no record
+
+The two sides above closed SLO 9 for the pytest arm (via `conftest.py`) and
+the TypeScript workflow (via its summary step). The node arm of
+`python-unit-tests.yml` - the "Run node unit tests with coverage" step - was
+the remaining hole: it runs the repository's entire Node test suite
+(43 `tests/*.test.mjs` files, 421 tests on main at the filing) at a hard
+100% lines/branches/functions coverage gate, and it is the only CI step that
+runs them (pytest does not collect `.mjs`, per the step's own comment).
+A run of that step left no bounded, machine-readable record: no `*_SUMMARY:`
+line, no `$GITHUB_STEP_SUMMARY` entry, no script behind it - only node's
+TAP free text (`# tests 421` / `# pass 420` / `# fail 1`).
+
+Verified live on 2026-12-18:
+
+- Green main run
+  [50256932539](https://github.com/kubestellar/console-marketplace/actions/runs/50256932539)
+  (08:27Z): exactly one structured line in the whole run log - the pytest
+  `PYTHON_UNIT_TESTS_SUMMARY` from `conftest.py`. The node step's 421
+  passing tests leave zero.
+- Red main run
+  [50295452149](https://github.com/kubestellar/console-marketplace/actions/runs/50295452149)
+  (12:29Z): the step's `# fail 1` existed only as TAP free text; the pytest
+  half never ran (its step is skipped after the node step fails), so the
+  run's only summary record never appeared on the exact runs where a record
+  matters most - the failure path.
+
+### Current Status
+
+> **The script half has landed** (the telemetry finding folded into the
+> triage tracker): [`scripts/node_unit_summary.py`](../scripts/node_unit_summary.py)
+> computes the record, is unit-tested in
+> [`tests/test_node_unit_summary.py`](../tests/test_node_unit_summary.py) at
+> the repo's 100% coverage gate, and is pinned by
+> [`tests/node-unit-summary-drift.test.mjs`](../tests/node-unit-summary-drift.test.mjs).
+>
+> **the node arm's workflow half is not yet wired.**
+> `python-unit-tests.yml` does not invoke the script yet (a
+> workflows-capable lane must land the Applying-the-Fix step text below),
+> so no run of the node step emits the `NODE_UNIT_TESTS_SUMMARY:` record;
+> the manual command below is the only way to get one, and the drift
+> suite's wiring pins keep this wording anchored until the step lands. The
+> record can still be run by hand from any TAP capture:
+>
+> ```bash
+> python3 scripts/node_unit_summary.py --status pass < node-tap.log
+> python3 scripts/node_unit_summary.py --status fail --tap-file node-tap.log
+> ```
+
+### What the record contains
+
+A single-line `NODE_UNIT_TESTS_SUMMARY: {...}` JSON record with fixed keys
+only:
+
+| Key | Meaning |
+|---|---|
+| `job` | `node-unit` - the workflow arm the record describes (the only arm this record covers; the pytest arm has its own record through `conftest.py`) |
+| `status` | The step's outcome: `pass` / `fail` / `unknown` (from `--status` / `NODE_UNIT_STATUS`; absent or typo'd values never map to `pass` - the env default is re-validated the same way `lint_summary.py` re-validates `JOB_STATUS`) |
+| `tests_total` | Node's own `# tests` summary count, parsed from the step's TAP text; `unknown` when the line is absent |
+| `tests_passed` | Node's own `# pass` count, same terms |
+| `tests_failed` | Node's own `# fail` count, same terms |
+| `tests_skipped` | Node's own `# skipped` count, same terms |
+| `overall_status` | Mirrors `status`: the one-word verdict for log readers |
+
+Polarity rules the record carries (the convention every sibling record
+already encodes - an absent measurement must never read as a clean window):
+
+- `status` comes from the caller-supplied step outcome only; unknown/absent
+  maps to the literal `unknown`, never `pass`.
+- Each count leg comes from the step's own TAP summary lines and nothing
+  else - the script never re-runs the suite, so the record can never
+  disagree with the step's real output. A TAP input with no such line (or
+  an unreadable file) maps that leg to the literal `unknown`, never `0`: a
+  missing measurement must not read as a measured clean zero-count run.
+- The record is emitted before the exit status carries the verdict
+  (emit-before-exit, the `patrol-summary` contract), so a failing or
+  unmeasured step still leaves the grep-able line.
+- Exit status: 0 on `pass`, 1 on `fail` and on `unknown` (an unmeasured leg
+  must not read as a green step in the exit contract either; the workflow
+  caller always passes a real outcome, so the arm is the drift guard).
+
+No exporter, metrics backend, or external data flow is added: stdout /
+`$GITHUB_STEP_SUMMARY` only.
+
+### Applying the Fix (workflow wiring - pending a workflows-capable lane)
+
+The wiring act is one `if: always()` step after the node step in
+`.github/workflows/python-unit-tests.yml`, feeding the step's real outcome
+and its own TAP output so the record can never disagree with the run. The
+node step needs `id: node-tests` and a TAP capture added to its invocation
+(the `tee` preserves the console output the step already prints):
+
+```yaml
+      - name: Run node unit tests with coverage
+        id: node-tests
+        run: |
+          set +e
+          node --experimental-test-coverage --test-coverage-include='scripts/**' --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test 'tests/**/*.test.mjs' 2>&1 | tee node-tap.log
+          NODE_EXIT=${PIPESTATUS[0]}
+          set -e
+          exit "$NODE_EXIT"
+
+      - name: Node unit test observability summary
+        if: always()
+        run: python3 scripts/node_unit_summary.py --status "${{ steps.node-tests.outcome == 'success' && 'pass' || 'fail' }}" --tap-file node-tap.log
+```
+
+The summary step reads `steps.node-tests.outcome` (never a bare `success()`,
+so a red node run records `fail` rather than being skipped) and the TAP file
+the node step itself wrote, so the counts are the step's real counts. The
+step needs no new permissions (`contents: read` already covers the job).
+
+Notes for the applying lane:
+
+- `check_workflow_paths.py` (the workflow-paths gate) holds: the workflow's
+  `paths:` filters already name `scripts/**` adjacent entries for the
+  summary scripts the validators read, so the new script's edit path is
+  covered; verify the gate's run after landing.
+- The drift pins in `tests/node-unit-summary-drift.test.mjs` flip with the
+  wiring in the same PR (this runbook's Current Status, SLO 9's mechanism
+  column, and the README row go together - the both-directions shape the
+  lint and monitor wiring-drift suites established).
+
+### Node-arm Verification
+
+- Local run against a captured TAP: `python3 scripts/node_unit_summary.py
+  --status pass < node-tap.log` emits the four count legs as integers; an
+  empty input emits `unknown` on every count leg (never `0`) and exits 1.
+- Unit tests: `tests/test_node_unit_summary.py` (26 tests, 100% line and
+  branch coverage on the script), part of the repo's `--fail-under=100`
+  gate.
+- Drift pins: `tests/node-unit-summary-drift.test.mjs` holds the script,
+  this runbook, SLO 9, the README row and the workflow's wiring state
+  together in both directions, including the unwired state this change
+  ships in.
