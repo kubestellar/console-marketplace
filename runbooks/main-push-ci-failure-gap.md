@@ -138,7 +138,8 @@ auto-filed issue with `Refs #1449` and its head commit message ended with a
 opening relay nonetheless rewrote the body's citation into a closing keyword
 (the `hive:issue-link-fixed` marker, the same rewrite vector the
 collateral-close class below records for the tracker contracts), prow's
-12:28:22Z merge closed #1449 two seconds later, and the run-state guard in
+12:28:22Z merge closed the auto-filed tracker (issue #1449) two seconds
+later, and the run-state guard in
 `tests/workflow-failure-fix-pr-citation.test.mjs` failed the next
 `push`-to-`main` run (50295299453, started 12:28:25Z, one second after the
 merge; test 358 of 421, the suite's only failure) with the recovery command
