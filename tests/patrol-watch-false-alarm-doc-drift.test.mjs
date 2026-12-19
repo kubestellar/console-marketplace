@@ -152,6 +152,18 @@ test('a landed exit-contract flip takes the exception wording with it', () => {
   // mechanism the workflow no longer carries, and the false twin it
   // warns about can no longer fire. The arms above no-op in that
   // state; this one owns the flip.
+  //
+  // The alternation must match each surface's real wording, not a
+  // paraphrase of it: the runbook row writes the mechanism as
+  // "`exit 1` by design" (backticked) while incident-class.md writes
+  // "exit 1 by design" (plain) plus its "false-positive shape on the
+  // patrol's detection path" phrasing, and the row's stale-after-flip
+  // claims ("cannot tell a detected window from a broken patrol",
+  // "reds the patrol job") are separate sentences from the exit-1
+  // clause. Matching only one surface's phrasing left the other
+  // surface's stale wording invisible to this arm (the review finding
+  // on this PR): each alternative below is verified to occur verbatim
+  // in the surface it guards.
   if (exitContractLive) return;
   for (const [label, text] of [
     ['runbook.md', runbook],
@@ -159,7 +171,7 @@ test('a landed exit-contract flip takes the exception wording with it', () => {
   ]) {
     assert.doesNotMatch(
       text,
-    /exit 1 by design|false-positive shape on the patrol's detection path/,
+    /exit 1 by design|`exit 1` by design|cannot tell a detected window from a broken patrol|reds the patrol job|twin 30 seconds later|false-positive shape on the patrol's detection path/,
       `${label} still carries the by-design-red exception wording but startup-failure-patrol.yml no longer exits 1 on its alarm steps (the #1471 fix landed): flip the exception wording in the same change so the docs describe the workflow's real exit contract`,
     );
   }
