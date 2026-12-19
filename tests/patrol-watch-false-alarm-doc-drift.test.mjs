@@ -1,0 +1,188 @@
+// Guards the by-design-red exception doc (issue #1471, the 2026-12-19
+// #1469/#1470 first firing): the failure monitor
+// (workflow-failure-issue.yml) watches `Startup Failure Patrol` on
+// `conclusion == 'failure'`, but the patrol's detection-success path IS
+// a red run - its three detector alarm steps (`Check for stuck queued
+// runs`, `Check for merges no check ever ran for`, `Check for
+// event-caller startup failures`) file their class tracker and then
+// exit 1 by design ("so a detected window reds the patrol job"), so
+// every real detection also files a false `Workflow failure: Startup
+// Failure Patrol` twin ~30 seconds later, and the monitor's
+// close-on-recovery arm closes that twin as a false all-clear on the
+// next green patrol run. The workflow-side fix (dropping the by-design
+// exit 1) is parked on #1471 for a workflows-capable lane; what this
+// suite holds is the DOC half that landed repo-side: the two runbook
+// surfaces that state the monitor watches the patrol must also state
+// the exception, so a triager landing on a false twin (or on the
+// patrol's Actions tab) can tell a detected window from a broken
+// patrol from the repo itself.
+//
+// Both directions (the family's standard shape, from the
+// merged-fork-unvalidated and event-caller wiring suites): while the
+// patrol workflow keeps the exit-1 alarm-step contract, the doc
+// surfaces must keep the exception wording; the moment a workflows
+// lane drops the by-design exit 1 (the #1471 fix), these same pins
+// fail until the wording flips in the same change - so neither half
+// can silently drift from the other.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+
+const runbook = readFileSync(
+  new URL('../runbooks/scheduled-scan-alert-gap/runbook.md', import.meta.url),
+  'utf8',
+);
+const incidentClass = readFileSync(
+  new URL('../runbooks/scheduled-scan-alert-gap/incident-class.md', import.meta.url),
+  'utf8',
+);
+const patrolWorkflow = readFileSync(
+  new URL('../.github/workflows/startup-failure-patrol.yml', import.meta.url),
+  'utf8',
+);
+
+// The three alarm steps whose exit-1-by-design contract is the false
+// twin's mechanism. The names are the workflow's own step names, so a
+// rename fails here first rather than silently unpinning the doc.
+const ALARM_STEPS = [
+  'Check for stuck queued runs',
+  'Check for merges no check ever ran for',
+  'Check for event-caller startup failures',
+];
+
+// The step bodies' executed (non-comment) lines: the exit 1 the doc
+// names must sit in an executed line of the step it reddens.
+function executedLines(text) {
+  return text
+    .split('\n')
+    .filter((line) => line.trim() !== '' && !line.trim().startsWith('#'));
+}
+
+// One alarm step's step block, from its `- name: <step>` line to the
+// next `- name:`/`- uses:` line at the same indent (the suite's
+// standard block slicer; steps are indented exactly six spaces).
+function stepBlock(workflowText, stepName) {
+  const lines = workflowText.split('\n');
+  const start = lines.findIndex((line) => line.trim() === `- name: ${stepName}`);
+  if (start < 0) return '';
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((line) => /^      (- name:|- uses:)/.test(line));
+  return (end < 0 ? rest : rest.slice(0, end)).join('\n');
+}
+
+// The by-design exit contract is live when every alarm step still
+// carries an executed `exit 1` after its filing branch. This is the
+// state the doc's exception wording is anchored to; the #1471
+// workflow fix flips it, and the doc arms below flip with it.
+const exitContractLive = ALARM_STEPS.every((step) => {
+  const block = stepBlock(patrolWorkflow, step);
+  return (
+    block.length > 0 &&
+    executedLines(block).some((line) => line.trim() === 'exit 1')
+  );
+});
+
+test('the patrol workflow still carries the three alarm steps this doc names', () => {
+  // The guard on the guard: the exit-contract derivation reads the
+  // steps by name; a step that no longer exists must fail here
+  // loudly (renamed, merged or split) rather than making the
+  // exit-contract arm below vacuously green.
+  for (const step of ALARM_STEPS) {
+    assert.ok(
+      stepBlock(patrolWorkflow, step).length > 0,
+      `startup-failure-patrol.yml no longer carries the step "${step}" this suite keys on; update ALARM_STEPS in the same change (a renamed alarm step must keep its by-design exit contract or flip the doc arms below with it)`,
+    );
+  }
+});
+
+test('the runbook patrol row states the by-design-red exception while the exit contract stands', () => {
+  if (!exitContractLive) return; // the #1471 fix landed; the flipped arms below own the wording
+  const row = runbook
+    .split('\n')
+    .find((line) => line.startsWith('| `startup-failure-patrol.yml` |'));
+  assert.ok(
+    row,
+    'the Detecting a Failure Today table must keep its startup-failure-patrol.yml row: the watch documentation and its by-design-red exception live there',
+  );
+  assert.match(
+    row,
+    /cannot tell a detected window from a broken patrol/,
+    'the runbook patrol row states the monitor watches `Startup Failure Patrol` but does not name the by-design-red exception (issue #1471): a triager landing on a false `Workflow failure: Startup Failure Patrol` twin has no in-repo explanation while the patrol workflow keeps its exit-1 alarm steps',
+  );
+  assert.match(
+    row,
+    /`exit 1` by design/,
+    "the exception must keep naming the alarm steps' exit-1-by-design contract - the mechanism is the sentence's load-bearing why",
+  );
+  assert.match(
+    row,
+    /#1471/,
+    'the exception must cite issue #1471 (the finding that carries the workflow-side fix and the live evidence)',
+  );
+  assert.match(
+    row,
+    /STARTUP_FAILURE_PATROL_SUMMARY/,
+    "the exception must point the triager at the run's own outcome record: `status: pass` with a detected window leg is the patrol succeeding, and that is the tell that separates a false twin from a broken patrol",
+  );
+});
+
+test('the incident-class watch paragraph states the same exception', () => {
+  if (!exitContractLive) return;
+  const para = incidentClass.split('`workflow-failure-issue.yml` watches', 2)[1]?.split('\n\n', 1)[0] ?? '';
+  assert.ok(
+    para.length > 0,
+    'the incident-class page must keep its `workflow-failure-issue.yml` watches paragraph: the SLO 12 coverage statement and its exception live there',
+  );
+  assert.match(
+    para,
+    /false-positive shape/,
+    'the incident-class watch paragraph must name the false-positive shape (issue #1471): the SLO 12 coverage sentence without it reads as "a red patrol is always a broken patrol", which the three alarm steps make false on every detected window',
+  );
+  assert.match(
+    para,
+    /#1471/,
+    'the incident-class exception must cite issue #1471',
+  );
+});
+
+test('a landed exit-contract flip takes the exception wording with it', () => {
+  // The mirror arm: once a workflows lane drops the by-design exit 1
+  // (the #1471 fix), no doc surface may still tell a triager that a
+  // detected window reds the patrol - the sentence would describe a
+  // mechanism the workflow no longer carries, and the false twin it
+  // warns about can no longer fire. The arms above no-op in that
+  // state; this one owns the flip.
+  if (exitContractLive) return;
+  for (const [label, text] of [
+    ['runbook.md', runbook],
+    ['incident-class.md', incidentClass],
+  ]) {
+    assert.doesNotMatch(
+      text,
+    /exit 1 by design|false-positive shape on the patrol's detection path/,
+      `${label} still carries the by-design-red exception wording but startup-failure-patrol.yml no longer exits 1 on its alarm steps (the #1471 fix landed): flip the exception wording in the same change so the docs describe the workflow's real exit contract`,
+    );
+  }
+});
+
+test('the doc exception cannot outlive the alarm steps it names', () => {
+  // The direct honesty arm (the merged-fork suite's shape): the three
+  // step names the doc carries must be the workflow's real step
+  // names, so a rename that misses the doc reddens here rather than
+  // leaving the exception pointing at steps that no longer exist.
+  if (!exitContractLive) return;
+  for (const step of ALARM_STEPS) {
+    for (const [label, text] of [
+      ['runbook.md', runbook],
+      ['incident-class.md', incidentClass],
+    ]) {
+      // incident-class names the mechanism in prose without the step
+      // list; only the runbook row carries the step names.
+      if (label === 'incident-class.md') continue;
+      assert.ok(
+        text.includes(`\`${step}\``),
+        `runbook.md's by-design-red exception must keep naming the alarm step "${step}" it documents; a step rename must update the doc in the same change`,
+      );
+    }
+  }
+});
