@@ -268,7 +268,12 @@ def test_the_record_carries_the_documented_fixed_keys(tmp_path, capsys):
     }
 
 
-def test_the_record_line_is_single_line_and_emits_before_the_table(tmp_path, capsys):
+def test_the_record_line_is_single_line_and_emits_before_the_table(tmp_path, capsys, monkeypatch):
+    # Neutralise $GITHUB_STEP_SUMMARY so the module prints the table to
+    # stdout and the order assertion can run: the runner sets the
+    # variable in every Actions step, so without this the table lands in
+    # the step-summary file and the StopIteration fails only in CI.
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
     _write(tmp_path / "vitest.log", PLAIN_GREEN_LOG)
     _mod.main(["--status", "pass", "--vitest-log", str(tmp_path / "vitest.log")])
     out = capsys.readouterr().out
