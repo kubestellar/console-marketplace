@@ -411,3 +411,195 @@ Notes for the applying lane:
   this runbook, SLO 9, the README row and the workflow's wiring state
   together in both directions, including the unwired state this change
   ships in.
+
+## The TS arm's zero-parse defect (`TS_UNIT_TESTS_SUMMARY` has read zero counts on every run)
+
+The two sections above closed SLO 9's pytest arm (via `conftest.py`) and
+landed the TS arm's record (commit `cd698b0`, PR #753, 2026-09-17, closing
+issue #724). But the TS record's **count legs have read zero on every run
+since the day it landed** - the record exists and its `overall_status` leg
+is correct, while `tests_passed` and `tests_failed` always read the literal
+`0` and the Step Summary table's "Test files" cell always reads `N/A`.
+
+Verified live on 2026-12-18:
+
+- Green main run
+  [50295299520](https://github.com/kubestellar/console-marketplace/actions/runs/50295299520)
+  (12:28Z): the summary step's env block reads `TESTS_PASSED: 0`,
+  `TEST_FILES_SUMMARY: N/A`, and the emitted record is a zero-count
+  shape - while the same run's vitest output prints
+  `Test Files  81 passed (81)` and `Tests  708 passed (708)` three
+  kilobytes earlier in the same step log.
+- The same zero pair on green runs
+  [50278961148](https://github.com/kubestellar/console-marketplace/actions/runs/50278961148)
+  (708 tests), 50278202888, 50270611074, and on the 2026-10-06 run
+  [37405896806](https://github.com/kubestellar/console-marketplace/actions/runs/37405896806)
+  (616 tests) - the defect is as old as the record, not a recent
+  regression.
+- Red runs carry the same damage in the dangerous direction: a failing
+  vitest run would read `tests_failed` `0` while the step exits non-zero.
+
+### The zero-parse mechanism (why the greps never match)
+
+The record the step emits on a green 708-test run reads
+`TS_UNIT_TESTS_SUMMARY: {"tests_passed":0,"tests_failed":0,...}` - the
+literal zero pair - while the run's own vitest output says 708 passed.
+
+The vitest step captures its own output with
+`2>&1 | tee /tmp/vitest-output.log`, then parses the log with two
+line-anchored greps:
+
+```bash
+TEST_FILES_LINE=$(grep -E '^ *Test Files' /tmp/vitest-output.log | tail -1)
+TESTS_LINE=$(grep -E '^ *Tests' /tmp/vitest-output.log | tail -1)
+```
+
+But vitest writes **ANSI-colored** summary lines into the piped log
+(runner output is not a plain TTY, and vitest colorizes anyway): each
+summary line begins with the dim escape `ESC[2m`, so the line's first
+bytes are `\x1b[2m`, not spaces. The `^ *Test Files` anchor (line start,
+optional spaces, then the literal label) can never match a line that
+starts with an escape sequence. `TESTS_LINE` and `TEST_FILES_LINE`
+therefore stay empty on every run, and the count extractions fall through
+to their `|| echo 0` fallbacks - a clean zero-count record standing in
+for a 708-test green run. This is the exact absent-measurement polarity
+every other `*_SUMMARY` record in this repo encodes against (an unmeasured
+leg must read `unknown`, never `0`), and the same defect class the node
+arm's finding filed over TAP free text.
+
+### Current Status
+
+> **The script half has landed** (the zero-parse finding):
+> [`scripts/ts_unit_summary.py`](../scripts/ts_unit_summary.py) parses the
+> vitest step's own captured log - stripping the ANSI escapes first, then
+> matching the two summary lines with a line-anchored grammar that covers
+> the green and mixed verdict shapes - and emits an honest
+> `TS_UNIT_TESTS_SUMMARY: {...}` record. It is unit-tested in
+> [`tests/test_ts_unit_summary.py`](../tests/test_ts_unit_summary.py) at
+> the repo's 100% coverage gate, and pinned by
+> [`tests/ts-unit-summary-drift.test.mjs`](../tests/ts-unit-summary-drift.test.mjs).
+>
+> **the TS arm's count legs read zero on every run.**
+> `ts-unit-tests.yml`'s summary step still runs the broken inline greps
+> (a workflows-capable lane must land the Applying-the-Fix replacement
+> below), so every run of the step keeps emitting the zero-count record;
+> the script is the honest-parse half waiting to replace it, and the drift
+> suite's wiring pins keep this wording anchored until the step lands. The
+> record can still be run by hand from any captured vitest log:
+>
+> ```bash
+> python3 scripts/ts_unit_summary.py --status pass < vitest-output.log
+> python3 scripts/ts_unit_summary.py --status fail --vitest-log vitest-output.log
+> ```
+
+### What the record contains
+
+A single-line `TS_UNIT_TESTS_SUMMARY: {...}` JSON record with fixed keys
+only:
+
+| Key | Meaning |
+|---|---|
+| `job` | `vitest` - the workflow arm the record describes (the only arm this record covers; the pytest arm has its own record through `conftest.py`, the node arm through `node_unit_summary.py`) |
+| `status` | The step's outcome: `pass` / `fail` / `unknown` (from `--status` / `TS_UNIT_STATUS`; absent or typo'd values never map to `pass` - the env default is re-validated the same way `lint_summary.py` re-validates `JOB_STATUS`) |
+| `files_total` | The parenthesized total from vitest's own `Test Files` line, parsed after the ANSI strip; `unknown` when the line or its total is absent |
+| `files_passed` | The passed count from the same line, same terms |
+| `tests_total` | The parenthesized total from vitest's own `Tests` line, same terms |
+| `tests_passed` | The passed count from the same line, same terms |
+| `tests_failed` | The failed count from the same line (the mixed shape `Tests  42 failed | 666 passed (708)`); `unknown` when no failed token appears (a green run's line carries none) |
+| `overall_status` | Mirrors `status`: the one-word verdict for log readers |
+
+Polarity rules the record carries (the convention every sibling record
+already encodes - an absent measurement must never read as a clean
+window):
+
+- `status` comes from the caller-supplied step outcome only; unknown/absent
+  maps to the literal `unknown`, never `pass`.
+- Each count leg comes from the step's own log lines and nothing else -
+  the script never re-runs the suite, so the record can never disagree
+  with the step's real output. ANSI escapes are stripped mechanically and
+  totally (every CSI run) before the line-anchored match, so a colored
+  and an uncolored log parse identically. A log with no summary line (or
+  an unreadable file, or a count the parser cannot honestly convert - a
+  non-decimal remainder or a digit run past CPython's 4300-digit `int()`
+  conversion limit, the bound `MAX_COUNT_DIGITS` carries) maps that leg
+  to the literal `unknown`, never `0`: a missing measurement must not
+  read as a measured clean zero-count run. This is the exact rule the
+  workflow's current inline parse violates on every run.
+- The record is emitted before the exit status carries the verdict
+  (emit-before-exit, the `patrol-summary` contract), so a failing or
+  unmeasured step still leaves the grep-able line.
+- Exit status: 0 on `pass`, 1 on `fail` and on `unknown` (an unmeasured leg
+  must not read as a green step in the exit contract either; the workflow
+  caller always passes a real outcome, so the arm is the drift guard).
+
+No exporter, metrics backend, or external data flow is added: stdout /
+`$GITHUB_STEP_SUMMARY` only.
+
+### Applying the Fix (workflow wiring - pending a workflows-capable lane)
+
+The wiring act is one replacement step in
+`.github/workflows/ts-unit-tests.yml`: the existing "TypeScript unit test
+observability summary" step (whose inline greps are the zero-parse
+defect) is replaced by an invocation of the script, keeping the step's
+`if: always()` and its re-fail behavior. The vitest step itself needs no
+change - it already tees its output to `/tmp/vitest-output.log` and
+publishes its outcome; the summary step reads both.
+
+```yaml
+      - name: TypeScript unit test observability summary
+        if: always()
+        env:
+          TS_UNIT_STATUS: ${{ steps.vitest-run.outcome == 'success' && 'pass' || 'fail' }}
+        run: |
+          python3 scripts/ts_unit_summary.py --status "$TS_UNIT_STATUS" --vitest-log /tmp/vitest-output.log
+```
+
+The step reads `steps.vitest-run.outcome` (never a bare `success()`, so a
+red vitest run records `fail` rather than being skipped) and the log file
+the vitest step itself wrote, so the counts are the step's real counts.
+The script exits 0 only on `pass`, so the re-fail behavior the current
+step carries (`if [ "$OVERALL_STATUS" != "pass" ]; then exit 1; fi`) is
+preserved by the script's own exit contract. The step needs no new
+permissions (`contents: read` already covers the checkout).
+
+(An alternative one-line patch - fixing the two greps by stripping the
+escapes first, e.g. piping the log through `sed 's/\x1b\[[0-9;]*m//g'`
+before the anchored grep - would repair the counts but keep the record's
+zero-on-absent polarity (`|| echo 0`), so the script replacement is the
+recommended shape; a workflows lane choosing the grep patch must also fix
+the `|| echo 0` fallbacks to emit `unknown`.)
+
+Notes for the applying lane:
+
+- `check_workflow_paths.py` (the workflow-paths gate) holds: the
+  workflow's `paths:` filters already name `scripts/**` adjacent entries
+  for the summary scripts the validators read, so the new script's edit
+  path is covered; verify the gate's run after landing.
+- The drift pins in `tests/ts-unit-summary-drift.test.mjs` flip with the
+  wiring in the same PR (this runbook's Current Status, SLO 9's mechanism
+  column, and the README row go together - the both-directions shape the
+  node-unit and lint wiring-drift suites established).
+- The old `tests_passed` / `tests_failed` / `test_files_summary` step
+  outputs the summary step consumed are no longer needed by the
+  replacement (the script parses the log directly); the vitest step may
+  keep publishing them or drop them, but the summary step must read the
+  log file, not the outputs (the outputs are the defect's product).
+
+### TS-arm Verification
+
+- Local run against a captured log: `python3 scripts/ts_unit_summary.py
+  --status pass < vitest-output.log` emits the count legs as integers when
+  the log carries vitest's summary lines; an empty input emits `unknown`
+  on every count leg (never `0`), and with no `--status` (the `unknown`
+  default) exits 1 - a `--status pass` run exits 0 whatever the count
+  legs carry, since the exit contract carries the status verdict, not the
+  counts.
+- Unit tests: `tests/test_ts_unit_summary.py` (34 tests, 100% line and
+  branch coverage on the script), part of the repo's `--fail-under=100`
+  gate. The suite's fixtures include the exact ANSI bytes from the CI run
+  logs (the colored green shape), the plain shape, and the mixed
+  failed|passed shape, so a re-break of the parse reddens there first.
+- Drift pins: `tests/ts-unit-summary-drift.test.mjs` holds the script,
+  this runbook, SLO 9, the README row and the workflow's wiring state
+  together in both directions, including the zero-parse state this change
+  ships in.
