@@ -29,14 +29,31 @@ permissions: read-all  # default read; writes scoped to job below
 
 jobs:
   watch:
+    # The job carries its own permission block (issues: write replaces the
+    # workflow-level read-all for this job), so the checkout below names
+    # contents: read explicitly: a job-level permissions map REMOVES every
+    # permission it does not list, and the public-repo checkout happens to
+    # survive on an unauthenticated fetch - but the explicit grant is the
+    # shape the monitor's own jobs use and keeps the step from ever
+    # depending on that accident.
     permissions:
       issues: write
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 5
     if: >-
       github.event.workflow_run.conclusion == 'failure' ||
       github.event.workflow_run.conclusion == 'startup_failure'
     steps:
+      - name: Checkout repository
+        # The summary step reads scripts/monitor_summary.py from the tree;
+        # without a checkout it exits 2 on every firing run (issue #1465's
+        # defect 2 - the step died "No such file or directory" on every
+        # watcher run since #1459 landed the wiring). Shallow and
+        # credential-less: the script only reads.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: File or update the monitor-down issue
         id: file-or-update
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -122,11 +139,13 @@ jobs:
       # script's file vs comment branches at step level, so a green step
       # reads file and anything else reads unknown - the runbook's note
       # accepts any binding that names the real branch; the script's own
-      # polarity rules keep unknown distinct from none. No checkout here:
-      # the step runs inside the watch job, whose github-script step
-      # needs no tree; without one the record's watched_count leg reads
-      # the honest 0-with-status-carried fallback (the runbook's
-      # polarity rules), never a stale pasted count.
+      # polarity rules keep unknown distinct from none. The checkout
+      # above feeds this step the tree (issue #1465's defect 2: the
+      # original no-checkout design killed the step on every firing run
+      # - "No such file or directory" - so the record never existed at
+      # all; the derivation counts the watch list at run time, and
+      # watched_count reads 1, the monitor this file names back, never
+      # a pasted count).
       - name: Emit CI-observability summary
         if: always()
         run: python3 scripts/monitor_summary.py --job watcher --status "${{ steps.file-or-update.outcome == 'success' && 'pass' || 'fail' }}" --action "${{ steps.file-or-update.outcome == 'success' && 'file' || 'unknown' }}"

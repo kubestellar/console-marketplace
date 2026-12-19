@@ -93,8 +93,21 @@ runbook's own subject.)
 > `open-issue` job's `exists` output, and `workflow-failure-watcher.yml`
 > carries an `if: always()` `Emit CI-observability summary` step inside the
 > `watch` job - so every completed run of both workflows, including the
-> skipped checked-nothing class, emits the `MONITOR_SUMMARY:` record. The
-> record can still be run by hand:
+> skipped checked-nothing class, emits the `MONITOR_SUMMARY:` record.
+>
+> **The 2026-12-19 incident and its repair** (issue
+> [#1465](https://github.com/kubestellar/console-marketplace/issues/1465),
+> postmortems/2026-12-19-monitor-summary-wiring-loop.md): the wiring as
+> first landed carried two defects - the monitor's `--status` chain read
+> `fail` for every correctly-gated-out run (both filing arms skipped on a
+> green source run), and the watcher's summary step had no checkout and
+> exited 2 on every firing run - which together put the pair in a
+> regenerating red-run loop (the monitor's false red firing the watcher,
+> the watcher's filing re-triggering the monitor). Both are repaired, and
+> `tests/monitor-summary-drift.test.mjs` pins the corrected shapes (the
+> three-state `--status` chain and the watch job's checkout with its
+> `contents: read` grant) so neither can silently return. The record can
+> still be run by hand:
 >
 > ```bash
 > python3 scripts/monitor_summary.py --job monitor --status pass --action none
@@ -194,16 +207,48 @@ which is how a sibling job addresses it):
       - name: Emit CI-observability summary
         env:
           JOB_STATUS: ${{ needs.open-issue.result == 'skipped' && needs.close-on-recovery.result || needs.open-issue.result }}
-        run: python3 scripts/monitor_summary.py --job monitor --status "${{ (needs.open-issue.result == 'success' || needs.close-on-recovery.result == 'success') && 'pass' || 'fail' }}" --action "${{ needs.open-issue.result == 'success' && (needs.open-issue.outputs.exists == 'true' && 'comment' || 'file') || needs.close-on-recovery.result == 'success' && 'close' || 'unknown' }}"
+        run: python3 scripts/monitor_summary.py --job monitor --status "${{ (needs.open-issue.result == 'success' || needs.close-on-recovery.result == 'success') && 'pass' || (needs.open-issue.result == 'skipped' && needs.close-on-recovery.result == 'skipped' && 'pass' || 'fail') }}" --action "${{ needs.open-issue.result == 'success' && (needs.open-issue.outputs.exists == 'true' && 'comment' || 'file') || needs.close-on-recovery.result == 'success' && 'close' || 'unknown' }}"
 ```
+
+**The `--status` chain's three states (issue
+[#1465](https://github.com/kubestellar/console-marketplace/issues/1465)'s
+defect 1 - a porting lane MUST copy the corrected form above, not this
+section's pre-incident text):** the two filing arms' gates are mutually
+exclusive by construction (open-issue: source `failure`;
+close-on-recovery: source `success`), so on the majority class - a green
+source run - BOTH arms are `skipped`, and a two-state `success || success
+&& pass || fail` chain reads `fail` for every correctly-gated-out run.
+That defect took the whole workflow red on every green source run and put
+the monitor-watcher pair in a regenerating red-run loop (the 2026-12-19
+incident, postmortems/2026-12-19-monitor-summary-wiring-loop.md). The
+corrected chain admits the third state: any arm `success` -> `pass` (a
+filing run), both arms `skipped` -> `pass` (correct gating, not a
+failure), anything else -> `fail` (a real red arm, whose `exit 1` keeps
+the watcher's failure signal alive). The parentheses around the fallback
+are load-bearing: unparenthesized, the outer `|| 'fail'` binds to the
+inner comparison and evaluates wrong.
 
 The `open-issue` job needs `outputs: exists: ${{ steps.check.outputs.exists }}`
 added for the action feed above to read its dedup branch (file vs comment).
 
-For `.github/workflows/workflow-failure-watcher.yml`, after the existing
-github-script step inside the `watch` job:
+For `.github/workflows/workflow-failure-watcher.yml`, inside the `watch`
+job - a checkout BEFORE the existing github-script step (issue
+[#1465](https://github.com/kubestellar/console-marketplace/issues/1465)'s
+defect 2 - the pre-incident spec below had no checkout, and the summary
+step died `No such file or directory` on every firing run), with the
+job's permissions map naming `contents: read` alongside the existing
+`issues: write` (a job-level permissions map REMOVES every permission it
+does not list, so the checkout grant must be explicit):
 
 ```yaml
+    permissions:
+      issues: write
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Emit CI-observability summary
         if: always()
         run: python3 scripts/monitor_summary.py --job watcher --status "${{ steps.file-or-update.outcome == 'success' && 'pass' || 'fail' }}" --action "${{ steps.file-or-update.outcome == 'success' && 'file' || 'unknown' }}"
@@ -214,7 +259,12 @@ monitor-down issue` step (its script files on the no-dedup-hit branch and
 comments on the dedup-hit branch; the step-level outcome cannot
 distinguish the two, so the wiring may bind `--action` from a step output
 the script writes instead - any binding that names the real branch
-satisfies the record's contract).
+satisfies the record's contract). With the checkout in place the
+`watched_count` leg reads `1` (the monitor this workflow names back) -
+derived at run time, never pasted; the pre-incident no-checkout design
+documented an honest `0` fallback here, which was the defect's own
+rationalization: a step that exits 2 on every run emits no record at
+all, not an honest one.
 
 Notes for the applying lane:
 
@@ -222,8 +272,8 @@ Notes for the applying lane:
   (both jobs skipped is the checked-nothing class; the record's `action`
   reads `unknown`, never `none`, exactly as the polarity rules above
   state). `if: always()` keeps the record on skipped and red runs alike.
-- The steps need no new permissions (`contents: read` covers the checkout
-  the script reads).
+- The steps need no permissions beyond the checkout's `contents: read`
+  and the filing arm's existing `issues: write`.
 - `check_workflow_paths.py` (the workflow-paths gate) holds: the monitor
   and watcher have no `pull_request`/`push` `paths:` filters today
   (workflow_run-triggered), so no filter edit is required for them.
