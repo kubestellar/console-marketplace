@@ -197,6 +197,115 @@ test('the wired state, when complete, keeps the step in both workflows', () => {
   }
 });
 
+// ── The #1465 incident's two defect pins (the fail-on-green chain and the
+// watcher's missing checkout) ──
+//
+// PR #1459's wiring took the pair down on its first both-arms-skipped run
+// (2026-12-19T02:11:58Z, run 50430073390) and put it in a regenerating
+// monitor-watcher red-run loop: the monitor's --status chain read `fail`
+// for every correctly-gated-out run (a green source run skips BOTH filing
+// arms by their mutually exclusive conclusion gates, and `success ||
+// success` is false), so monitor_summary.py exited 1 per its own contract
+// and every green-source monitor run concluded failure - which the watcher
+// (watching the monitor with no conclusion restriction) filed as
+// monitor-down, which re-triggered the monitor, which re-failed its
+// summary... The watcher's own summary step, meanwhile, died on every
+// firing run with "No such file or directory" (no checkout in the watch
+// job). These pins hold the corrected shapes in place so neither defect
+// can silently return.
+
+// The executed (non-comment) run: lines of the monitor workflow.
+const monitorRunLines = monitor
+  .split('\n')
+  .filter((line) => line.trim() !== '' && !line.trim().startsWith('#'));
+
+test('the monitor summary job passes the both-arms-skipped class (the #1465 defect 1 fix)', () => {
+  // The arms' gates are mutually exclusive by construction (open-issue:
+  // source `failure`; close-on-recovery: source `success`), so on the
+  // majority class - a green source run - both arms are `skipped`, and a
+  // two-state chain reads `fail` for every correctly-gated-out run. The
+  // chain must carry the third state: both `skipped` is a pass (correct
+  // gating, not a failure), while a real red arm still reads `fail`.
+  const line = monitorRunLines.find((l) => l.includes('--job monitor'));
+  assert.ok(line, 'workflow-failure-issue.yml lost its --job monitor summary invocation');
+  assert.ok(
+    line.includes("--status \"${{ (needs.open-issue.result == 'success' || needs.close-on-recovery.result == 'success') && 'pass' || (needs.open-issue.result == 'skipped' && needs.close-on-recovery.result == 'skipped' && 'pass' || 'fail') }}\""),
+    'the monitor summary --status chain lost its both-skipped-is-pass arm (issue #1465 defect 1): a green source run skips both filing arms, and without the third state the chain reads fail for every correctly-gated-out run, taking the workflow red on a green source and re-arming the monitor-watcher regeneration loop',
+  );
+  // The parentheses around the fallback are load-bearing: unparenthesized,
+  // the outer `|| 'fail'` binds to the inner comparison and evaluates
+  // wrong (the issue\'s own note). Pin the parenthesized form exactly.
+  assert.ok(
+    !line.includes("&& 'pass' || needs.open-issue.result == 'skipped'"),
+    'the monitor summary --status fallback lost its parentheses (issue #1465: unparenthesized, the outer || fail binds to the inner comparison and the chain evaluates wrong)',
+  );
+});
+
+test('the monitor summary job still fails a real red arm (the #1465 fix keeps the failure signal)', () => {
+  // The mirror arm: the both-skipped state was added as a pass, but a
+  // genuine arm failure (e.g. the gh issue comment 403 class) must still
+  // read `fail` - the chain\'s terminal fallback stays the literal fail,
+  // so monitor_summary.py still exits 1 and the watcher still fires on a
+  // real monitor break.
+  const line = monitorRunLines.find((l) => l.includes('--job monitor'));
+  assert.ok(line, 'workflow-failure-issue.yml lost its --job monitor summary invocation');
+  assert.match(
+    line,
+    /'skipped' && 'pass' \|\| 'fail'\)/,
+    "the monitor summary --status chain no longer ends in the literal 'fail' fallback: the failure signal (a real red arm exits 1, the watcher fires) must survive the both-skipped fix (issue #1465's repair, not its removal)",
+  );
+});
+
+test('the watcher watch job checks out the repository before its summary step (the #1465 defect 2 fix)', () => {
+  // The watcher's summary step runs scripts/monitor_summary.py from the
+  // tree; the watch job that contains it never checked out the
+  // repository, so the step died "No such file or directory" (exit 2) on
+  // every firing run since #1459 landed the wiring - the record the step
+  // exists to emit never existed at all. The checkout must precede the
+  // summary step in the same job.
+  const watchJob = watcher.split('  watch:', 2)[1] ?? watcher;
+  const checkoutIdx = watchJob
+    .split('\n')
+    .findIndex((line) => line.trim().startsWith('- name: Checkout repository'));
+  const summaryIdx = watchJob
+    .split('\n')
+    .findIndex((line) => line.trim().startsWith('- name: Emit CI-observability summary'));
+  assert.ok(
+    checkoutIdx >= 0,
+    'workflow-failure-watcher.yml lost the watch job\'s Checkout repository step (issue #1465 defect 2): the summary step reads scripts/monitor_summary.py from the tree and exits 2 without it',
+  );
+  assert.ok(
+    summaryIdx >= 0,
+    'workflow-failure-watcher.yml lost its Emit CI-observability summary step; restore it per runbooks/monitor-ci-summary-gap.md',
+  );
+  assert.ok(
+    checkoutIdx < summaryIdx,
+    'the watcher\'s checkout must precede its summary step (issue #1465 defect 2): a summary step before the checkout still reads no tree',
+  );
+  assert.ok(
+    watchJob.includes('actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'),
+    'the watcher\'s checkout must use the same pinned actions/checkout SHA every sibling step uses (the repo-wide pin discipline)',
+  );
+});
+
+test('the watcher watch job grants its checkout contents: read (the #1465 defect 2 permission shape)', () => {
+  // The watch job carries its own permissions map (issues: write), which
+  // REPLACES the workflow-level read-all for that job - a job-level map
+  // removes every permission it does not list. The checkout needs
+  // contents: read named explicitly in the same map, not left to the
+  // public-repo unauthenticated-fetch accident.
+  const watchJobBlock = watcher.split('  watch:', 2)[1]?.split('\n\n  ', 2)[0] ?? '';
+  const permMatch = watchJobBlock.match(/permissions:\n((?:\s+\w+:.*\n?)+)/);
+  assert.ok(permMatch, 'the watch job must carry its own permissions map');
+  const perms = permMatch[1];
+  assert.match(perms, /issues:\s*write/, 'the watch job must keep its issues: write grant for the filing step');
+  assert.match(
+    perms,
+    /contents:\s*read/,
+    'the watch job\'s permissions map must name contents: read for the checkout (issue #1465 defect 2): a job-level permissions map removes every permission it does not list, and the checkout must not depend on the public-repo unauthenticated-fetch accident',
+  );
+});
+
 // ── The SLO table and the README index row ──
 
 test('SLO 29 tracks the monitor-summary record', () => {

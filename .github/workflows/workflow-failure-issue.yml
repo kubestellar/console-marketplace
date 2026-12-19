@@ -312,16 +312,26 @@ jobs:
       - name: Emit CI-observability summary
         # JOB_STATUS maps the pair's outcome: the close job's result wins
         # when the open job was gated out (a green source run admits only
-        # the close arm); the pass/fail leg is pass only when either arm
-        # succeeded. The action leg names the filing branch the run took:
-        # file vs comment reads the open job's dedup output, close reads
-        # the recovery arm, and everything else - including the skipped
-        # checked-nothing class - is the literal unknown, never none (the
-        # runbook's polarity rules).
+        # the close arm); the pass/fail leg is pass when either arm
+        # succeeded OR both were correctly gated out. The action leg names
+        # the filing branch the run took: file vs comment reads the open
+        # job's dedup output, close reads the recovery arm, and everything
+        # else - including the skipped checked-nothing class - is the
+        # literal unknown, never none (the runbook's polarity rules).
         env:
           JOB_STATUS: ${{ needs.open-issue.result == 'skipped' && needs.close-on-recovery.result || needs.open-issue.result }}
         # The status leg uses the && 'pass' || 'fail' chain, not a ternary:
         # a "? x : y" expression's ": " breaks the plain YAML scalar the
         # run: line is (actionlint syntax-check), the same reason every
         # sibling summary step (actionlint.yml line 29) uses the chain.
-        run: python3 scripts/monitor_summary.py --job monitor --status "${{ (needs.open-issue.result == 'success' || needs.close-on-recovery.result == 'success') && 'pass' || 'fail' }}" --action "${{ needs.open-issue.result == 'success' && (needs.open-issue.outputs.exists == 'true' && 'comment' || 'file') || needs.close-on-recovery.result == 'success' && 'close' || 'unknown' }}"
+        # Issue #1465 defect 1: the arms' gates are mutually exclusive by
+        # construction (open-issue: source `failure`; close-on-recovery:
+        # source `success`), so on the majority class - a green source
+        # run - BOTH arms are `skipped`, and the two-state chain read
+        # `fail` for every correctly-gated-out run, taking the whole
+        # workflow red on a green source and feeding the monitor-watcher
+        # regeneration loop. The third state (both `skipped`) is a PASS:
+        # correct gating, not a failure. The parentheses around the
+        # fallback are load-bearing: unparenthesized, the outer `|| 'fail'`
+        # binds to the inner comparison and evaluates wrong.
+        run: python3 scripts/monitor_summary.py --job monitor --status "${{ (needs.open-issue.result == 'success' || needs.close-on-recovery.result == 'success') && 'pass' || (needs.open-issue.result == 'skipped' && needs.close-on-recovery.result == 'skipped' && 'pass' || 'fail') }}" --action "${{ needs.open-issue.result == 'success' && (needs.open-issue.outputs.exists == 'true' && 'comment' || 'file') || needs.close-on-recovery.result == 'success' && 'close' || 'unknown' }}"
