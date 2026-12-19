@@ -59,7 +59,7 @@ Console's installer refuses to install any entry without it (`MissingIntegrityEr
 **Attribution rule for `author`/`authorGithub`** (enforced by CI, see `tests/test_registry_entry_extra_invariants.py`):
 
 - `author` is the contributor's name or GitHub handle for human work — use your handle, as the examples above show.
-- `author` is `community` (lowercase) only for content with no single identifiable author, and such an entry must not set `authorGithub`.
+- `author` is `community` (lowercase) only for content with no single identifiable author, and such an entry must not set `authorGithub`. A human's merged PR that made the preset `available` is exactly such an identifiable author: the provenance invariant (`tests/test_registry_entry_provenance_invariants.py`, issue [#1445](https://github.com/kubestellar/console-marketplace/issues/1445)) reads the preset file's git history and fails the gate when a `community`+`available` entry was flipped available by a person's commit — bot un-flagging commits do not count as authorship.
 - `author` is `kubestellar` only for org-curated starter content.
 - Set `authorGithub` to your GitHub username whenever a human authored the submission — the console's AuthorBadge links it to your profile and computes the recognition score from it. Any other generic spelling (`Community`, `KubeStellar Team`) fails the registry invariants.
 
