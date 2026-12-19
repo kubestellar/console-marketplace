@@ -13,8 +13,11 @@ The workflow half of the `MONITOR_SUMMARY` CI-observability record (SLO 29, land
 by PR #1459 at 2026-12-18T23:17:17Z) contained two independent defects that took
 the repository's failure-alert layer down on its first green-source run. The
 monitor workflow's summary step computed `--status fail` for every
-correctly-gated-out run (the majority class), so every green source run
-concluded the whole `Open Issue on Workflow Failure` workflow `failure`; the
+correctly-gated-out run (the majority class), so every completion of a watched
+workflow - green `main` runs AND `pull_request`-preview runs, whose completions
+start monitor runs at trigger level even though the filing arms correctly
+decline to act - concluded the whole `Open Issue on Workflow Failure` workflow
+`failure`; the
 watcher — the alert for the monitor itself — fired on that false red and filed
 tracker #1462 ("Workflow monitor down"); and because the monitor's own watch
 list names the watcher with no conclusion restriction, each red watcher
@@ -78,9 +81,11 @@ Applying-the-Fix section specified, landed verbatim by PR #1459:
    `(open-issue.result == 'success' || close-on-recovery.result == 'success') && 'pass' || 'fail'`,
    evaluates `fail` whenever neither arm succeeded. The monitor's two filing
    arms gate on mutually exclusive source-run conclusions (`failure` for
-   open-issue, `success` for close-on-recovery), so on every green source run
-   BOTH are skipped — the checked-nothing class, the majority class of the
-   monitor's runs. `monitor_summary.py` then exited 1 per its own contract
+   open-issue, `success` for close-on-recovery), so on every watched-workflow completion except a
+   `main`-push/schedule/dispatch failure or success - including every
+   PR-preview completion - BOTH are skipped: the checked-nothing class,
+   the majority class of the monitor's runs (verified live: run 50436015635,
+   started 2s after a PR-preview JSON Fuzzing completion). `monitor_summary.py` then exited 1 per its own contract
    (0 only on `pass`), taking the workflow red. The corrected chain adds a
    third case: both arms `skipped` -> `pass` (correct gating is not a
    failure), with anything else (a genuinely red arm) still `fail` so the

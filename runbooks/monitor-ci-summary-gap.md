@@ -96,7 +96,10 @@ runbook's own subject.)
 > carries an `if: always()` `Emit CI-observability summary` step inside the
 > `watch` job. The landed `--status` chain, however, reads `fail` for every
 > correctly-gated-out monitor run (the both-arms-skipped checked-nothing
-> class - the majority class), which takes the whole workflow red, fires the
+> class - the majority class: every watched-workflow completion other than a
+> `main`-push/schedule/dispatch failure or success, including every
+> PR-preview completion, starts a monitor run at trigger level whose filing
+> arms are gated out), which takes the whole workflow red, fires the
 > watcher on the false red, and puts the mutual-watch pair in a regenerating
 > loop (tracker
 > [#1462](https://github.com/kubestellar/console-marketplace/issues/1462));
