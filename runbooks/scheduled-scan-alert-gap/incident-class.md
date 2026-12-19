@@ -893,7 +893,15 @@ done
    pre-policy history counted as current failure, exactly the class
    the cutoff removes. `workflow-failure-issue.yml` watches
    `Startup Failure Patrol` so the patrol's own ordinary failures alert, and SLO 12
-   records the patrol as its detection mechanism. The patrol that *runs and fails*
+   records the patrol as its detection mechanism. That watch arm has a known
+   false-positive shape on the patrol's detection path (issue
+   [#1471](https://github.com/kubestellar/console-marketplace/issues/1471)):
+   the patrol's three detector alarm steps exit 1 by design after filing their
+   class tracker, so a detected window reds the job and the monitor files a
+   false `Workflow failure: Startup Failure Patrol` twin beside the real
+   tracker - read the run's `STARTUP_FAILURE_PATROL_SUMMARY` record to tell a
+   detected window (`status: pass` with a detected window leg) from a broken
+   patrol. The patrol that *runs and fails*
    is therefore covered; the patrol that *stops running entirely* is the
    never-started class, covered by the workflow's `liveness` job, which runs the
    patrol script's `check-liveness` mode on the same cron
