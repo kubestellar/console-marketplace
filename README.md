@@ -126,7 +126,7 @@ The `registry.json` file is the source of truth for the marketplace UI. Each ent
 | `name` | string | Display name |
 | `description` | string | Short description (1-2 sentences) |
 | `author` | string | GitHub username or org |
-| `authorGithub` | string? | GitHub handle for the author link, when the entry credits an individual (38 of 80 entries) |
+| `authorGithub` | string? | GitHub handle for the author link, when the entry credits an individual (45 of 80 entries) |
 | `version` | string | Semver version |
 | `sha256` | string | SHA-256 of the asset file (64 lowercase hex chars); Console's installer refuses to install an entry without it (`MissingIntegrityError`), and CI fails a PR whose hash does not match the file — see [CONTRIBUTING.md](CONTRIBUTING.md) |
 | `downloadUrl` | string | URL to the JSON file (leave the ref as `main` on a new entry; CI re-checks it and maintainers re-pin after merge) |
