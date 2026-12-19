@@ -597,6 +597,35 @@ it landed 2026-12-15 (issue #1380's half 2, the `Check for merges no
 check ever ran for` step: every patrol run since counts the class on
 the daily cron).
 
+**The third instance (PR #1448, merged 2026-12-18T08:28:18Z) - the
+landed step's first live catch (issue #1469).** A fork PR
+(`Kanzlemar/console-marketplace`, branch `fix/issue-1444`) added the
+pods-overview dashboard; `lgtm` and `approved` landed 08:26:35Z and
+tide merged 103 seconds later, before any `pull_request` workflow
+could start. All 7 `pull_request` workflows at its final head
+`df23731dfc` (created 08:19:38Z) flipped to `failure` with zero jobs
+at 08:28:19Z (Marketplace Quality Gate, Python Unit Tests, Validate
+JSON, JSON Fuzzing, Console Render Smoke Test, CodeQL Analysis,
+Copilot DCO; run_attempt 1). The Dec-18 08:19:50Z patrol ran clean
+because its 26h window opened 06:19Z, ninety-one minutes before the
+push - the Dec-19 patrol (50464419182) is the wired step's first
+detected window since it landed, and it behaved exactly as specced:
+`run_count=7, status=detected` in the record, issue #1469 filed,
+patrol reddened. Unlike both earlier instances, this one's unvalidated
+content was **broken**: the landed dashboard carried `id`/`width`/
+`height` card keys with no `layout`, and its registry entry sat under
+a top-level `dashboards` key nothing reads - the push-event Python
+Unit Tests run at merge commit `c0e44304` failed 14 tests (run
+50257082211). The fix-forward landed the same day (issue #1449, PR
+#1450, commit `f3c68b2`: the dashboard rewritten to the
+`kc-dashboard-v1` shape and registered under `items`), and the
+post-fix main runs are green. Triage re-verified 2026-12-19 at both
+ends: the merge-commit tree reproduces the 7 shape/reachability
+failures the PR-gating suites would have caught, and current main
+passes the full Python suite (1156 passed), the node suite (458
+pass), and `validate_marketplace.py` (0 errors, 104 passed) - the
+exact outcome the class's triage steps prescribe.
+
 **Script half (landed).** `scripts/startup_failure_patrol.sh
 merged-fork-unvalidated-count` (the fold on #1109, the port of
 kubestellar/docs#7929 and kubestellar/console-kb#4199, with the

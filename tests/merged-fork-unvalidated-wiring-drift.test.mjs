@@ -424,3 +424,65 @@ test('a doc cannot claim unvalidated legs the record does not carry', () => {
     'the positive pin above is what holds the docs to the record',
   );
 });
+
+// ── The third instance record (issue #1469, the landed step's first
+// live catch, 2026-12-19) ──
+// Both landed instances (#1305, #1367) pre-date the wiring and were
+// counted by hand; #1448 is the instance the wired step itself
+// caught, filed and redded. A section that names the first two
+// instances but not the first caught one understates the detector's
+// own evidence (the SLO 22 same-day target was met for the first
+// time), and a note that claims a catch that never happened would be
+// worse than none. The same both-direction shape the instance pins
+// above carry, applied to the third instance's record.
+test('the runbook records the third instance as the landed step\'s first live catch (issue #1469)', () => {
+  const section = unvalidatedSection();
+  assert.ok(section, 'the merged-without-validation section must exist');
+  assert.match(
+    section,
+    /The third instance \(PR #1448/,
+    'the section must record PR #1448 as the third instance: the wired alarm step caught it live (issue #1469), which is the detector\'s own first evidence after two hand-counted instances',
+  );
+  assert.match(
+    section.replace(/\s+/g, ' '),
+    /the landed step's first live catch/,
+    "the third-instance paragraph must carry the first-live-catch reading: without it the section reads as though the wired step still awaits its first evidence (the SLO 22 same-day target was met for the first time on this instance)",
+  );
+  // The triage verdict is anchored to checkable facts: the merge
+  // commit the failures reproduce at, and the fix-forward that
+  // landed the same day.
+  assert.match(
+    section,
+    /c0e44304/,
+    'the third-instance paragraph must name merge commit c0e44304 (the push-event Python Unit Tests failure the zero-job merge hid): the triage claim is checkable, not folklore',
+  );
+  assert.match(
+    section,
+    /f3c68b2/,
+    'the third-instance paragraph must name the fix-forward commit f3c68b2 (issue #1449/PR #1450), so the record carries the outcome, not just the detection',
+  );
+  // The run count the wired step measured and filed on.
+  assert.match(
+    section,
+    /run_count=7, status=detected/,
+    'the third-instance paragraph must record the wired step\'s measured reading (run_count=7, status=detected): the dated-reading convention the manual-command paragraph carries, applied to the alarm\'s own first firing',
+  );
+});
+
+test('the SLO 22 note records the wired step\'s first catch beside the hand-counted instances', () => {
+  const note = slo
+    .split('## Reviewing These SLOs', 2)[0]
+    .split('- **SLO 22**', 2)[1];
+  assert.ok(note, 'the SLO 22 status note must exist');
+  const noteBody = note.split('- **SLO')[0];
+  assert.match(
+    noteBody.replace(/\s+/g, ' '),
+    /wired step's first live catch/,
+    'the SLO 22 note must record the wired step\'s first live catch (#1448, issue #1469): the note already names both hand-counted instances, so omitting the first caught one leaves the wired state\'s own evidence unrecorded',
+  );
+  assert.match(
+    noteBody,
+    /PR #1448/,
+    'the SLO 22 note must name PR #1448 as the caught instance',
+  );
+});
