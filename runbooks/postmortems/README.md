@@ -12,5 +12,6 @@ for when a postmortem is required.
 
 | Date | Incident | Severity |
 |------|----------|----------|
+| 2026-12-19 | [`MONITOR_SUMMARY` wiring took the failure-monitor pair down — regenerating mutual-trigger loop](./2026-12-19-monitor-summary-wiring-loop.md) | P3 |
 | 2026-12-04 | [`pull_request_target` `startup_failure` burst — org-wide Actions event-policy gate](./2026-12-04-pull-request-target-startup-failure-burst.md) | P3 |
 | 2026-09-17 | [`scorecard.yml` silent failure — upstream GCR billing gate](./2026-09-17-scorecard-gcr-billing-gate-outage.md) | P3 |

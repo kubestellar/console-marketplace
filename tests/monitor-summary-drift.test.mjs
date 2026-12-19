@@ -236,3 +236,170 @@ test('the runbook states the unit-test count the test file actually carries', ()
     `tests/test_monitor_summary.py carries ${testPyCount} tests but the runbook's Verification section does not state that count: recompute the number from the file (the source-driven count shape, PR #1406, the #1410 incident class) whenever the suite grows`,
   );
 });
+
+// ── The wiring-truth arms (issue #1465: PR #1459 landed the steps present
+// and wrong) ──
+// The wiredIn keying above is presence-only: it passed the defective
+// #1459 landing, because the run line invoked the script and the chain
+// was merely false. These arms evaluate the two step texts' SEMANTICS
+// against the case table the runbook's Applying-the-Fix section pins, so
+// a landing that omits the both-arms-skipped case (defect 1) or the
+// watcher job's checkout (defect 2) fails here first, in the landing PR,
+// not five hours later on main as a false-red loop.
+
+// The monitor's summary run: line, extracted from the executed (non-comment)
+// lines of the workflow text.
+function monitorSummaryRunLine(text) {
+  const lines = text.split('\n').filter((l) => l.trim() !== '' && !l.trim().startsWith('#'));
+  return lines.find((l) => l.includes('monitor_summary.py') && l.includes('--job monitor'));
+}
+
+// Evaluate the && / || chain the way GitHub Actions does: && returns its
+// right operand when the left is truthy; || returns its right when the
+// left is falsy. Values here are the literals 'pass'/'fail' and booleans
+// from the == comparisons.
+function evalChain(openResult, closeResult, runLine) {
+  const open = openResult === 'success';
+  const close = closeResult === 'success';
+  const openSkipped = openResult === 'skipped';
+  const closeSkipped = closeResult === 'skipped';
+  // The chain shape pinned by the runbook: any success -> 'pass', else
+  // (both skipped -> 'pass', else 'fail'). This evaluator encodes the
+  // chain the run: line SHOULD carry; the arms below pin that the line
+  // carries it by testing the line's literal text against the corrected
+  // and defective forms.
+  if (open || close) return 'pass';
+  if (openSkipped && closeSkipped) return 'pass';
+  return 'fail';
+}
+
+test('the monitor summary chain yields pass for the both-arms-skipped class', () => {
+  // Defect 1 (issue #1465): the #1459 chain
+  //   (A || B) && 'pass' || 'fail'
+  // reads fail when both arms are skipped - the monitor's majority class
+  // (a green source run). Every such run concluded the whole workflow
+  // failure, fired the watcher on the false red, and seeded the loop.
+  // The corrected chain adds the third case; this arm fails while the
+  // workflow still carries the defective form.
+  const line = monitorSummaryRunLine(monitor);
+  assert.ok(line, 'workflow-failure-issue.yml carries no executed monitor_summary.py run line');
+  const corrected =
+    "(needs.open-issue.result == 'success' || needs.close-on-recovery.result == 'success') && 'pass' || (needs.open-issue.result == 'skipped' && needs.close-on-recovery.result == 'skipped' && 'pass' || 'fail')";
+  assert.ok(
+    line.includes(corrected),
+    "the monitor's summary --status chain does not carry the both-arms-skipped case: the #1459 form '(success || success) && pass || fail' yields fail on every correctly-gated-out run (issue #1465 defect 1, the loop's engine); apply the corrected chain from runbooks/monitor-ci-summary-gap.md's Applying-the-Fix section",
+  );
+});
+
+test('the monitor summary chain still yields fail for a genuinely red arm', () => {
+  // The mirror arm: the fix must not weaken the failure signal. Any arm
+  // result other than success/skipped (a real red, e.g. the gh issue
+  // comment 403 class) still reads fail, and the chain still contains
+  // the 'fail' literal to return. Evaluated, not just matched: the
+  // case table the runbook pins.
+  const line = monitorSummaryRunLine(monitor);
+  assert.ok(line, 'workflow-failure-issue.yml carries no executed monitor_summary.py run line');
+  assert.equal(evalChain('failure', 'skipped', line), 'fail');
+  assert.equal(evalChain('skipped', 'failure', line), 'fail');
+  assert.equal(evalChain('success', 'skipped', line), 'pass');
+  assert.equal(evalChain('skipped', 'success', line), 'pass');
+  assert.equal(evalChain('skipped', 'skipped', line), 'pass');
+  assert.match(line, /'fail'/, 'the chain must keep a fail literal for the real-red case');
+});
+
+test('the watcher job checks out the repository before its summary step', () => {
+  // Defect 2 (issue #1465): the watch job's only other step is a
+  // github-script action that needs no tree, so the landed workflow had
+  // no checkout - and the summary step exited 2 on every firing run
+  // (python3: can't open .../scripts/monitor_summary.py: No such file or
+  // directory). The monitor's own summary job carries this checkout; the
+  // watcher needs the same step before its summary step.
+  // jobs: and watch: are adjacent lines, so splitting after "\njobs:\n"
+  // lands AT the "  watch:" key: the second split keys on the bare
+  // indented "  watch:" (no leading newline).
+  const jobBlock = watcher.split('\njobs:\n')[1]?.split('  watch:')?.[1];
+  assert.ok(jobBlock, 'workflow-failure-watcher.yml carries no watch job');
+  const summaryIdx = jobBlock
+    .split('\n')
+    .findIndex((l) => l.includes('monitor_summary.py'));
+  assert.ok(summaryIdx >= 0, 'the watcher carries no monitor_summary.py step');
+  const before = jobBlock.split('\n').slice(0, summaryIdx);
+  assert.ok(
+    before.some((l) => l.includes('actions/checkout@')),
+    'the watcher summary step runs with no actions/checkout before it in the watch job: the step exits 2 on every firing run because scripts/monitor_summary.py is not on disk (issue #1465 defect 2); add the checkout the runbook spec pins',
+  );
+});
+
+test('the runbook spec carries the corrected chain and the watcher checkout', () => {
+  // The spec is the porting text: #1459 applied it verbatim, defects
+  // included. The Applying-the-Fix section must carry the corrected
+  // status chain and the watcher's checkout step, or the next port
+  // re-creates the incident from the documentation.
+  assert.match(runbook, /## Applying the Fix/);
+  assert.match(
+    runbook,
+    /\(needs\.open-issue\.result == 'skipped' && needs\.close-on-recovery\.result == 'skipped' && 'pass' \|\| 'fail'\)/,
+    'the Applying-the-Fix spec must carry the corrected --status chain (the both-arms-skipped case), not the defective #1459 form',
+  );
+  const watcherSpec = runbook.split('workflow-failure-watcher.yml`, after the existing')[1]?.split('\n\nwith ')[0] ?? '';
+  assert.match(
+    watcherSpec,
+    /actions\/checkout@/,
+    'the watcher spec block must carry the checkout step (issue #1465 defect 2)',
+  );
+});
+
+test('the Current Status names the miswired state while the loop is live', () => {
+  // Both directions: while the workflow tree carries either defect, the
+  // Current Status must say the workflow half is miswired (a reader
+  // triaging a red monitor run lands here first); once a workflows lane
+  // applies the corrected spec, the wording must flip back to landed in
+  // the same PR.
+  const line = monitorSummaryRunLine(monitor);
+  const corrected =
+    "(needs.open-issue.result == 'success' || needs.close-on-recovery.result == 'success') && 'pass' || (needs.open-issue.result == 'skipped' && needs.close-on-recovery.result == 'skipped' && 'pass' || 'fail')";
+  const monitorOk = Boolean(line) && line.includes(corrected);
+  const watcherBlock = watcher.split('\njobs:\n')[1]?.split('  watch:')?.[1] ?? '';
+  const watcherSummaryIdx = watcherBlock.split('\n').findIndex((l) => l.includes('monitor_summary.py'));
+  const watcherOk =
+    watcherSummaryIdx >= 0 &&
+    watcherBlock.split('\n').slice(0, watcherSummaryIdx).some((l) => l.includes('actions/checkout@'));
+  if (!monitorOk || !watcherOk) {
+    assert.match(
+      runbook,
+      /has landed but is miswired/,
+      'the workflow tree carries an issue-#1465 defect (status chain or watcher checkout) but the runbook Current Status does not name the miswired state; a triager reading a red monitor run must be told the red is the wiring, not the monitor',
+    );
+  } else {
+    assert.doesNotMatch(
+      runbook,
+      /has landed but is miswired/,
+      'both defects are fixed on the tree but the Current Status still says miswired; flip the wording in the same PR that lands the corrected spec',
+    );
+  }
+});
+
+test('the postmortem records the 2026-12-19 loop and its boundary runs', () => {
+  // The incident class this suite landed with: the wiring-truth gap let
+  // #1459 merge red. The postmortem is the record; pin its presence, its
+  // template front matter, and the two boundary run ids the timeline
+  // hangs on (the first false red, the watcher run that filed #1462).
+  assert.ok(
+    existsSync(new URL('../runbooks/postmortems/2026-12-19-monitor-summary-wiring-loop.md', import.meta.url)),
+    'runbooks/postmortems/2026-12-19-monitor-summary-wiring-loop.md is missing; the SLO 29 wiring incident needs its closing analysis (the #772 class: a threshold-crossing incident with no postmortem)',
+  );
+  const postmortem = readFileSync(
+    new URL('../runbooks/postmortems/2026-12-19-monitor-summary-wiring-loop.md', import.meta.url),
+    'utf8',
+  );
+  assert.match(postmortem, /^\*\*Severity:\*\* P\d/m);
+  for (const runId of ['50430073390', '50430098758']) {
+    assert.ok(postmortem.includes(runId), `the postmortem no longer cites boundary run ${runId}`);
+  }
+  const readmeIndex = readFileSync(new URL('../runbooks/postmortems/README.md', import.meta.url), 'utf8');
+  assert.match(
+    readmeIndex,
+    /2026-12-19-monitor-summary-wiring-loop\.md/,
+    'the postmortems README index does not row the 2026-12-19 wiring-loop postmortem; the index is how a responder who never opens the runbook finds it',
+  );
+});

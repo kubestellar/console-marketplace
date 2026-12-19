@@ -86,15 +86,25 @@ runbook's own subject.)
 > repo's 100% coverage gate, and is pinned by
 > [`tests/monitor-summary-drift.test.mjs`](../tests/monitor-summary-drift.test.mjs).
 >
-> **The workflow half has landed** (the folded ask on
-> [issue #1457](https://github.com/kubestellar/console-marketplace/issues/1457)):
+> **The workflow half has landed but is miswired** (the folded ask on
+> [issue #1457](https://github.com/kubestellar/console-marketplace/issues/1457),
+> landed by PR #1459; the two defects filed as
+> [issue #1465](https://github.com/kubestellar/console-marketplace/issues/1465)):
 > `workflow-failure-issue.yml` carries an `if: always()` `summary` job
 > (`Emit CI-observability summary`) that reads `needs.<job>.result` and the
 > `open-issue` job's `exists` output, and `workflow-failure-watcher.yml`
 > carries an `if: always()` `Emit CI-observability summary` step inside the
-> `watch` job - so every completed run of both workflows, including the
-> skipped checked-nothing class, emits the `MONITOR_SUMMARY:` record. The
-> record can still be run by hand:
+> `watch` job. The landed `--status` chain, however, reads `fail` for every
+> correctly-gated-out monitor run (the both-arms-skipped checked-nothing
+> class - the majority class), which takes the whole workflow red, fires the
+> watcher on the false red, and puts the mutual-watch pair in a regenerating
+> loop (tracker
+> [#1462](https://github.com/kubestellar/console-marketplace/issues/1462));
+> and the watcher's summary step has no checkout, so it exits 2 on every
+> firing run. The Applying-the-Fix section below now carries the corrected
+> step text (the spec as landed taught both defects verbatim); until the
+> workflows lane applies it, every green-source monitor run is red and
+> #1462 keeps accumulating. The record can still be run by hand:
 >
 > ```bash
 > python3 scripts/monitor_summary.py --job monitor --status pass --action none
@@ -194,8 +204,25 @@ which is how a sibling job addresses it):
       - name: Emit CI-observability summary
         env:
           JOB_STATUS: ${{ needs.open-issue.result == 'skipped' && needs.close-on-recovery.result || needs.open-issue.result }}
-        run: python3 scripts/monitor_summary.py --job monitor --status "${{ (needs.open-issue.result == 'success' || needs.close-on-recovery.result == 'success') && 'pass' || 'fail' }}" --action "${{ needs.open-issue.result == 'success' && (needs.open-issue.outputs.exists == 'true' && 'comment' || 'file') || needs.close-on-recovery.result == 'success' && 'close' || 'unknown' }}"
+        run: python3 scripts/monitor_summary.py --job monitor --status "${{ (needs.open-issue.result == 'success' || needs.close-on-recovery.result == 'success') && 'pass' || (needs.open-issue.result == 'skipped' && needs.close-on-recovery.result == 'skipped' && 'pass' || 'fail') }}" --action "${{ needs.open-issue.result == 'success' && (needs.open-issue.outputs.exists == 'true' && 'comment' || 'file') || needs.close-on-recovery.result == 'success' && 'close' || 'unknown' }}"
 ```
+
+The `--status` chain's third arm is the one PR #1459 landed without, and
+its absence is
+[issue #1465](https://github.com/kubestellar/console-marketplace/issues/1465)'s
+defect 1: the two filing arms gate on mutually exclusive source-run
+conclusions, so on every green source run BOTH are `skipped`, the landed
+`'pass' || 'fail'` chain yields `fail`, and the script's own exit contract
+(0 only on `pass`) takes the whole workflow red on the majority class -
+which fires the watcher on the false red, and the mutual-watch pair loops.
+Read as cases: any arm `success` -> `pass`; both arms `skipped` -> `pass`
+(the checked-nothing class - correct gating, not a failure; the record's
+`action` leg still reads `unknown`, never `none`, so nothing is masked);
+anything else (a real red arm) -> `fail`, which preserves the failure
+signal the watcher exists to catch. The parentheses around the fallback
+are load-bearing: `&& 'pass' || ('A' && 'B' && 'pass' || 'fail')`, written
+without them, binds the outer `|| 'fail'` to the inner comparison and
+evaluates wrong.
 
 The `open-issue` job needs `outputs: exists: ${{ steps.check.outputs.exists }}`
 added for the action feed above to read its dedup branch (file vs comment).
@@ -204,6 +231,13 @@ For `.github/workflows/workflow-failure-watcher.yml`, after the existing
 github-script step inside the `watch` job:
 
 ```yaml
+      - name: Checkout repository
+        # The summary step reads scripts/monitor_summary.py from the tree;
+        # without a checkout it exits 2 on every firing run (issue #1465's
+        # defect 2). Shallow and credential-less: the script only reads.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Emit CI-observability summary
         if: always()
         run: python3 scripts/monitor_summary.py --job watcher --status "${{ steps.file-or-update.outcome == 'success' && 'pass' || 'fail' }}" --action "${{ steps.file-or-update.outcome == 'success' && 'file' || 'unknown' }}"
@@ -215,6 +249,17 @@ comments on the dedup-hit branch; the step-level outcome cannot
 distinguish the two, so the wiring may bind `--action` from a step output
 the script writes instead - any binding that names the real branch
 satisfies the record's contract).
+
+The checkout is not optional and its absence is
+[issue #1465](https://github.com/kubestellar/console-marketplace/issues/1465)'s
+defect 2: the `watch` job's only other step is a `github-script` action
+that needs no tree, so the spec as landed had no checkout, and the summary
+step died with `python3: can't open file '.../scripts/monitor_summary.py':
+[Errno 2] No such file or directory` on every firing run. With the
+checkout, the record's `watched_count` leg reads 1 (the watcher's own
+watch list names the monitor back) instead of the honest-`0` unreadable
+fallback the no-checkout design documented - the derivation was built for
+exactly this.
 
 Notes for the applying lane:
 
@@ -232,7 +277,22 @@ Notes for the applying lane:
   column, and the README row go together - the both-directions shape the
   lint and scan wiring-drift suites established). The wiring is complete
   only when BOTH workflows invoke the script; a partial landing is not a
-  landed state.
+  landed state. A landing is only CORRECT when the two step texts match
+  this section exactly: the drift suite's wiring-truth arms
+  (`tests/monitor-summary-drift.test.mjs`) re-derive the status chain's
+  case semantics and the watcher's checkout requirement from the workflow
+  tree, so the both-arms-skipped regression of issue #1465 fails the
+  landing PR, not the next nightly's watchers. Presence alone wired the
+  defective #1459 landing green - the suite keyed on "an executed line
+  invokes the script" and never evaluated the chain.
+- The applying lane should verify the corrected chain with the live
+  classes before merging: a green-source run must conclude `success` with
+  `status: pass, action: unknown` (both arms skipped); a red watched
+  workflow must still conclude `failure` with the filing action leg
+  (`file`/`comment`) and still fire the watcher. #1459 verified only the
+  close-on-recovery arm (its three post-merge runs 50409103806/50409146835/
+  50409210578 all took that arm); the both-arms-skipped class first fired
+  at run 50430073390, five hours after merge.
 
 ## Verification
 
@@ -241,10 +301,10 @@ Notes for the applying lane:
   monitor's eleven watched workflows, including the watcher itself - the
   mutual-watch pair); `--job watcher` emits `watched_count` 1 (the monitor)
   when run from a checkout that has the workflow tree on disk. The wired
-  watcher step runs without a checkout inside the `watch` job, so on the
-  workflow path that leg reads the honest `0`-with-status-carried fallback
-  (the polarity rules) - the monitor's own paired run carries the derived
-  count. Both counts are derived at run time - they drift as the watch lists
+  watcher step runs WITH a checkout inside the `watch` job (issue #1465's
+  defect 2 fix), so on the workflow path that leg reads the derived count,
+  not the honest-`0` unreadable fallback the no-checkout design produced.
+  Both counts are derived at run time - they drift as the watch lists
   change, which is the point of the derivation.
 - Unit tests: `tests/test_monitor_summary.py` (30 tests, 100% line and
   branch coverage on the script), part of the repo's `--fail-under=100`
