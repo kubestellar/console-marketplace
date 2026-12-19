@@ -147,12 +147,12 @@ jobs:
       - name: Generate coverage report
         if: always()
         run: |
-          python -m coverage html --include='scripts/*.py,scripts/validate_marketplace_lib/*.py' -d coverage-html
-          python -m coverage json --include='scripts/*.py,scripts/validate_marketplace_lib/*.py' -o coverage.json
+          python -m coverage html --include='scripts/**/*.py' -d coverage-html
+          python -m coverage json --include='scripts/**/*.py' -o coverage.json
 
       - name: Check coverage threshold
         run: |
-          python -m coverage report --fail-under=100 --include='scripts/*.py,scripts/validate_marketplace_lib/*.py'
+          python -m coverage report --fail-under=100 --include='scripts/**/*.py'
 
       - name: Upload coverage report
         if: always()
