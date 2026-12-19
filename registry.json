@@ -556,7 +556,8 @@
       "id": "cncf-coredns",
       "name": "CoreDNS",
       "description": "DNS query metrics, cache hit rates, and resolution performance from CoreDNS.",
-      "author": "community",
+      "author": "hrmn3s",
+      "authorGithub": "hrmn3s",
       "version": "0.0.1",
       "downloadUrl": "https://raw.githubusercontent.com/kubestellar/console-marketplace/4759bb924e8ef590184060096ce87d07bedf31cb/presets/cncf-coredns.json",
       "tags": [
@@ -1347,7 +1348,8 @@
       "id": "cncf-contour",
       "name": "Contour",
       "description": "Contour ingress proxy status, HTTPProxy resources, and Envoy fleet health.",
-      "author": "community",
+      "author": "ANAMASGARD",
+      "authorGithub": "ANAMASGARD",
       "version": "0.0.1",
       "downloadUrl": "https://raw.githubusercontent.com/kubestellar/console-marketplace/4759bb924e8ef590184060096ce87d07bedf31cb/presets/cncf-contour.json",
       "tags": [
@@ -1398,7 +1400,8 @@
       "id": "cncf-chaos-mesh",
       "name": "Chaos Mesh",
       "description": "Chaos Mesh experiment status, workflow progress, and chaos injection schedules.",
-      "author": "community",
+      "author": "ANAMASGARD",
+      "authorGithub": "ANAMASGARD",
       "version": "1.0.0",
       "downloadUrl": "https://raw.githubusercontent.com/kubestellar/console-marketplace/4759bb924e8ef590184060096ce87d07bedf31cb/presets/cncf-chaos-mesh.json",
       "tags": [
@@ -1615,7 +1618,8 @@
       "id": "cncf-lima",
       "name": "Lima",
       "description": "Lima virtual machine instances, runtime health, and resource usage.",
-      "author": "community",
+      "author": "ANAMASGARD",
+      "authorGithub": "ANAMASGARD",
       "version": "1.0.0",
       "downloadUrl": "https://raw.githubusercontent.com/kubestellar/console-marketplace/4759bb924e8ef590184060096ce87d07bedf31cb/presets/cncf-lima.json",
       "tags": [
@@ -1666,7 +1670,8 @@
       "id": "cncf-nats",
       "name": "NATS",
       "description": "NATS messaging server status, JetStream streams, and consumer health.",
-      "author": "community",
+      "author": "Shreya2005-2005",
+      "authorGithub": "Shreya2005-2005",
       "version": "0.0.1",
       "downloadUrl": "https://raw.githubusercontent.com/kubestellar/console-marketplace/4759bb924e8ef590184060096ce87d07bedf31cb/presets/cncf-nats.json",
       "tags": [
@@ -1695,7 +1700,8 @@
       "id": "cncf-notary",
       "name": "Notary",
       "description": "Notary container image signing status and trust policies.",
-      "author": "community",
+      "author": "aashu2006",
+      "authorGithub": "aashu2006",
       "version": "0.0.1",
       "downloadUrl": "https://raw.githubusercontent.com/kubestellar/console-marketplace/4759bb924e8ef590184060096ce87d07bedf31cb/presets/cncf-notary.json",
       "tags": [
@@ -1989,7 +1995,8 @@
       "id": "cncf-metal3",
       "name": "Metal3",
       "description": "Metal3 bare metal host provisioning and BMC status monitoring.",
-      "author": "community",
+      "author": "aaradhychinche-alt",
+      "authorGithub": "aaradhychinche-alt",
       "version": "0.0.1",
       "downloadUrl": "https://raw.githubusercontent.com/kubestellar/console-marketplace/4759bb924e8ef590184060096ce87d07bedf31cb/presets/cncf-metal3.json",
       "tags": [
