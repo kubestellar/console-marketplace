@@ -48,10 +48,22 @@ run) and 45 `success`. A `skipped` run produces zero log lines at all, so
 "the monitor saw a green run and correctly did nothing" and "the monitor's
 gate broke and stopped firing" are indistinguishable from the Actions tab;
 only reading the source run's conclusion tells them apart. The watcher is
-worse: all 100 of its runs concluded `skipped` (it has never observed a
-monitor failure since landing, per SLO 11's not-yet-observed note), so when
-it fires for the first time its filing action would be readable only from
-the same free-text shape.
+worse: its `watch` job gates on the monitor concluding `failure` /
+`startup_failure`, so every green-source monitor run leaves the watcher's
+run itself `skipped` - zero jobs, zero log lines, no record and no table
+(the `if: always()` summary step lives inside the gated job, so the gate
+decides whether it exists at all). The pair's first live firing was the
+2026-12-19 incident window (the monitor-summary wiring loop, issue
+[#1465](https://github.com/kubestellar/console-marketplace/issues/1465)):
+21 firing runs between 02:12:12Z and 05:23:51Z, all of them reddened by
+the very defect the watcher exists to report, with 20 `Still down`
+comments on tracker
+[#1462](https://github.com/kubestellar/console-marketplace/issues/1462)
+- and the one firing-class run whose log survives (50448596283) shows the
+filing arm green while the summary step died exit 2, the pre-repair
+no-checkout defect. The watcher's filing action on a firing run is
+therefore readable only from the record; before the record, only from
+free text.
 
 Every workflow the monitor watches now emits a record (`FUZZ_SUMMARY` from
 JSON Fuzzing - SLO 7, `SCAN_SUMMARY` for codeql/scorecard/stale - SLO 25,
@@ -90,10 +102,18 @@ runbook's own subject.)
 > [issue #1457](https://github.com/kubestellar/console-marketplace/issues/1457)):
 > `workflow-failure-issue.yml` carries an `if: always()` `summary` job
 > (`Emit CI-observability summary`) that reads `needs.<job>.result` and the
-> `open-issue` job's `exists` output, and `workflow-failure-watcher.yml`
-> carries an `if: always()` `Emit CI-observability summary` step inside the
-> `watch` job - so every completed run of both workflows, including the
-> skipped checked-nothing class, emits the `MONITOR_SUMMARY:` record.
+> `open-issue` job's `exists` output, so every completed monitor run -
+> including the skipped checked-nothing class - emits the
+> `MONITOR_SUMMARY:` record (the job-level `if: always()` runs even when
+> both filing arms are gated out). `workflow-failure-watcher.yml` carries
+> an `if: always()` `Emit CI-observability summary` step inside the `watch`
+> job, which covers every FIRING watcher run - a red or hung filing step
+> still leaves the record behind (emit-before-exit). The watcher's
+> green-source class is outside the record's reach by construction: the
+> `watch` job gates on the monitor concluding `failure` /
+> `startup_failure`, so a green monitor run skips the whole job, record
+> and all. That class is the monitor's own close-on-recovery arm's
+> territory, not a missing record.
 >
 > **The 2026-12-19 incident and its repair** (issue
 > [#1465](https://github.com/kubestellar/console-marketplace/issues/1465),
@@ -289,12 +309,12 @@ Notes for the applying lane:
 - Local run against `main`: `python3 scripts/monitor_summary.py --job
   monitor --status pass --action none` emits `watched_count` 11 (the
   monitor's eleven watched workflows, including the watcher itself - the
-  mutual-watch pair); `--job watcher` emits `watched_count` 1 (the monitor)
-  when run from a checkout that has the workflow tree on disk. The wired
-  watcher step runs without a checkout inside the `watch` job, so on the
-  workflow path that leg reads the honest `0`-with-status-carried fallback
-  (the polarity rules) - the monitor's own paired run carries the derived
-  count. Both counts are derived at run time - they drift as the watch lists
+  mutual-watch pair); `--job watcher` emits `watched_count` 1 (the monitor).
+  Both jobs now check out the repository before their summary steps (the
+  #1465 defect-2 repair), so both legs read their derived counts on the
+  workflow path too - the watcher's record on a firing run carries
+  `watched_count` 1, the monitor this workflow names back. Both counts are
+  derived at run time - they drift as the watch lists
   change, which is the point of the derivation.
 - Unit tests: `tests/test_monitor_summary.py` (30 tests, 100% line and
   branch coverage on the script), part of the repo's `--fail-under=100`

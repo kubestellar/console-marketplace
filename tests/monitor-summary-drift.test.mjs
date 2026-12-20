@@ -345,3 +345,140 @@ test('the runbook states the unit-test count the test file actually carries', ()
     `tests/test_monitor_summary.py carries ${testPyCount} tests but the runbook's Verification section does not state that count: recompute the number from the file (the source-driven count shape, PR #1406, the #1410 incident class) whenever the suite grows`,
   );
 });
+
+// ── The record's reach is scoped to the workflows' own gates (the
+// #1468-repair doc-truth arms, issue-1465 follow-up) ──
+//
+// The #1459 wiring and the #1468 repair between them left four doc
+// surfaces asserting pre-repair or over-broad state: the Current
+// Status claimed "every completed run of both workflows" emits the
+// record (the watcher's green-source runs skip the whole gated watch
+// job, record and all), and the Verification section still taught the
+// pre-repair no-checkout watcher ("the honest 0-with-status-carried
+// fallback") that the #1468 defect-2 repair retired - the exact
+// rationalization the postmortem names as the defect's own cover
+// story. Presence-keyed pins could not see either: the wiring exists,
+// the docs exist, but neither said what the workflows now do. These
+// arms hold the corrected claims in both directions, keyed to the
+// workflows' real gates so a future gate edit flips them in the same
+// change.
+
+// The watcher's watch-job gate, derived from the workflow text (a
+// job-level `if:` that names the conclusion test): the gate decides
+// which watcher runs can emit a record at all.
+const watchJobBlock = watcher.split('  watch:', 2)[1] ?? '';
+const watchGateGatesOnFailure = /conclusion == 'failure'/.test(watchJobBlock)
+  && /conclusion == 'startup_failure'/.test(watchJobBlock);
+const watchGateExists = /^\s*if:/.test(watchJobBlock.split('\n').find((l) => l.trim().startsWith('if:')) ?? '');
+
+test('the runbook scopes the record reach to the workflows\' own gates (no every-run-of-both overclaim)', () => {
+  // While the watch job keeps its conclusion gate, the runbook's
+  // Current Status must NOT claim the record covers every completed
+  // run of both workflows: the green-source watcher run skips the
+  // whole job. The claim is falsifiable from the Actions tab (every
+  // skipped watcher run), so a reader who trusted it would grep a
+  // green-source watcher run, find no record, and file the monitor
+  // broken.
+  if (watchGateGatesOnFailure && watchGateExists) {
+    assert.doesNotMatch(
+      runbook,
+      /every completed run of both workflows/i,
+      'the watch job gates on the monitor concluding failure/startup_failure, so green-source watcher runs skip the whole job and emit no record: the Current Status must not claim "every completed run of both workflows" (the watcher\'s green-source class is the monitor\'s close-on-recovery record\'s territory, not a missing watcher record)',
+    );
+    const currentStatus = runbook.split('## Current Status', 2)[1]?.split('\n## ', 1)[0] ?? '';
+    assert.match(
+      currentStatus,
+      /FIRING watcher run/i,
+      'the Current Status must name the watcher\'s FIRING class as the record\'s reach on that workflow (the gate is the reach; the wording must say so)',
+    );
+    assert.match(
+      currentStatus,
+      /green-source class is outside the record's reach/i,
+      'the Current Status must state the watcher\'s green-source class is outside the record\'s reach (the scoping sentence the overclaim replaced)',
+    );
+  }
+});
+
+test('the runbook names which class the watcher gate excludes', () => {
+  // The mirror arm: if a future edit removes the watch job's
+  // conclusion gate (the watcher firing on every monitor completion),
+  // the scoping wording above would go stale the other way - the
+  // record would then cover every completed run of both workflows.
+  // Flip the wording in the same change as the gate edit.
+  if (!watchGateGatesOnFailure) {
+    assert.doesNotMatch(
+      runbook,
+      /green-source class is outside the record's reach/i,
+      'the watch job no longer gates on the monitor concluding failure/startup_failure, so the record now covers every completed watcher run: drop the green-source-exclusion scoping from the Current Status in the same change as the gate edit',
+    );
+  }
+});
+
+test('the Verification section teaches the post-repair checkout truth, not the pre-repair no-checkout rationalization', () => {
+  // The #1459 wiring's Verification bullet rationalized the missing
+  // checkout as an "honest 0-with-status-carried fallback"; #1468's
+  // repair added the checkout and the postmortem named that rationale
+  // the defect's own cover story. The runbook must not teach the
+  // pre-repair behavior as current (presence-not-truth: the section
+  // exists on both trees; only its claim about the tree differs).
+  assert.doesNotMatch(
+    runbook,
+    /wired\s+watcher step runs without a checkout/,
+    'the Verification section still teaches the pre-repair no-checkout watcher as current: #1468\'s defect-2 repair added the checkout (the drift suite\'s own checkout-ordering pin holds it there), so the section must describe the post-repair state - both jobs check out before their summary steps and both record legs read their derived counts on the workflow path',
+  );
+  assert.match(
+    verificationSection,
+    /Both jobs now check out the repository before their summary steps/,
+    'the Verification section must state the post-repair checkout truth (#1468 defect 2): both jobs check out before their summary steps, so both record legs read their derived counts on the workflow path too',
+  );
+});
+
+test('SLO 29\'s measurement column scopes the watcher half to its firing class', () => {
+  const row = slo.split('\n').find((line) => line.startsWith('| 29 |'));
+  assert.ok(row, 'runbooks/SLO.md lost its row 29 for the monitor-summary record');
+  if (watchGateGatesOnFailure && watchGateExists) {
+    assert.doesNotMatch(
+      row,
+      /^\| 29 \|.*\| Every run's step log contains the `MONITOR_SUMMARY:` line and its Summary tab shows the table \|/s,
+      'SLO 29\'s measurement claims "Every run\'s step log" while the watcher\'s watch job gates on the monitor concluding failure/startup_failure: green-source watcher runs skip the whole job, so the row must scope the watcher half to its firing class (the monitor\'s close-on-recovery record is the green-source observable)',
+    );
+    assert.match(
+      row,
+      /FIRING watcher run/i,
+      'SLO 29\'s measurement must name the watcher\'s FIRING class as that half\'s reach',
+    );
+  }
+});
+
+test('the README row scopes the pair\'s reach the same way', () => {
+  const row = readme
+    .split('\n')
+    .find((line) => line.startsWith('|') && line.includes('monitor-ci-summary-gap.md'));
+  assert.ok(row, 'the README Operational Runbooks row must stay findable');
+  if (watchGateGatesOnFailure && watchGateExists) {
+    assert.doesNotMatch(
+      row,
+      /every completed run of the pair/i,
+      'the README row claims "every completed run of the pair" leaves the record while the watcher\'s green-source runs skip the whole gated job: scope the row to the monitor\'s every-completed-run class and the watcher\'s firing class',
+    );
+    assert.match(
+      row,
+      /FIRING watcher run/i,
+      'the README row must name the watcher\'s FIRING class',
+    );
+  }
+});
+
+test('the record-scope arms stay non-vacuous: the gate shape they key on exists', () => {
+  // The guard on the guard (the family convention): if the watch job's
+  // gate shape changed such that watchGateGatesOnFailure reads false,
+  // the scoping arms above would vacuously pass while the docs still
+  // carry the exclusion wording. The watch job must keep a job-level
+  // gate at all while its steps carry if: always() (the recorded
+  // #1465 defect-1 class: a gateless summary job runs on every
+  // watched-workflow completion).
+  assert.ok(
+    watchGateExists,
+    'the watcher watch job lost its job-level if: gate: the record-scope arms key on it (either restore the gate or re-scope the wording and these arms in the same change)',
+  );
+});

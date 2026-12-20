@@ -19,10 +19,15 @@ runs, 55 concluded ``skipped`` (both jobs gated out on a green or
 PR-preview source run), and a ``skipped`` run produces zero log lines at
 all - so "the monitor saw a green run and correctly did nothing" and "the
 monitor's gate broke and stopped firing" are indistinguishable from the
-Actions tab. The watcher's 100 runs are all ``skipped`` (it has never
-observed a monitor failure since landing, per SLO 11's not-yet-observed
-note), so when it fires for the first time its filing action would be
-readable only from free text. A per-run record whose ``action`` leg names
+Actions tab. The watcher's ``watch`` job gates on the monitor concluding
+``failure`` / ``startup_failure``, so every green-source monitor run
+leaves the watcher's run itself ``skipped`` (zero jobs, zero log lines,
+no record); its firing class left no record either until this script's
+wiring landed. The pair's first live firing was the 2026-12-19 wiring
+loop (issue #1465's incident window, 21 firing runs): every one of them
+reddened on the wiring's own defects, so the watcher's firing record
+from that window exists only on the post-repair tree. A per-run record
+whose ``action`` leg names
 what the pair did (``file`` / ``comment`` / ``close`` / ``none`` /
 ``unknown``) closes the class: the two jobs' gates are mutually exclusive
 by their own ``conclusion`` tests, so one closed action vocabulary covers
