@@ -198,3 +198,75 @@ test('the doc exception cannot outlive the alarm steps it names', () => {
     }
   }
 });
+
+// ── detector-classes.md's three exit-contract statements (the review
+// finding on this PR): the stuck-queued, merged-without-validation and
+// event-caller sections each document their alarm step's exit
+// behavior, and before issue #1471's fix they stated the red-the-job
+// contract ("exits 1 so a detected ... reds the patrol job") with no
+// false-twin note and no gate forcing their flip. The workflow-side
+// flip retires the exit-1-by-design contract; these arms hold the
+// three statements to the workflow's real exit state in both
+// directions, the same shape the runbook/incident-class arms above
+// hold, so a future re-introduction of the by-design exit 1 (or a
+// flip that misses one of the three sections) reddens here instead of
+// leaving a section describing a contract the workflow no longer
+// carries.
+const detectorClasses = readFileSync(
+  new URL('../runbooks/scheduled-scan-alert-gap/detector-classes.md', import.meta.url),
+  'utf8',
+);
+
+const DETECTOR_SECTIONS = [
+  ['stuck-queued', '## A run that starts but never leaves `queued` (stuck-queued class)'],
+  ['merged-without-validation', '## A merge no check ever ran for (merged-without-validation class)'],
+  ['event-caller', '## An event-triggered workflow failing at startup (event-caller class)'],
+];
+
+function detectorSection(heading) {
+  return (
+    detectorClasses.split(heading, 2)[1]?.split('\n## ', 1)[0] ?? ''
+  );
+}
+
+test('detector-classes keeps its three detector sections', () => {
+  // The guard on the guard: the exit-contract derivation below reads
+  // the sections by heading; a renamed heading must fail here loudly
+  // rather than making the exit-contract arms vacuously green.
+  for (const [label, heading] of DETECTOR_SECTIONS) {
+    assert.ok(
+      detectorSection(heading).length > 0,
+      `detector-classes.md must keep its "${heading}" section: the ${label} alarm step's exit-contract statement lives there`,
+    );
+  }
+});
+
+test("the three detector sections' exit-contract statements follow the workflow's exit contract", () => {
+  for (const [label, heading] of DETECTOR_SECTIONS) {
+    const section = detectorSection(heading).replace(/\s+/g, ' ');
+    if (exitContractLive) {
+      // The pre-#1471 state: each section must state the by-design
+      // red, so a triager landing on a false twin has the in-repo
+      // explanation there too.
+      assert.match(
+        section,
+        /exit(?:s|ing) 1 so a detected (zombie |window )?reds the patrol job/,
+        `the ${label} section must state its alarm step's exit-1-by-design contract while startup-failure-patrol.yml keeps it: the mechanism behind the false-twin shape (issue #1471) is that sentence's load-bearing why`,
+      );
+    } else {
+      // The #1471 landed state: the three statements must have
+      // flipped; a section still claiming a detected window reds the
+      // job describes a contract the workflow no longer carries.
+      assert.doesNotMatch(
+        section,
+        /exit(?:s|ing) 1 so a detected (zombie |window )?reds the patrol job/,
+        `the ${label} section still states its alarm step exits 1 so a detected window reds the patrol job, but startup-failure-patrol.yml no longer exits 1 on its alarm steps (the #1471 fix landed): flip the section's exit-contract statement in the same change`,
+      );
+      assert.match(
+        section,
+        /issue #1471's fix retired the exit-1-by-design contract/,
+        `the ${label} section must state the exit-0 contract with its #1471 citation (a detected window is a green run whose record legs carry it) now the by-design exit 1 is retired`,
+      );
+    }
+  }
+});
