@@ -14,11 +14,19 @@ This runbook covers the same gap class as
 (SLI/SLO 9), [`render-smoke-ci-summary-gap.md`](./render-smoke-ci-summary-gap.md)
 (SLI/SLO 15), the auto-qa record (SLO 16) and the registry-drift record (SLO 17),
 applied to the two repo-local lint workflows: `actionlint.yml` ("Lint Workflows")
-and `shellcheck.yml` ("Shellcheck") are the last PR-gated checks in this repository
-whose runs leave no bounded, machine-readable record - no `*_SUMMARY:` line in the
+and `shellcheck.yml` ("Shellcheck") are the last repo-local checks whose runs
+leave no bounded, machine-readable record - no `*_SUMMARY:` line in the
 step log, no `$GITHUB_STEP_SUMMARY` entry, and no script behind them. See
 [issue #1376](https://github.com/kubestellar/console-marketplace/issues/1376) for
-the finding.
+the finding. (Both are PR-gated in the sense that `pull_request` is their
+only blocking trigger, but their trigger sets are not identical:
+`actionlint.yml` runs on `pull_request` only, while `shellcheck.yml` also
+carries `push: branches: [main]` and `workflow_dispatch` legs - so a red
+shellcheck run on a merge to `main` has no PR to block and no watcher
+either; that unwatched leg is recorded in
+[`main-push-ci-failure-gap.md`](./main-push-ci-failure-gap.md) and tracked
+on the dedupe checklist,
+[issue #1426](https://github.com/kubestellar/console-marketplace/issues/1426).)
 
 Verified live on the two newest runs at the time of filing (2026-12-14):
 actionlint run [49349401057](https://github.com/kubestellar/console-marketplace/actions/runs/49349401057)

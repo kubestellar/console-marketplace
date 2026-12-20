@@ -2,8 +2,11 @@
 
 **Repository:** `kubestellar/console-marketplace`
 **Applies to:** `.github/workflows/python-unit-tests.yml`,
-`.github/workflows/ts-unit-tests.yml`, and the `push`-triggered legs of
-`.github/workflows/codeql.yml` and `.github/workflows/scorecard.yml`
+`.github/workflows/ts-unit-tests.yml`, the `push`-triggered legs of
+`.github/workflows/codeql.yml` and `.github/workflows/scorecard.yml`, and
+the `push`-triggered legs of `.github/workflows/console-render-smoke.yml`
+(watched) and `.github/workflows/shellcheck.yml` (unwatched as of
+2026-12-20; see the Scope Note)
 
 ---
 
@@ -21,6 +24,23 @@ push, can still break `main`). `.github/workflows/workflow-failure-issue.yml` no
 watches those unit-test workflows, plus the already-watched CodeQL and Scorecard
 workflows, and opens/comments on a `workflow-failure` issue when their `push` run fails
 on `main`.
+
+Two further workflows carry the same `push: branches: [main]` leg:
+
+- `console-render-smoke.yml` - watched by name (`Console Render Smoke Test`
+  has been on the monitor's `workflows:` list since 2026-12-04, so its red
+  main-push runs file issues; SLO 13).
+- `shellcheck.yml` - **unwatched**: `Shellcheck` is not on the monitor's
+  `workflows:` list, so a red `push`-to-`main` run of that workflow files no
+  issue and leaves nothing but its own `LINT_SUMMARY` record line (the job
+  is `continue-on-error: true` advisory, so a red *scan* concludes green at
+  the run level and the record line is its only observable - SLO 24's own
+  row). A red *run* (dead checkout, action crash) is entirely unalerted.
+  Adding the name to the watch list is a one-line workflow edit (see the
+  folded finding on the dedupe checklist, tracker
+  [#1426](https://github.com/kubestellar/console-marketplace/issues/1426));
+  the monitor's `if:` gate already admits `push` events on
+  `head_branch == 'main'` for watched names.
 
 ## Current Status
 

@@ -81,9 +81,20 @@ named here is derived from `workflow-failure-issue.yml`'s own
 issue
 [#1439](https://github.com/kubestellar/console-marketplace/issues/1439):
 the sentence previously named `LINT_SUMMARY`, whose workflows -
-`actionlint.yml` / `shellcheck.yml` - are `pull_request`-gated and so
-cannot appear on a `workflow_run` watch list at all, while omitting
-`FUZZ_SUMMARY` and `REGISTRY_DRIFT_SUMMARY`, both watched. The one
+`actionlint.yml` / `shellcheck.yml` - are not on the monitor's watch
+list, while omitting `FUZZ_SUMMARY` and `REGISTRY_DRIFT_SUMMARY`, both
+watched. (The earlier wording of this sentence said the two lint
+workflows "are `pull_request`-gated and so cannot appear on a
+`workflow_run` watch list at all": that is true for `actionlint.yml`,
+whose only trigger is `pull_request`, but false for `shellcheck.yml`,
+which also carries `push: branches: [main]` and `workflow_dispatch`
+legs - a `workflow_run` watch arm can name any workflow that records
+completed runs, and shellcheck records them on every leg. The name is
+absent from the list because no one added it, not because the trigger
+shape forbids it; the unwatched main-push leg is tracked on the dedupe
+checklist, issue
+[#1426](https://github.com/kubestellar/console-marketplace/issues/1426).)
+The one
 watched workflow with no record of its own is the watcher
 (`Workflow Failure Watcher`, SLO 11's mutual-watch half), which is this
 runbook's own subject.)
