@@ -6,16 +6,18 @@
 // runs`, `Check for merges no check ever ran for`, `Check for
 // event-caller startup failures`) file their class tracker and then
 // exit 1 by design ("so a detected window reds the patrol job"), so
-// every real detection also files a false `Workflow failure: Startup
-// Failure Patrol` twin ~30 seconds later, and the monitor's
-// close-on-recovery arm closes that twin as a false all-clear on the
-// next green patrol run. The workflow-side fix (dropping the by-design
-// exit 1) is parked on #1471 for a workflows-capable lane; what this
-// suite holds is the DOC half that landed repo-side: the two runbook
-// surfaces that state the monitor watches the patrol must also state
-// the exception, so a triager landing on a false twin (or on the
-// patrol's Actions tab) can tell a detected window from a broken
-// patrol from the repo itself.
+// every real detection also raised the monitor's false alarm - a
+// fresh `Workflow failure: Startup Failure Patrol` twin when none was
+// open (the monitor dedups by exact title before filing, so a
+// back-to-back detected window instead commented `Still failing` on
+// the still-open twin), with the close-on-recovery arm closing each
+// twin as a false all-clear on the next green patrol run. The
+// workflow-side fix (dropping the by-design exit 1, issue #1471's
+// option 1) has landed on this branch: the suite now holds the PAIRED
+// state - the two runbook surfaces must describe the workflow's real
+// exit contract, and the detector-classes sections below with it, so
+// a triager landing on a patrol run (or its Actions tab) can tell a
+// detected window from a broken patrol from the repo itself.
 //
 // Both directions (the family's standard shape, from the
 // merged-fork-unvalidated and event-caller wiring suites): while the
