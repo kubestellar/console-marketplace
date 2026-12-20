@@ -165,7 +165,14 @@ test('a landed exit-contract flip takes the exception wording with it', () => {
   // clause. Matching only one surface's phrasing left the other
   // surface's stale wording invisible to this arm (the review finding
   // on this PR): each alternative below is verified to occur verbatim
-  // in the surface it guards.
+  // in the surface it guards. "reds the job" is its own alternative,
+  // not a prefix overlap: incident-class.md's stuck-window how-to-read
+  // paragraph wrote the contract as "the stuck step reds the job" -
+  // neither "reds the patrol job" nor any exit-1 clause matched that
+  // sentence, so it stayed invisible to every arm until the same
+  // review round flagged it (regex alternation matches literal
+  // substrings; "reds the job" does not occur inside "reds the
+  // patrol job").
   if (exitContractLive) return;
   for (const [label, text] of [
     ['runbook.md', runbook],
@@ -173,7 +180,7 @@ test('a landed exit-contract flip takes the exception wording with it', () => {
   ]) {
     assert.doesNotMatch(
       text,
-    /exit 1 by design|`exit 1` by design|cannot tell a detected window from a broken patrol|reds the patrol job|twin 30 seconds later|false-positive shape on the patrol's detection path/,
+    /exit 1 by design|`exit 1` by design|cannot tell a detected window from a broken patrol|reds the patrol job|reds the job|twin 30 seconds later|false-positive shape on the patrol's detection path/,
       `${label} still carries the by-design-red exception wording but startup-failure-patrol.yml no longer exits 1 on its alarm steps (the #1471 fix landed): flip the exception wording in the same change so the docs describe the workflow's real exit contract`,
     );
   }

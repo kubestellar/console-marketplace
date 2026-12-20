@@ -1057,13 +1057,15 @@ windows now: the `pull_request_target` `startup_failure` burst window
 step counts (`stuck_status`: `clean`/`stuck`/`query_error`, and
 `stuck_run_count`). Read both legs together. A `status: pass` with
 `stuck_status: stuck` is a detected zombie run, not an all-clear: the
-stuck step reds the job and files or comments the tracker, and the record
-marks the detection at info level (the alarm exit belongs to the step
-that filed the tracker, the same polarity a detected burst carries). An
-unbound leg reads the literal `unknown`, never `clean`/`0`, so a record
-that omits the stuck window can never be read as an all-clear for it;
-`stuck_status: query_error` is the dead-query state, sets the record
-level to error and exits the summary step non-zero.
+stuck step exits 0 with its record legs carrying the detected window
+(issue #1471's fix retired the exit-1-by-design contract) and files or
+comments the tracker, and the record marks the detection at info level
+(a green run whose tracker is the incident, the same polarity a
+detected burst carries). An unbound leg reads the literal `unknown`,
+never `clean`/`0`, so a record that omits the stuck window can never be
+read as an all-clear for it; `stuck_status: query_error` is the
+dead-query state, sets the record level to error and exits the summary
+step non-zero.
 
 **The stuck arm's action is its own leg (issue #1335).** The `action`
 leg speaks only for the burst arm; the stuck arm's filing branches

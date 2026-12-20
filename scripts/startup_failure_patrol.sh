@@ -278,8 +278,10 @@
 #     `Check for stuck queued runs` step in startup-failure-patrol.yml
 #     (the daily 08:13 UTC cron), which takes over the alarm branch -
 #     deduping onto a stable `Workflow failure: run stuck in queued
-#     and never started` title through select-tracker and exiting 1
-#     on a non-zero count so a detected zombie reds the patrol job;
+#     and never started` title through select-tracker and exiting 0
+#     on a non-zero count with the record legs carrying the detected
+#     window (issue #1471's fix retired the exit-1-by-design
+#     contract, so a red patrol job means only a broken patrol);
 #     tests/stuck-queued-wiring-drift.test.mjs holds the runbook to
 #     the wired state in both directions.
 #   startup_failure_patrol.sh badge-ratchet
