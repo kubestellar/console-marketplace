@@ -193,10 +193,9 @@ jobs:
 
       - name: Check for stuck queued runs
         id: stuck
-        # Guard (issue #1330): this step's alarm branch exits 1 by
-        # design, and without a guard a failure in any step above it
-        # (a dead list query, a burst-step failure like an
-        # Open-new-issue that cannot file) would skip the stuck
+        # Guard (issue #1330): without a guard a failure in any
+        # step above it (a dead list query, a burst-step failure like
+        # an Open-new-issue that cannot file) would skip the stuck
         # measurement for the run - this step is the repository's
         # only detector for the run-that-never-started class, so a
         # skipped step means the window goes unwatched exactly when
@@ -217,12 +216,17 @@ jobs:
         # counts runs still `queued` older than STUCK_THRESHOLD_HOURS
         # (default 6h); a non-zero count is the detected state, and
         # this step alarms on it (dedup through the tested
-        # select-tracker mode) and exits 1 so a detected zombie reds
-        # the patrol job, not just the step log. A dead query exits 1
-        # inside the mode before any output, so it can never read as
-        # a clean queue. The job's existing permissions (actions:
-        # read, issues: write) cover both the query and the
-        # comment/create.
+        # select-tracker mode) and completes green: since the #1471
+        # fix a detected window no longer reds the patrol job (the
+        # by-design exit 1 that did is what made the workflow-failure
+        # monitor file a false twin beside every real tracker); the
+        # detection's grep-able carrier is the step's own
+        # status/count/action outputs in the run's
+        # STARTUP_FAILURE_PATROL_SUMMARY record. A dead query still
+        # exits 1 inside the mode before any output, so it can never
+        # read as a clean queue and still reds the job. The job's
+        # existing permissions (actions: read, issues: write) cover
+        # both the query and the comment/create.
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPOSITORY: ${{ github.repository }}
@@ -280,17 +284,15 @@ jobs:
             echo "action=issue" >> "$GITHUB_OUTPUT"
           fi
           rm -f "$BODY_FILE"
-          exit 1
 
       - name: Check for merges no check ever ran for
         id: unvalidated
-        # Guard (issue #1330's shape, the stuck step's own guard): this
-        # step's alarm branch exits 1 by design, so without a guard a
-        # burst-step failure above it would skip the unvalidated-merge
-        # measurement for the run. `always() && steps.list.outcome ==
-        # 'success'` keeps the measurement independent of the burst
-        # steps' outcomes while a dead list query still skips this
-        # step honestly.
+        # Guard (issue #1330's shape, the stuck step's own guard):
+        # without a guard a burst-step failure above it would skip
+        # the unvalidated-merge measurement for the run. `always() &&
+        # steps.list.outcome == 'success'` keeps the measurement
+        # independent of the burst steps' outcomes while a dead list
+        # query still skips this step honestly.
         if: always() && steps.list.outcome == 'success'
         # The merged-without-validation class (issue #1380's half 2,
         # the workflow half of the folded #1375; the mode is the fold
@@ -300,10 +302,16 @@ jobs:
         # alert layer. The tested merged-fork-unvalidated-count mode
         # counts the residue in a 26h window; a non-zero count is the
         # detected state and this step alarms on it (dedup through the
-        # tested select-tracker mode onto the stable title) and exits
-        # 1 so a detected window reds the patrol job. The class landed
-        # twice while unwired (#1305, #1367), both found by hand; SLO
-        # 22's same-day target is unmeetable without this step.
+        # tested select-tracker mode onto the stable title) and
+        # completes green: since the #1471 fix a detected window no
+        # longer reds the patrol job (the detection's grep-able
+        # carrier is the run's STARTUP_FAILURE_PATROL_SUMMARY record,
+        # whose unvalidated_status/unvalidated_action legs are
+        # published before the alarm branch); a dead query still
+        # exits 1 inside the mode and still reds the job. The class
+        # landed twice while unwired (#1305, #1367), both found by
+        # hand; SLO 22's same-day target is unmeetable without this
+        # step.
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPOSITORY: ${{ github.repository }}
@@ -358,18 +366,16 @@ jobs:
             echo "action=issue" >> "$GITHUB_OUTPUT"
           fi
           rm -f "$BODY_FILE"
-          exit 1
 
       - name: Check for event-caller startup failures
         id: event-caller
         # Guard (issue #1330's shape, the stuck and unvalidated steps'
-        # own guard): this step's alarm branch exits 1 by design, so
-        # without a guard a burst-step failure above it would skip the
-        # event-caller measurement for the run. `always() &&
-        # steps.list.outcome == 'success'` keeps the measurement
-        # independent of the burst steps' outcomes while a dead list
-        # query still skips this step honestly (its record legs then
-        # read `unknown`, never `clean`).
+        # own guard): without a guard a burst-step failure above it
+        # would skip the event-caller measurement for the run.
+        # `always() && steps.list.outcome == 'success'` keeps the
+        # measurement independent of the burst steps' outcomes while
+        # a dead list query still skips this step honestly (its
+        # record legs then read `unknown`, never `clean`).
         #
         # The event-triggered reusable-caller leg (the fold on #1426,
         # the console-kb #4311 / console #26039 /
@@ -465,7 +471,6 @@ jobs:
             echo "action=issue" >> "$GITHUB_OUTPUT"
           fi
           rm -f "$BODY_FILE"
-          exit 1
 
       - name: Comment clean event-caller window
         # The recovery half of the event-caller tracker's close contract
@@ -514,8 +519,11 @@ jobs:
           RUN_COUNT: ${{ steps.list.outputs.run_count || 'unknown' }}
           # The second window this run measures (issue #1317): the stuck
           # step's published legs. The status output is written before the
-          # alarm branch, so a detected run (which exits 1 by design)
-          # still reads `stuck`; a step that failed before publishing
+          # alarm branch, so a detected run still reads `stuck` (the
+          # #1471 fix made the alarm branch complete green; before it,
+          # the branch's by-design exit 1 could not reach an env var,
+          # which is why the output is the carrier); a step that failed
+          # before publishing
           # (the dead-query arm) has no output and maps to query_error,
           # never to a silent unknown; a skipped step stays unknown (not
           # measured). The count leg defaults to the literal unknown, so
@@ -524,9 +532,11 @@ jobs:
           STUCK_RUN_COUNT: ${{ steps.stuck.outputs.count || 'unknown' }}
           # The stuck arm's action leg (issue #1335): what the stuck
           # step's own branch did - none on the clean window, comment
-          # or issue on the filing arms, both written before the exit
-          # they precede. The step's exit-1-by-design alarm cannot
-          # reach an env var, so the output is the carrier; a step
+          # or issue on the filing arms, both written before the branch
+          # they precede (the output is the carrier: an exit code
+          # cannot reach an env var, which is as true of the mode's
+          # dead-query exit 1 that still reds the job as it was of the
+          # #1471-removed by-design one); a step
           # that failed before publishing (the dead-query arm) has no
           # output and reads query_error through the outcome mapping,
           # never a silent none; a skipped step stays unknown (not
@@ -538,8 +548,8 @@ jobs:
           # legs, read after that step moved above this one so its
           # detected state can reach the record. The same polarity the
           # stuck legs carry: the outputs are written before the alarm
-          # branch, so a detected run (which exits 1 by design) still
-          # reads `detected`; a step that failed before publishing
+          # branch, so a detected run still reads `detected`; a step
+          # that failed before publishing
           # (the dead-query arm) has no output and maps to query_error
           # through the outcome mapping, never to a silent unknown; a
           # skipped step stays unknown (not measured). The count leg
@@ -550,9 +560,9 @@ jobs:
           # The unvalidated arm's action leg (issue #1400, the #1335
           # shape on the third window): what the unvalidated step's
           # own branch did - none on the clean window, comment or
-          # issue on the filing arms, both written before the exit
-          # they precede. The step's exit-1-by-design alarm cannot
-          # reach an env var, so the output is the carrier; a step
+          # issue on the filing arms, both written before the branch
+          # they precede (the output is the carrier: an exit code
+          # cannot reach an env var); a step
           # that failed before publishing (the dead-query arm) has no
           # output and reads query_error through the outcome mapping,
           # never a silent none; a skipped step stays unknown (not
@@ -563,8 +573,8 @@ jobs:
           # the #1400 shape one window over): the event-caller
           # step's published legs, read the same polarity the stuck
           # and unvalidated legs carry. The outputs are written
-          # before the alarm branch, so a detected run (which exits
-          # 1 by design) still reads `detected`; a step that failed
+          # before the alarm branch, so a detected run still reads
+          # `detected`; a step that failed
           # before publishing (the dead-query arm) has no output and
           # maps to query_error through the outcome mapping, never
           # to a silent unknown-as-clean; a skipped step stays
@@ -576,7 +586,7 @@ jobs:
           # The event-caller arm's action leg (the #1335 shape on
           # the fourth window): what the event-caller step's own
           # branch did - none on the clean window, comment or issue
-          # on the filing arms, both written before the exit they
+          # on the filing arms, both written before the branch they
           # precede. A step that failed before publishing (the
           # dead-query arm) has no output and reads query_error
           # through the outcome mapping, never a silent none; a
