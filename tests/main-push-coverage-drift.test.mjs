@@ -36,6 +36,7 @@ const WORKFLOWS_DIR = new URL('../.github/workflows/', import.meta.url);
 const runbook = readFileSync(new URL('../runbooks/main-push-ci-failure-gap.md', import.meta.url), 'utf8');
 const monitorRunbook = readFileSync(new URL('../runbooks/monitor-ci-summary-gap.md', import.meta.url), 'utf8');
 const lintRunbook = readFileSync(new URL('../runbooks/lint-workflows-ci-summary-gap.md', import.meta.url), 'utf8');
+const sloDoc = readFileSync(new URL('../runbooks/SLO.md', import.meta.url), 'utf8');
 const monitorWorkflow = readFileSync(new URL('../.github/workflows/workflow-failure-issue.yml', import.meta.url), 'utf8');
 
 // ── Derivation: the push-to-main set from the workflow tree ──
@@ -177,6 +178,49 @@ test('no surface claims a main-push workflow cannot appear on a watch list', () 
       doc,
       claim,
       `${label} claims a workflow "cannot appear on a workflow_run watch list at all": a workflow_run arm can name any workflow that records completed runs, and shellcheck.yml records them on its push-to-main and dispatch legs - state the real reason (the name is not on the list) instead (tracker #1426)`,
+    );
+  }
+});
+
+test('the SLO status notes state the trigger-split truth, not the never-sit claim', () => {
+  // The fourth surface of the #1477 finding: runbooks/SLO.md's record-family
+  // status note (the SLO 29 territory, landed with #1439) stated the lint
+  // workflows "are `pull_request`-gated and so can never sit on a
+  // `workflow_run` watch list" - true for actionlint.yml, false for
+  // shellcheck.yml, which has carried push-to-main and dispatch legs since
+  // it landed. #1477 retired the claim class from the three runbooks this
+  // suite already reads but never read SLO.md, so the fourth surface
+  // survived the fix that quoted it. Two arms:
+  //   - the wording arm: the absolute cannot-watch claim must not come back
+  //     in ANY form ("can never sit", "cannot appear") on any surface this
+  //     suite reads, SLO.md included;
+  //   - the truth arm: the SLO note must carry the split (actionlint
+  //     pull_request-only vs shellcheck's push-to-main leg) so a reader of
+  //     the status notes is not re-taught the belief.
+  for (const [doc, label] of [
+    [sloDoc, 'runbooks/SLO.md'],
+    [monitorRunbook, 'runbooks/monitor-ci-summary-gap.md'],
+    [lintRunbook, 'runbooks/lint-workflows-ci-summary-gap.md'],
+    [runbook, 'runbooks/main-push-ci-failure-gap.md'],
+  ]) {
+    assert.doesNotMatch(
+      doc,
+      /can never sit on a `workflow_run` watch list/,
+      `${label} still claims a lint workflow "can never sit on a workflow_run watch list": that is true only of actionlint.yml (pull_request-only); shellcheck.yml records completed runs on its push-to-main and dispatch legs, so the claim denies a real watchable surface (tracker #1426, the #1477 fourth surface)`,
+    );
+  }
+  // The truth arm, SLO-specific: the correction must name the split. While
+  // Shellcheck stays off the monitor's watch list the note's parenthetical
+  // must keep the "because no one added it, not because the trigger shape
+  // forbids it" division; the day a workflows-capable lane adds the name,
+  // the note's belief framing goes stale with the runbook's unwatched
+  // wording - flip them together in that change (the shellcheck-sentence
+  // arm above forces the runbook half).
+  if (!watched.includes('Shellcheck')) {
+    assert.match(
+      sloDoc,
+      /true for `actionlint\.yml`, whose\s+only trigger is `pull_request`, but false for `shellcheck\.yml`/,
+      'the SLO status note must keep the actionlint-vs-shellcheck trigger split: the note is the record of what the #1439 finding believed and #1477 corrected, and without the split a reader re-learns the disproven belief',
     );
   }
 });

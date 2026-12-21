@@ -583,10 +583,23 @@ aspirational, already-healthy state:
   because the per-record drift suites each pin only their own member's
   presence and nothing derived the enumeration from the tree. The same
   finding's second half: the monitor runbook's watched-set sentence
-  named `LINT_SUMMARY` - whose `actionlint.yml`/`shellcheck.yml` are
-  `pull_request`-gated and so can never sit on a `workflow_run` watch
-  list - while omitting the watched `FUZZ_SUMMARY` and
-  `REGISTRY_DRIFT_SUMMARY`. Both enumerations are now held to
+  named `LINT_SUMMARY` - whose `actionlint.yml`/`shellcheck.yml` were
+  then believed `pull_request`-gated and so unable to sit on a
+  `workflow_run` watch list - while omitting the watched
+  `FUZZ_SUMMARY` and `REGISTRY_DRIFT_SUMMARY`. (That belief was the
+  #1477 finding's own subject: it is true for `actionlint.yml`, whose
+  only trigger is `pull_request`, but false for `shellcheck.yml`,
+  which has carried `push: branches: [main]` and `workflow_dispatch`
+  legs since it landed - a `workflow_run` arm can name any workflow
+  that records completed runs, and shellcheck records them on every
+  leg; the name is off the monitor's list because no one added it, not
+  because the trigger shape forbids it. The correction and the
+  push-leg drift gate are
+  [`tests/main-push-coverage-drift.test.mjs`](../tests/main-push-coverage-drift.test.mjs),
+  tracked on the dedupe checklist, issue
+  [#1426](https://github.com/kubestellar/console-marketplace/issues/1426).)
+
+  Both enumerations are now held to
   derivations in both directions by
   `tests/record-family-enumeration-drift.test.mjs`: the record
   inventory from the emitting sites (`SUMMARY_PREFIX` constants,
