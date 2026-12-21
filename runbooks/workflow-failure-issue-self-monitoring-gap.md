@@ -36,11 +36,29 @@ watch between two distinct files is valid; only same-file self-reference is
 rejected). It landed per [issue #1095](https://github.com/kubestellar/console-marketplace/issues/1095),
 the live tracker that carried the exact workflow replacement text.
 
-**Not yet observed firing.** No `Open Issue on Workflow Failure` run has
-failed on `main` since the watcher landed, so the
-`Workflow monitor down: Open Issue on Workflow Failure` issue it files has
-not been created yet. The first failing monitor run after landing is the
-verification the mechanism works; cite that run number here when it happens.
+**Observed firing once, on a false red.** The watcher's first live firing
+was the 2026-12-19 monitor-summary wiring loop (issue
+[#1465](https://github.com/kubestellar/console-marketplace/issues/1465),
+postmortem
+[2026-12-19-monitor-summary-wiring-loop.md](./postmortems/2026-12-19-monitor-summary-wiring-loop.md)):
+the monitor's summary-step defect concluded every correctly-gated-out run
+`failure`, the watcher fired on that false red 21 times between 02:12:12Z
+and 05:23:51Z (first run
+[50430098758](https://github.com/kubestellar/console-marketplace/actions/runs/50430098758),
+last
+[50448596283](https://github.com/kubestellar/console-marketplace/actions/runs/50448596283)),
+filed tracker
+[#1462](https://github.com/kubestellar/console-marketplace/issues/1462)
+("Workflow monitor down: Open Issue on Workflow Failure", created
+02:12:23Z), appended 20 `Still down` comments through 05:24:00Z, and #1462
+closed via the monitor's own close-on-recovery arm at 07:19:24Z on the
+first green post-repair run. The firing was the watcher working exactly as
+designed - it filed one deduplicated tracker, commented while the monitor
+stayed red, and handed off to the recovery close - the red it reported was
+false, not the detection (the postmortem's own "what went well" record).
+A firing on a **real** monitor failure is still unobserved; that firing
+remains the verification the alert arm has not yet had, and the
+manual-detection section below stays the fallback for it.
 
 The watcher's gate also lists `startup_failure`, but that arm is inert for
 the never-started class: GitHub does not start a `workflow_run`-triggered run

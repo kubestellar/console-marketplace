@@ -98,8 +98,13 @@ test('the self-monitoring runbook records the landed decision and its tracker', 
   );
   assert.match(
     currentStatus,
+    /Observed firing once, on a false red/,
+    'Current Status must state the watcher fired once (the 2026-12-19 false-red window, tracker #1462): the never-fired claim outlived its own first firing and was retired with that record',
+  );
+  assert.doesNotMatch(
+    currentStatus,
     /Not yet observed firing/,
-    'Current Status must state the watcher has not been observed firing yet, so the first failing run is cited when it happens',
+    'Current Status must not claim the watcher has never been observed firing: it fired 21 times on 2026-12-19 (02:12:12Z-05:23:51Z) and filed tracker #1462 - keep the first-firing record, scoped to the still-pending real-failure firing',
   );
 });
 

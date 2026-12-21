@@ -482,3 +482,33 @@ test('the record-scope arms stay non-vacuous: the gate shape they key on exists'
     'the watcher watch job lost its job-level if: gate: the record-scope arms key on it (either restore the gate or re-scope the wording and these arms in the same change)',
   );
 });
+
+// ── The incident window's own log record (the 2026-12-19 first-firing
+// doc-truth arms; the folded finding on tracker #1426) ──
+//
+// The #1476 correction recorded the pair's first live firing with the
+// sentence "the one firing-class run whose log survives (50448596283)",
+// but all 21 firing runs' logs are retrievable (the exit-2 line greps on
+// every one; 50448596283 is simply the window's last run, not its only
+// legible one). The never-fired claim family on SLO 11's surfaces is
+// retired by the same finding in tests/workflow-failure-issue-doc-drift
+// .test.mjs; these arms hold this runbook's own log-state sentence so it
+// cannot drift back into a single-surviving-log framing.
+
+test('the runbook records the incident window\'s logs as surviving on every firing run, not one', () => {
+  // The defect this replaces: "the one firing-class run whose log
+  // survives" named 50448596283 as uniquely legible when every firing
+  // run's log carries the exit-2 line. The corrected sentence must
+  // state the all-21 shape and keep the run ID as the window's last
+  // run, not as the only surviving log.
+  assert.doesNotMatch(
+    runbook,
+    /one firing-class run whose log survives/,
+    'the runbook still frames 50448596283 as the only firing-class run with a surviving log: all 21 firing runs\' logs are retrievable (the exit-2 line greps on every one) - keep the window-wide record, citing the last run as the first to check, not the only one',
+  );
+  assert.match(
+    runbook,
+    /every firing run's log survives/i,
+    'the runbook must state that every firing run\'s log survives (verified live: the exit-2 line is grep-able on all 21 runs of the 2026-12-19 window)',
+  );
+});
