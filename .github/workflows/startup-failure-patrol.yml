@@ -193,9 +193,11 @@ jobs:
 
       - name: Check for stuck queued runs
         id: stuck
-        # Guard (issue #1330): this step's alarm branch exits 1 by
-        # design, and without a guard a failure in any step above it
-        # (a dead list query, a burst-step failure like an
+        # Guard (issue #1330): this step can fail for real reasons
+        # (a dead query is fatal inside the mode under
+        # set -euo pipefail, a failed gh call, a vocabulary
+        # violation), and without a guard a failure in any step
+        # above it (a dead list query, a burst-step failure like an
         # Open-new-issue that cannot file) would skip the stuck
         # measurement for the run - this step is the repository's
         # only detector for the run-that-never-started class, so a
@@ -206,7 +208,10 @@ jobs:
         # query still skips the stuck step (its record legs then read
         # `unknown`, never `clean` - the honest reading when the API
         # path the stuck query shares is known dead). The step's own
-        # exit contract is unchanged.
+        # exit contract is unchanged: a detected window exits 0 with
+        # its record legs carrying it (issue #1471's fix retired the
+        # exit-1-by-design contract); only the real failure modes
+        # exit non-zero.
         if: always() && steps.list.outcome == 'success'
         # The run-that-never-starts class (issue #1308's workflow half,
         # tracked by #1312's folded telemetry variant): a run that
@@ -217,8 +222,10 @@ jobs:
         # counts runs still `queued` older than STUCK_THRESHOLD_HOURS
         # (default 6h); a non-zero count is the detected state, and
         # this step alarms on it (dedup through the tested
-        # select-tracker mode) and exits 1 so a detected zombie reds
-        # the patrol job, not just the step log. A dead query exits 1
+        # select-tracker mode) and exits 0 with the record's legs
+        # carrying the detected window (issue #1471's fix retired the
+        # exit-1-by-design contract, so a red job means only a broken
+        # patrol). A dead query exits 1
         # inside the mode before any output, so it can never read as
         # a clean queue. The job's existing permissions (actions:
         # read, issues: write) cover both the query and the
@@ -280,12 +287,23 @@ jobs:
             echo "action=issue" >> "$GITHUB_OUTPUT"
           fi
           rm -f "$BODY_FILE"
-          exit 1
+          # The exit-0 alarm branch (issue #1471's preferred fix, the
+          # #8101-era exit-1-by-design contract retired): the outcome
+          # record's status/action legs are the patrol's grep-able
+          # verdict and the class tracker this step files is the alert,
+          # so a detected window no longer reds the job - a red run now
+          # means only "the patrol is broken", which is exactly what
+          # workflow-failure-issue.yml's watch arm exists to report.
+          exit 0
 
       - name: Check for merges no check ever ran for
         id: unvalidated
         # Guard (issue #1330's shape, the stuck step's own guard): this
-        # step's alarm branch exits 1 by design, so without a guard a
+        # step's alarm branch exits 0 with its record legs carrying
+        # the detected window (issue #1471's fix retired the
+        # exit-1-by-design contract), but the step can still fail for
+        # real reasons (a dead query is fatal inside the mode under
+        # set -euo pipefail, a failed gh call), so without a guard a
         # burst-step failure above it would skip the unvalidated-merge
         # measurement for the run. `always() && steps.list.outcome ==
         # 'success'` keeps the measurement independent of the burst
@@ -301,7 +319,9 @@ jobs:
         # counts the residue in a 26h window; a non-zero count is the
         # detected state and this step alarms on it (dedup through the
         # tested select-tracker mode onto the stable title) and exits
-        # 1 so a detected window reds the patrol job. The class landed
+        # 0 with the record's legs carrying the detected window
+        # (issue #1471's fix retired the exit-1-by-design contract).
+        # The class landed
         # twice while unwired (#1305, #1367), both found by hand; SLO
         # 22's same-day target is unmeetable without this step.
         env:
@@ -315,7 +335,7 @@ jobs:
           STATUS="$(printf '%s\n' "$COUNT_LINES" | sed -n 's/^status=//p')"
           # Publish the measurement BEFORE the alarm branch (issue
           # #1317's shape, the stuck step's own polarity): a detected
-          # window that exits 1 must still be able to read as
+          # window must still be able to read as
           # detected, never as a clean zero by absence.
           echo "count=$RUN_COUNT" >> "$GITHUB_OUTPUT"
           echo "status=$STATUS" >> "$GITHUB_OUTPUT"
@@ -358,13 +378,24 @@ jobs:
             echo "action=issue" >> "$GITHUB_OUTPUT"
           fi
           rm -f "$BODY_FILE"
-          exit 1
+          # The exit-0 alarm branch (issue #1471's preferred fix, the
+          # #8101-era exit-1-by-design contract retired): the outcome
+          # record's status/action legs are the patrol's grep-able
+          # verdict and the class tracker this step files is the alert,
+          # so a detected window no longer reds the job - a red run now
+          # means only "the patrol is broken", which is exactly what
+          # workflow-failure-issue.yml's watch arm exists to report.
+          exit 0
 
       - name: Check for event-caller startup failures
         id: event-caller
         # Guard (issue #1330's shape, the stuck and unvalidated steps'
-        # own guard): this step's alarm branch exits 1 by design, so
-        # without a guard a burst-step failure above it would skip the
+        # own guard): this step's alarm branch exits 0 with its record
+        # legs carrying the detected window (issue #1471's fix retired
+        # the exit-1-by-design contract), but the step can still fail
+        # for real reasons (a dead query is fatal inside the mode
+        # under set -euo pipefail, a failed gh call), so without a
+        # guard a burst-step failure above it would skip the
         # event-caller measurement for the run. `always() &&
         # steps.list.outcome == 'success'` keeps the measurement
         # independent of the burst steps' outcomes while a dead list
@@ -465,7 +496,14 @@ jobs:
             echo "action=issue" >> "$GITHUB_OUTPUT"
           fi
           rm -f "$BODY_FILE"
-          exit 1
+          # The exit-0 alarm branch (issue #1471's preferred fix, the
+          # #8101-era exit-1-by-design contract retired): the outcome
+          # record's status/action legs are the patrol's grep-able
+          # verdict and the class tracker this step files is the alert,
+          # so a detected window no longer reds the job - a red run now
+          # means only "the patrol is broken", which is exactly what
+          # workflow-failure-issue.yml's watch arm exists to report.
+          exit 0
 
       - name: Comment clean event-caller window
         # The recovery half of the event-caller tracker's close contract
@@ -514,8 +552,9 @@ jobs:
           RUN_COUNT: ${{ steps.list.outputs.run_count || 'unknown' }}
           # The second window this run measures (issue #1317): the stuck
           # step's published legs. The status output is written before the
-          # alarm branch, so a detected run (which exits 1 by design)
-          # still reads `stuck`; a step that failed before publishing
+          # alarm branch, so a detected run (which exits 0 with its legs
+          # carrying the window, the #1471 fix's contract) still reads
+          # `stuck`; a step that failed before publishing
           # (the dead-query arm) has no output and maps to query_error,
           # never to a silent unknown; a skipped step stays unknown (not
           # measured). The count leg defaults to the literal unknown, so
@@ -525,9 +564,11 @@ jobs:
           # The stuck arm's action leg (issue #1335): what the stuck
           # step's own branch did - none on the clean window, comment
           # or issue on the filing arms, both written before the exit
-          # they precede. The step's exit-1-by-design alarm cannot
-          # reach an env var, so the output is the carrier; a step
-          # that failed before publishing (the dead-query arm) has no
+          # they precede. The step's alarm outcome cannot reach an
+          # env var (a detected run exits 0 under the #1471 fix's
+          # contract, so the exit carries no signal either), so the
+          # output is the carrier; a step that failed before
+          # publishing (the dead-query arm) has no
           # output and reads query_error through the outcome mapping,
           # never a silent none; a skipped step stays unknown (not
           # measured), the same absent-measurement polarity the two
@@ -538,7 +579,8 @@ jobs:
           # legs, read after that step moved above this one so its
           # detected state can reach the record. The same polarity the
           # stuck legs carry: the outputs are written before the alarm
-          # branch, so a detected run (which exits 1 by design) still
+          # branch, so a detected run (which exits 0 with its legs
+          # carrying the window, the #1471 fix's contract) still
           # reads `detected`; a step that failed before publishing
           # (the dead-query arm) has no output and maps to query_error
           # through the outcome mapping, never to a silent unknown; a
@@ -551,9 +593,11 @@ jobs:
           # shape on the third window): what the unvalidated step's
           # own branch did - none on the clean window, comment or
           # issue on the filing arms, both written before the exit
-          # they precede. The step's exit-1-by-design alarm cannot
-          # reach an env var, so the output is the carrier; a step
-          # that failed before publishing (the dead-query arm) has no
+          # they precede. The step's alarm outcome cannot reach an
+          # env var (a detected run exits 0 under the #1471 fix's
+          # contract, so the exit carries no signal either), so the
+          # output is the carrier; a step that failed before
+          # publishing (the dead-query arm) has no
           # output and reads query_error through the outcome mapping,
           # never a silent none; a skipped step stays unknown (not
           # measured), the same absent-measurement polarity the two
@@ -564,7 +608,8 @@ jobs:
           # step's published legs, read the same polarity the stuck
           # and unvalidated legs carry. The outputs are written
           # before the alarm branch, so a detected run (which exits
-          # 1 by design) still reads `detected`; a step that failed
+          # 0 with its legs carrying the window, the #1471 fix's
+          # contract) still reads `detected`; a step that failed
           # before publishing (the dead-query arm) has no output and
           # maps to query_error through the outcome mapping, never
           # to a silent unknown-as-clean; a skipped step stays

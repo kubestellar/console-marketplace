@@ -893,7 +893,17 @@ done
    pre-policy history counted as current failure, exactly the class
    the cutoff removes. `workflow-failure-issue.yml` watches
    `Startup Failure Patrol` so the patrol's own ordinary failures alert, and SLO 12
-   records the patrol as its detection mechanism. The patrol that *runs and fails*
+   records the patrol as its detection mechanism. That watch arm's one-time
+   false-positive class on the patrol's detection path (issue
+   [#1471](https://github.com/kubestellar/console-marketplace/issues/1471))
+   is fixed, retired with the alarm steps' exit-1-by-design contract: the
+   three detector alarm steps now exit 0 after filing their class
+   tracker, so a detected window is a green run whose
+   `STARTUP_FAILURE_PATROL_SUMMARY` record carries the detected window
+   leg and whose tracker is the real incident, while a red patrol run
+   means only "the patrol is broken" (the 2026-12-19 first firing had
+   filed a false `Workflow failure: Startup Failure Patrol` twin beside
+   the real tracker, #1470 beside #1469). The patrol that *runs and fails*
    is therefore covered; the patrol that *stops running entirely* is the
    never-started class, covered by the workflow's `liveness` job, which runs the
    patrol script's `check-liveness` mode on the same cron
@@ -1047,13 +1057,15 @@ windows now: the `pull_request_target` `startup_failure` burst window
 step counts (`stuck_status`: `clean`/`stuck`/`query_error`, and
 `stuck_run_count`). Read both legs together. A `status: pass` with
 `stuck_status: stuck` is a detected zombie run, not an all-clear: the
-stuck step reds the job and files or comments the tracker, and the record
-marks the detection at info level (the alarm exit belongs to the step
-that filed the tracker, the same polarity a detected burst carries). An
-unbound leg reads the literal `unknown`, never `clean`/`0`, so a record
-that omits the stuck window can never be read as an all-clear for it;
-`stuck_status: query_error` is the dead-query state, sets the record
-level to error and exits the summary step non-zero.
+stuck step exits 0 with its record legs carrying the detected window
+(issue #1471's fix retired the exit-1-by-design contract) and files or
+comments the tracker, and the record marks the detection at info level
+(a green run whose tracker is the incident, the same polarity a
+detected burst carries). An unbound leg reads the literal `unknown`,
+never `clean`/`0`, so a record that omits the stuck window can never be
+read as an all-clear for it; `stuck_status: query_error` is the
+dead-query state, sets the record level to error and exits the summary
+step non-zero.
 
 **The stuck arm's action is its own leg (issue #1335).** The `action`
 leg speaks only for the burst arm; the stuck arm's filing branches

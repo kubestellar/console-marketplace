@@ -423,8 +423,10 @@ can never read as a clean queue.
 telemetry variant): it runs the mode on every daily patrol run, and on
 a non-zero count deduplicates its alarm onto the stable
 `Workflow failure: run stuck in queued and never started` title
-through the tested `select-tracker` mode, then exits 1 so a detected
-zombie reds the patrol job instead of dying in the step log.
+through the tested `select-tracker` mode, then exits 0 - the outcome
+record's `stuck_status`/`stuck_action` legs carry the detected window and
+the tracker the step files is the alert (issue #1471's fix retired the
+exit-1-by-design contract, so a red job means only a broken patrol).
 The step carries the console guard shape (issue #1330):
 `if: always() && steps.list.outcome == 'success'`, so a failure in any
 step above it (a dead list query, a burst-step failure like an
@@ -466,8 +468,9 @@ all-clear; read `unknown` on either stuck leg as "not measured", never
 as `clean`/`0`; and read `stuck_status: query_error` as the dead-query
 state that exits the summary step non-zero. The workflow publishes these
 legs from the stuck step's `count=`/`status=` outputs before its alarm
-branch, so a detected zombie is recorded even though the step's own
-exit 1 already reds the job.
+branch, so a detected zombie is recorded on the record even though the
+step itself exits 0 on it (issue #1471's fix retired the exit-1-by-design
+contract; a dead query still exits non-zero through the mode).
 
 **The stuck arm's action has its own leg (issue #1335, the console
 #25766 class).** The `action` leg names what the *burst* arm's steps
@@ -692,8 +695,10 @@ merged-fork-unvalidated-count)`, publishing `count=`/`status=` to
 `$GITHUB_OUTPUT` before any alarm branch (issue #1317's shape), and on
 a non-zero count deduplicating its alarm onto the stable title
 `Workflow failure: merge no check ever ran for` through the tested
-`select-tracker` mode (`export SEARCH_TITLE="$TITLE"`), then exiting 1
-so a detected window reds the patrol job. The step's alarm body
+`select-tracker` mode (`export SEARCH_TITLE="$TITLE"`), then exiting 0
+with the record's `unvalidated_status`/`unvalidated_action` legs carrying
+the detected window (issue #1471's fix retired the exit-1-by-design
+contract, so a red job means only a broken patrol). The step's alarm body
 carries the repo, the detected timestamp, the run count, and the
 by-hand command below. The manual command below stays the
 cross-check; the drift pins hold the wired state documented in both
@@ -1123,7 +1128,10 @@ non-zero count the step deduplicates its alarm onto the stable
 `Workflow failure: event-triggered workflow failing at startup`
 title through the tested `select-tracker` mode, labels the tracker
 `workflow-failure,bug,lifecycle/frozen` so stale.yml cannot
-auto-close it, and exits 1 so a detected window reds the patrol job.
+auto-close it, and exits 0 with the record's `event_caller_status`/
+`event_caller_action` legs carrying the detected window (issue #1471's
+fix retired the exit-1-by-design contract, so a red job means only a
+broken patrol).
 The outcome record carries the window's verdict in its
 `event_caller_status`/`event_caller_run_count` legs and the arm's
 filing in its `event_caller_action` leg (the #1317/#1335/#1400
