@@ -59,11 +59,13 @@ decides whether it exists at all). The pair's first live firing was the
 the very defect the watcher exists to report, with 20 `Still down`
 comments on tracker
 [#1462](https://github.com/kubestellar/console-marketplace/issues/1462)
-- and the one firing-class run whose log survives (50448596283) shows the
+- and every firing run's log survives and shows the same shape (the
 filing arm green while the summary step died exit 2, the pre-repair
-no-checkout defect. The watcher's filing action on a firing run is
-therefore readable only from the record; before the record, only from
-free text.
+no-checkout defect; the last run of the window,
+[50448596283](https://github.com/kubestellar/console-marketplace/actions/runs/50448596283),
+is the one to cite first - the exit-2 line greps on all 21). The
+watcher's filing action on a firing run is therefore readable only from
+the record; before the record, only from free text.
 
 Every workflow the monitor watches now emits a record (`FUZZ_SUMMARY` from
 JSON Fuzzing - SLO 7, `SCAN_SUMMARY` for codeql/scorecard/stale - SLO 25,
