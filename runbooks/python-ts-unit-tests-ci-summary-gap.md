@@ -479,13 +479,13 @@ arm's finding filed over TAP free text.
 > the repo's 100% coverage gate, and pinned by
 > [`tests/ts-unit-summary-drift.test.mjs`](../tests/ts-unit-summary-drift.test.mjs).
 >
-> **the TS arm's count legs read zero on every run.**
-> `ts-unit-tests.yml`'s summary step still runs the broken inline greps
-> (a workflows-capable lane must land the Applying-the-Fix replacement
-> below), so every run of the step keeps emitting the zero-count record;
-> the script is the honest-parse half waiting to replace it, and the drift
-> suite's wiring pins keep this wording anchored until the step lands. The
-> record can still be run by hand from any captured vitest log:
+> **the TS arm's workflow half is wired: the summary step invokes the script.**
+> `ts-unit-tests.yml`'s summary step runs
+> [`scripts/ts_unit_summary.py`](../scripts/ts_unit_summary.py) with the
+> step's own captured vitest log, so every run of the step emits the
+> real counts (the zero-parse defect's fix wired; the drift suite's
+> wiring pins hold the wired state in both directions). The record can
+> still be run by hand from any captured vitest log:
 >
 > ```bash
 > python3 scripts/ts_unit_summary.py --status pass < vitest-output.log

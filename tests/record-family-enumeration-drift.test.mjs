@@ -173,6 +173,7 @@ function parseWatchList(workflowText) {
 // the cross-check (a script named here must be in the inventory).
 const SCRIPT_TO_RECORD = {
   'scripts/node_unit_summary.py': 'NODE_UNIT_TESTS_SUMMARY',
+  'scripts/ts_unit_summary.py': 'TS_UNIT_TESTS_SUMMARY',
   'scripts/scan_summary.py': 'SCAN_SUMMARY',
   'scripts/fuzz_summary.py': 'FUZZ_SUMMARY',
   'scripts/registry_drift_summary.py': 'REGISTRY_DRIFT_SUMMARY',
