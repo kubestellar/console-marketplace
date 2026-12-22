@@ -108,12 +108,21 @@ test('the count legs are parsed from the suite text, never pasted', () => {
 });
 
 test('the parser targets the two verdict-line grammars the runners print', () => {
-  // The parser's target shape: the exact two lines the runners print
-  // after their last assertion; a grammar edit is a record-shape change
-  // that must ride with the unit tests' target arms.
+  // The parser's target shape: the exact two anchored lines the runners
+  // print after their last assertion; a grammar edit is a record-shape
+  // change that must ride with the unit tests' target arms. The literal
+  // bodies are pinned as exact strings (not rebuilt regexes) so the
+  // anchors and the two bound count groups stay part of the contract.
   assert.match(script, /PASS_LINE_RE = re\.compile/);
   assert.match(script, /RESULTS_LINE_RE = re\.compile/);
-  assert.match(script, /\\^PASS:\\\\s\*\(\\d\+\)/.test('') ? /x/ : /PASS/);
+  assert.ok(
+    script.includes('PASS_LINE_RE = re.compile(r"^PASS:\\s*(\\d+)\\s+FAIL:\\s*(\\d+)\\s*$")'),
+    'the PASS verdict grammar must stay anchored (^...$) with both count groups bound',
+  );
+  assert.ok(
+    script.includes('RESULTS_LINE_RE = re.compile(r"^Results:\\s*(\\d+)\\s+passed,\\s*(\\d+)\\s+failed\\s*$")'),
+    'the Results verdict grammar must stay anchored (^...$) with both count groups bound',
+  );
 });
 
 test('the exit contract carries the verdict after the record is emitted', () => {
@@ -205,9 +214,8 @@ for (const { runner, job } of RUNNERS) {
     // misattribution only this per-runner pin catches.
     if (wiredRunners.find((r) => r.job === job).wired) {
       const body = runnerText(runner);
-      assert.match(
-        body,
-        new RegExp(`--job ${job.replace(/-/g, '\\-')}`),
+      assert.ok(
+        body.includes(`--job ${job}`),
         `${runner} must pass --job ${job} (its own suite's job leg) to shell_unit_summary.py`,
       );
     }
