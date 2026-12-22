@@ -172,10 +172,15 @@ BADGE_RATCHET_WORKFLOW_FILE="unit-tests.yml"
 BADGE_RATCHET_BASELINE_DEFAULT=1
 # The ruling's one-release grace period (the #1200 WARNING_ONLY
 # shape): while true an increase logs a ::warning:: and exits 0. The
-# enforcement flip is this one constant, changed to false after one
-# green release window, in the same change that records the flip's
-# evidence (the #1200 precedent recorded 13 consecutive green runs).
-BADGE_RATCHET_WARNING_ONLY_DEFAULT=true
+# grace period closed 2026-12-22, when the enforcement flip landed
+# with its evidence recorded (the #1200 precedent recorded 13 green
+# runs; this flip's evidence is ten consecutive green patrol runs
+# carrying the ratchet at the unchanged baseline, the nine-day span
+# since the landing, and the no-releases reading of "one release"
+# the SLO 19 note established - the closed record lives in the
+# runbook's detector-classes triage section, the ruled date). The
+# b5/b6 regression cases pin both sides of the flip.
+BADGE_RATCHET_WARNING_ONLY_DEFAULT=false
 # The committed settled-violation census for the close audit (issue
 # #1365, the #1334 ratchet shape applied to the audit's own record):
 # the count of finally-closed burst trackers whose close violated the
