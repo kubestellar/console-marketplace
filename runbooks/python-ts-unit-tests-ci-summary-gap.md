@@ -603,3 +603,144 @@ Notes for the applying lane:
   this runbook, SLO 9, the README row and the workflow's wiring state
   together in both directions, including the zero-parse state this change
   ships in.
+
+## The shell unit-test arm (`SHELL_UNIT_TESTS_SUMMARY`) - the family's last measurement surface, wired on landing
+
+The three sections above closed SLO 9's pytest arm (via `conftest.py`),
+its TypeScript arm (via the summary step) and landed the node arm's
+script half (its workflow half parked). The shell unit-test arm was the
+family's last measurement surface with no record at all - and the
+largest: the three shell regression suites carried 756 assertions on a
+main run (the patrol harness's 714, the branch-protection suite's 5, the
+card-coverage suite's 37 - three times the pytest arm's suite) while
+leaving no `*_SUMMARY:` line, no `$GITHUB_STEP_SUMMARY` entry, and no
+script behind their verdicts. The counts lived only in each runner's
+own free-text tail, in two different formats:
+`Results: 5 passed, 0 failed` (branch-protection) and
+`PASS: 714   FAIL: 0` (patrol, card-coverage).
+
+Verified live on green main run
+[51068061326](https://github.com/kubestellar/console-marketplace/actions/runs/51068061326)
+(2026-12-22 13:21Z, the "Validator Unit Tests" job):
+
+- the job's step log carries exactly one structured record - the pytest
+  `PYTHON_UNIT_TESTS_SUMMARY` from `conftest.py` (`1165 passed, 1 xfailed`);
+- the same log's shell step carries `Results: 5 passed, 0 failed` then
+  `PASS: 714   FAIL: 0` as free text, with zero grep-able record lines;
+- the card-coverage suite runs in its own workflow
+  (`card-test-coverage-check.yml`), same shape;
+- the failure path was the unmeasured path (the node arm's own finding,
+  one arm over): a failing shell suite reds the step before the pytest
+  step runs, so the workflow's one record never fires on the exact runs
+  where a record matters most.
+
+### Why no workflow edit is needed (the conftest.py shape, applied to shell)
+
+Unlike the node arm, this arm's fix never waits on a workflows-capable
+lane: the runners are already invoked by name in their workflows'
+steps, and `$GITHUB_STEP_SUMMARY` is a runner-provided env var present
+in every Actions step regardless of workflow wiring. The emission rides
+each runner's own tail - exactly how the pytest arm's record rides
+`conftest.py` - so no workflow edit is needed. Each of the three
+runners gained the same tail after its verdict lines:
+
+```bash
+suite_status="pass"
+if [ "$FAIL" -gt 0 ]; then
+  suite_status="fail"
+fi
+if command -v python3 >/dev/null 2>&1; then
+  if ! python3 "$REPO_ROOT/scripts/shell_unit_summary.py" \
+      --job startup-failure-patrol \
+      --status "$suite_status" \
+      --suite-log <(printf 'PASS: %s   FAIL: %s\n' "$PASS" "$FAIL"); then
+    if [ "$suite_status" = "pass" ]; then
+      echo "shell_unit_summary.py failed on a green suite run" >&2
+    fi
+  fi
+fi
+```
+
+The tail derives its status from the runner's own FAIL counter (never a
+pasted `pass`), passes its own job leg (one of
+`apply-branch-protection` / `startup-failure-patrol` /
+`card-test-coverage` - one record per suite, never an aggregate), and
+hands the script the runner's own verdict line through a process
+substitution so the record can never disagree with the run. The emit
+sits BEFORE the runner's exit verdict (emit-before-exit, the
+`patrol-summary` contract), so a red suite still leaves the grep-able
+line behind. The summary script's own exit mirrors only the
+caller-supplied status; a python3-absent environment (none exists:
+every job that runs these suites runs on a runner with python3 present,
+and `python-unit-tests.yml` sets up Python in the same job) degrades to
+the suite's own verdict lines, never a changed verdict.
+
+### What the record contains
+
+A single-line `SHELL_UNIT_TESTS_SUMMARY: {...}` JSON record with fixed
+keys only:
+
+| Key | Meaning |
+|---|---|
+| `job` | Which shell suite the record describes: `apply-branch-protection` / `startup-failure-patrol` / `card-test-coverage` (one record per suite run; the record never aggregates across runners) |
+| `status` | The suite run's outcome: `pass` / `fail` / `unknown` (from `--status` / `SHELL_UNIT_STATUS`; absent or typo'd values never map to `pass` - the env default is re-validated the same way `lint_summary.py` re-validated `JOB_STATUS`) |
+| `assertions_total` | The sum of the runner's own passed and failed verdict counts; `unknown` when either half is unmeasured (the total is derived, never fabricated) |
+| `assertions_passed` | The runner's own passed count, parsed from its verdict line (`PASS: N   FAIL: M` or `Results: N passed, M failed`); `unknown` when the line is absent or refused |
+| `assertions_failed` | The runner's own failed count, same terms; `unknown` when the line is absent or refused |
+| `overall_status` | Mirrors `status`: the one-word verdict for log readers |
+
+Polarity rules the record carries (the convention every sibling record
+already encodes - an absent measurement must never read as a clean
+window):
+
+- `status` comes from the runner's own FAIL counter (the tail derives
+  it); unknown/absent maps to the literal `unknown`, never `pass`.
+- Each count leg comes from the runner's own verdict line and nothing
+  else - the script never re-runs the suite, so the record can never
+  disagree with the runner's real output. A verdict line that is absent
+  (or an unreadable file, or a count the parser cannot honestly
+  convert - a digit-lookalike, or a digit run past CPython's 4300-digit
+  `int()` conversion limit, the bound `MAX_COUNT_DIGITS` carries)
+  refuses the whole line: both legs read the literal `unknown`, never
+  `0`. The verdict line is one grammar unit carrying both counts, so a
+  half-measured line is refused rather than half-recorded - the line
+  simply is not a verdict line.
+- The record is emitted before the exit status carries the verdict
+  (emit-before-exit, the `patrol-summary` contract), so a failing or
+  unmeasured run still leaves the grep-able line.
+- Exit status: 0 on `pass`, 1 on `fail` and on `unknown` (an unmeasured
+  leg must not read as a green step in the exit contract either; the
+  runner tail supplies the suite's real outcome, so the arm is the
+  drift guard).
+
+No exporter, metrics backend, or external data flow is added: stdout /
+`$GITHUB_STEP_SUMMARY` only.
+
+### Shell-arm Verification
+
+- Local run against a captured tail: `python3
+  scripts/shell_unit_summary.py --status pass < patrol-output.log`
+  emits the three count legs as integers when the log carries the
+  runner's verdict line; an empty input emits `unknown` on every count
+  leg (never `0`), and with no `--status` (the `unknown` default) exits
+  1 - a `--status pass` run exits 0 whatever the count legs carry,
+  since the exit contract carries the status verdict, not the counts.
+- Unit tests: `tests/test_shell_unit_summary.py` (31 tests, 100% line
+  and branch coverage on the script), part of the repo's
+  `--fail-under=100` gate. The suite's fixtures include both runners'
+  exact verdict-line shapes (from run 51068061326's step log,
+  2026-12-22), the mixed pass/fail shape, the per-assertion-line
+  cannot-pose-as-the-verdict arm, and the lookalike and
+  overlong-digit refusal arms, so a re-break of the parse reddens there
+  first.
+- Drift pins: `tests/shell-unit-summary-drift.test.mjs` holds the
+  script, this runbook, SLO 9, the README row and all three runners'
+  wired tails together in both directions, including the per-runner
+  job-leg and status-derivation pins (a copy-paste between the three
+  tails that passes another runner's job leg reddens there).
+- Wired live: every run of `python-unit-tests.yml`'s "Run shell unit
+  tests" step and `card-test-coverage-check.yml`'s "Run shell unit
+  tests for the gate script" step emits the record from the runner's
+  own tail, green and red alike (the red arm verified by injected
+  failure: the record emits with `status: "fail"` and the runner's exit
+  code stays 1).

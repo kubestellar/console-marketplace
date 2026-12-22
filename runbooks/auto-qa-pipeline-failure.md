@@ -120,6 +120,10 @@ whose runbook documents the nightly-path stderr hole this scan's own
 the script half parses the node-test step's own TAP counts, landed with
 its invoking step parked for a workflows-capable lane in
 [`python-ts-unit-tests-ci-summary-gap.md`](./python-ts-unit-tests-ci-summary-gap.md)),
+`SHELL_UNIT_TESTS_SUMMARY:` (SLO 9's shell arm, issue #1487: the
+script parses each shell suite runner's own verdict line and the
+emission rides the runners' tails - the conftest.py shape applied to
+shell, no workflow edit needed),
 `RENDER_SMOKE_SUMMARY:`, plus
 `CARD_TEST_COVERAGE_SUMMARY:` from `scripts/check-card-test-coverage.sh`
 (live since 2026-09-06, PR #600; indexed on the SLO table and the README

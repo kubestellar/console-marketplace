@@ -398,6 +398,33 @@ rm -rf "$scratch"
 echo
 echo "==================================="
 echo "PASS: $PASS   FAIL: $FAIL"
+# The suite's SHELL_UNIT_TESTS_SUMMARY record (issue #1487, the
+# conftest.py shape applied to the shell arm): this runner is invoked
+# by name in card-test-coverage-check.yml's "Run shell unit tests for
+# the gate script" step, and $GITHUB_STEP_SUMMARY is a runner-provided
+# env var present in every step, so no workflow edit is needed - the
+# runner's own tail emits the record. The verdict line above is
+# captured (never re-run) so the record cannot disagree with it, and
+# the emit sits BEFORE the exit verdict so a red suite still leaves
+# the grep-able line behind (the emit-before-exit contract). The
+# summary script's own exit mirrors only the caller-supplied status,
+# so a python3-absent environment (none exists: the job runs on a
+# stock ubuntu runner with python3 present) degrades to the suite's
+# own verdict lines, never a changed verdict.
+suite_status="pass"
+if [ "$FAIL" -gt 0 ]; then
+  suite_status="fail"
+fi
+if command -v python3 >/dev/null 2>&1; then
+  if ! python3 "$SCRIPT_DIR/shell_unit_summary.py" \
+      --job card-test-coverage \
+      --status "$suite_status" \
+      --suite-log <(printf 'PASS: %s   FAIL: %s\n' "$PASS" "$FAIL"); then
+    if [ "$suite_status" = "pass" ]; then
+      echo "shell_unit_summary.py failed on a green suite run" >&2
+    fi
+  fi
+fi
 if [ "$FAIL" -gt 0 ]; then
   printf '  - %s\n' "${FAILURES[@]}" >&2
   exit 1
