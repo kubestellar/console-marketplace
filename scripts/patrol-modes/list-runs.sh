@@ -161,18 +161,139 @@ fi
 # Filter to the lookback window in a second pass rather than relying
 # on the server-side `created=` filter alone: LOOKBACK_HOURS must
 # stay overridable by tests without their fixtures caring about it,
-# the window math is easier to audit as one datediff loop than as a
+# the window math is easier to audit as one datediff batch than as a
 # jq expression, and the client-side filter is defense-in-depth
 # against any clock skew between the runner and the API's created
 # timestamps.
+#
+# The pass is BATCHED, not per-row (issue #1481): the single-page-era
+# loop forked one `date` per run, and pagination (#1153) multiplied
+# the walk to 1000 rows, so a burst's second pass spent ~52s on fork
+# overhead for ~1.5s of real conversion work. The batch keeps both
+# pinned contracts - malformed created_at rows are SKIPPED, not
+# fatal (the `list-runs bad-date skipped` arm), and the output row
+# order is the walk order. Four subprocesses total, none per row:
+#   1. ONE awk pass keeps only the rows whose created_at column
+#      has the strict ISO-8601Z shape the Actions API emits
+#      (`YYYY-MM-DDTHH:MM:SSZ`). This pre-split is what preserves
+#      the skip contract: bare `date -u -f -` ABORTS at the first
+#      line it cannot parse (exit 1, rows after it lost), so only a
+#      pre-validated column may reach it - feeding it the raw column
+#      would let one `not-a-date` row kill the conversion for every
+#      row after it. A shape-invalid row is dropped here, exactly as
+#      the old per-row `date -u -d ... || continue` dropped it.
+#   2. ONE `date -u -f - +%s` converts the whole validated column
+#      (one fork for up to 1000 rows; ~0.1s for 1000 on this
+#      class of host, vs ~52s forked one-per-row). A shape-valid
+#      but calendar-invalid value (month 13, hour 99) is rejected
+#      by date itself; date keeps converting the rows after it and
+#      names every rejected value on stderr, so those rows are
+#      dropped from the join below - skipped, not fatal, the same
+#      verdict the old per-row `date -u -d` gave them.
+#   3. TWO awk passes join epochs back to rows: date emits one epoch
+#      line per ACCEPTED input line in input order, so the join
+#      pairs the k-th accepted value with the k-th epoch, then walks
+#      the raw rows in walk order and prints only rows whose epoch
+#      clears both the lookback window and the burst cutoff -
+#      byte-identical to the old loop's printf for every
+#      strict-shape row (same fields, same tabs, same order,
+#      including the old read's leading-tab strip and branch-
+#      remainder semantics; repeated created_at values share one
+#      map entry harmlessly, their epochs being equal). awk, not grep,
+#      carries the tab handling throughout: GNU grep's ERE does not
+#      read backslash-t as a tab, while awk's -F'\t' and string
+#      escapes do.
+# One accepted narrowing (the batch's shape, per the issue's
+# recipe): `date -d` also parses loose shapes (`2026-12-05
+# 02:00:00 UTC`, ctime strings, bare `3`/`y` words), which the
+# strict regex drops. The Actions API emits only strict ISO-8601Z
+# created_at values and the suite's fixtures use exactly strict
+# shapes plus `not-a-date`, so no reachable input changes verdict;
+# a hand-fed loose shape that the old loop kept now reads as
+# malformed and is skipped.
 since_epoch="$(date -u -d "${lookback_hours} hours ago" +%s)"
-while IFS="$(printf '\t')" read -r run_id wf_name created_at branch; do
-  [ -n "$run_id" ] || continue
-  created_epoch="$(date -u -d "$created_at" +%s 2>/dev/null)" || continue
-  if [ "$created_epoch" -ge "$since_epoch" ] && \
-     [ "$created_epoch" -ge "$cutoff_epoch" ]; then
-    printf '%s\t%s\t%s\t%s\n' "$run_id" "$wf_name" "$created_at" "$branch"
-  fi
-done <<EOF2
-$runs_json
-EOF2
+# The strict ISO-8601Z shape, as an awk regex string (NOT a grep -E
+# pattern: GNU grep's ERE does not interpret the two-character
+# sequence backslash-t as a tab, while awk's string escapes and
+# -F'\t' field splitting do - the validation therefore lives in the
+# awk passes below, where the tab is a real field separator).
+ts_shape_re='^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z$'
+date_stderr_file="$(mktemp)"
+# ONE awk pass validates the created_at column and feeds only the
+# strict-shape values to ONE `date -u -f -` process (one fork for
+# the whole column). date's stderr names any value it rejected
+# despite the shape check (a calendar-invalid value such as month
+# 13); those values are dropped from the join below.
+created_epochs="$(printf '%s\n' "$runs_json" \
+  | awk -F'\t' -v ts_re="$ts_shape_re" '$3 ~ ts_re {print $3}' \
+  | date -u -f - +%s 2>"$date_stderr_file" || true)"
+date_stderr="$(cat "$date_stderr_file")"
+rm -f "$date_stderr_file"
+# The value->epoch map, built with ONE awk pass (no per-row forks):
+# date prints one epoch line per ACCEPTED input line in input order,
+# so the k-th strict-shape row that date did not reject pairs with
+# the k-th epoch line; the map passes to the join as a -v string of
+# `value=epoch` lines. Repeated created_at values share one entry
+# harmlessly (their epochs are equal).
+epoch_pairs="$(printf '%s\n' "$runs_json" \
+  | awk -F'\t' -v ts_re="$ts_shape_re" -v epochs="$created_epochs" \
+    -v date_stderr="$date_stderr" '
+    BEGIN {
+      # Rejected values, one per date stderr line, unquoted from
+      # the date "invalid date" diagnostic (single-quoted value).
+      nr = split(date_stderr, dline, "\n")
+      for (i = 1; i <= nr; i++) {
+        v = dline[i]
+        if (v ~ /^date: invalid date \x27/) {
+          sub(/^date: invalid date \x27/, "", v)
+          sub(/\x27$/, "", v)
+          rejected[v] = 1
+        }
+      }
+      ne = split(epochs, eline, "\n")
+      eidx = 0
+    }
+    $3 ~ ts_re {
+      if ($3 in rejected) next
+      eidx++
+      if (eidx > ne) next
+      print $3 "=" eline[eidx]
+    }')"
+printf '%s\n' "$runs_json" | awk -F'\t' \
+  -v since_epoch="$since_epoch" -v cutoff_epoch="$cutoff_epoch" \
+  -v epoch_pairs="$epoch_pairs" '
+BEGIN {
+  n = split(epoch_pairs, pairs, "\n")
+  for (i = 1; i <= n; i++) {
+    eq = index(pairs[i], "=")
+    if (eq > 1) epoch_of[substr(pairs[i], 1, eq - 1)] = substr(pairs[i], eq + 1) + 0
+  }
+}
+{
+  # The old loop read rows with an IFS=tab read of four names,
+  # whose field semantics this join reproduces: leading tabs are
+  # stripped before field 1 (a row starting with a tab reads its
+  # first non-empty segment as run_id), and the branch cell is the
+  # row REMAINDER past the third tab (tabs included, a trailing
+  # tab stripped) rather than the truncated fourth field. Both
+  # differ from plain awk splitting only on rows the walk @tsv
+  # projection cannot emit (it escapes interior tabs), but the
+  # remainder form is what the old loop printed, so it is what
+  # this prints.
+  line = $0
+  sub(/^\t+/, "", line)
+  if (line == "") next
+  split(line, f, "\t")
+  if (f[1] == "") next
+  if (!(f[3] in epoch_of)) next
+  ep = epoch_of[f[3]]
+  if (ep >= since_epoch && ep >= cutoff_epoch) {
+    branch = ""
+    if (line ~ /^[^\t]*\t[^\t]*\t[^\t]*\t/) {
+      branch = line
+      sub(/^[^\t]*\t[^\t]*\t[^\t]*\t/, "", branch)
+      sub(/\t+$/, "", branch)
+    }
+    print f[1] "\t" f[2] "\t" f[3] "\t" branch
+  }
+}'

@@ -72,29 +72,70 @@ lookback_hours="${LOOKBACK_HOURS:-26}"
 #     rule the mode's fatal-query stages carry).
 # The verdict is printed on stdout; the caller counts on
 # final_head_zero_jobs and unresolved.
+#
+# The rows are split into fields with pure bash (issue #1481): the
+# pre-batch shape forked up to three awk processes per PR row (one
+# awk per row per verdict pass), and the verdict passes below only
+# ever COMPARE the pre-split fields, so the field extraction is
+# hoisted out of the passes entirely. The verdict priority order is
+# unchanged and pinned by
+# scripts/patrol-suite/merged-fork-unvalidated-count.test.sh:
+# pass 1 closed_unmerged at any head, pass 2 exact-head
+# final_head_zero_jobs, pass 3 superseded_head. The splitting uses
+# parameter expansion, NOT `IFS=$'\t' read`: the shell's read
+# collapses consecutive tabs (tab is in IFS's whitespace class), so
+# a row with an EMPTY head.sha field would shift merged_at into the
+# head slot; the expansion form reproduces awk -F'\t' exact column
+# semantics, including the empty-field cases (a trailing tab is an
+# empty third field - the closed-unmerged signature - and a row
+# with fewer than three columns has empty second and third fields).
 classify_unvalidated_candidate() {
   local run_head_sha="$1"
   shift
-  local row pr_head_sha merged_at
-  # Pass 1: closed-unmerged wins at any head.
+  local row pr_head_sha merged_at rest_after_1
+  # Pre-split every row once: head.sha ($2) and merged_at ($3), the
+  # two columns the verdict passes compare, in row order.
+  local -a row_head_shas=() row_merged_ats=()
+  local idx
   for row in "$@"; do
-    merged_at="$(printf '%s' "$row" | awk -F'\t' '{print $3}')"
+    rest_after_1="${row#*$'\t'}"
+    if [ "$rest_after_1" = "$row" ]; then
+      # No tab at all: awk reads $2 and $3 as empty.
+      row_head_shas+=("")
+      row_merged_ats+=("")
+      continue
+    fi
+    pr_head_sha="${rest_after_1%%$'\t'*}"
+    if [[ "$rest_after_1" != *$'\t'* ]]; then
+      # One tab only: $3 is empty, $2 is the tail.
+      row_head_shas+=("$pr_head_sha")
+      row_merged_ats+=("")
+      continue
+    fi
+    merged_at="${rest_after_1#*$'\t'}"
+    merged_at="${merged_at%%$'\t'*}"
+    row_head_shas+=("$pr_head_sha")
+    row_merged_ats+=("$merged_at")
+  done
+  # Pass 1: closed-unmerged wins at any head.
+  for idx in "${!row_merged_ats[@]}"; do
+    merged_at="${row_merged_ats[$idx]}"
     if [ "$merged_at" = "" ]; then
       printf 'closed_unmerged\n'
       return 0
     fi
   done
   # Pass 2: a row whose head equals the run's head is the final head.
-  for row in "$@"; do
-    pr_head_sha="$(printf '%s' "$row" | awk -F'\t' '{print $2}')"
+  for idx in "${!row_head_shas[@]}"; do
+    pr_head_sha="${row_head_shas[$idx]}"
     if [ -n "$pr_head_sha" ] && [ "$pr_head_sha" = "$run_head_sha" ]; then
       printf 'final_head_zero_jobs\n'
       return 0
     fi
   done
   # Pass 3: a row whose head differs is a superseded head.
-  for row in "$@"; do
-    pr_head_sha="$(printf '%s' "$row" | awk -F'\t' '{print $2}')"
+  for idx in "${!row_head_shas[@]}"; do
+    pr_head_sha="${row_head_shas[$idx]}"
     if [ -n "$pr_head_sha" ] && [ "$pr_head_sha" != "$run_head_sha" ]; then
       printf 'superseded_head\n'
       return 0
@@ -427,19 +468,34 @@ json_escape() {
 #
 # Escapes: & < > ` [ ] as HTML entities (they render as literal
 # characters on GitHub, so the reader still sees the original branch
-# name), and | as \| so a cell cannot break the table layout. sed is
-# used rather than bash ${var//pat/repl}: a literal & in a pattern
-# replacement is special under bash 5.2's patsub_replacement (it reuses
-# the matched text), and the entity replacements all contain &.
+# name), and | as \| so a cell cannot break the table layout. Pure
+# bash ${var//pat/repl} expansions rather than a sed pipeline (issue
+# #1481): the burst report calls this twice per run row, and a sed
+# fork per call made the render's cost linear in forks, not in work,
+# once pagination (#1153) multiplied the walk to 1000 rows.
+#
+# patsub_replacement (bash 5.2, on by default) makes a lone & in a
+# ${var//pat/repl} replacement reuse the matched text, so the entity
+# replacements below would emit `<lt;` for `<` (the & reuses the
+# matched `<`). The option is therefore turned OFF for the duration
+# of the expansions and restored after, so the output is byte-
+# identical to the previous sed chain (verified on the suite's
+# hostile battery, including the &-bearing `ev`il|[b](url)` branch)
+# whatever the caller's shell state; on bash < 5.2, where no such
+# option exists and & is never special in a replacement, the guard
+# is a no-op.
 md_escape_field() {
-  printf '%s' "$1" | sed \
-    -e 's/&/\&amp;/g' \
-    -e 's/</\&lt;/g' \
-    -e 's/>/\&gt;/g' \
-    -e 's/`/\&#96;/g' \
-    -e 's/\[/\&#91;/g' \
-    -e 's/\]/\&#93;/g' \
-    -e 's/|/\\|/g'
+  local r="$1" restore_patsub=0
+  if shopt -q patsub_replacement 2>/dev/null; then
+    shopt -u patsub_replacement
+    restore_patsub=1
+  fi
+  r="${r//&/&amp;}"; r="${r//</&lt;}"; r="${r//>/&gt;}"
+  r="${r//\`/&#96;}"; r="${r//[/&#91;}"; r="${r//]/&#93;}"; r="${r//|/\\|}"
+  if [ "$restore_patsub" -eq 1 ]; then
+    shopt -s patsub_replacement
+  fi
+  printf '%s' "$r"
 }
 
 # print_liveness_header - the markdown preamble printed once, before the
