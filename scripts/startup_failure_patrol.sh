@@ -306,10 +306,10 @@
 #     the jscpd-baseline.json shape), and a count above it is a NEW
 #     failing run of a retired workflow - the event #766's closing
 #     step exists to make visible. While BADGE_RATCHET_WARNING_ONLY
-#     is true (the ruling's one-release grace period), an increase
-#     logs a ::warning:: and exits 0; flipping the constant to false
-#     in the same change that drops the grace period makes an
-#     increase exit 1 - the WARNING_ONLY flip shape
+#     was true (the ruling's one-release grace period), an increase
+#     logged a ::warning:: and exited 0; the grace period closed
+#     2026-12-22 and the default constant is false, so an increase
+#     now exits 1 - the WARNING_ONLY flip shape
 #     tests/scheduled-workflow-failure-signal-drift.test.mjs landed
 #     for the #1200 ruling. A failed or unparsable query exits 1 so a
 #     dead query can never read as an at-baseline pass.
@@ -487,9 +487,13 @@
 #                       dispatch records a passing run is the same
 #                       ratchet-down move jscpd-baseline.json carries.
 #   BADGE_RATCHET_WARNING_ONLY - badge-ratchet only: the ruling's
-#                       one-release grace period (the #1200 shape).
+#                       one-release grace period (the #1200 shape),
+#                       closed 2026-12-22 by the enforcement flip.
 #                       While true an increase logs a ::warning:: and
-#                       exits 0; the enforcement flip is one line.
+#                       exits 0; with the default false an increase
+#                       exits 1 (the flip's evidence is recorded in
+#                       the runbook's detector-classes triage
+#                       section; the b5/b6 cases pin both sides).
 #   GH                - override the gh binary (used by tests)
 #   NOW               - override the timestamp line (used by tests)
 #   PATROL_RUN_URL    - link to the patrol run itself, appended to the

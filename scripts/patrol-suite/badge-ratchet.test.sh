@@ -52,13 +52,18 @@ assert_exit_code "badge-ratchet below-baseline exit" 0 "$code"
 assert_contains "badge-ratchet below-baseline count line" "red_runs=0" "$output"
 assert_contains "badge-ratchet below-baseline info record" '"level":"info"' "$output"
 
-# b5: an INCREASE with the grace period open (the default,
-# BADGE_RATCHET_WARNING_ONLY=true) warns and exits 0 - the ruling's
-# one-release warning-only window, the #1200 WARNING_ONLY shape.
+# b5: an INCREASE with the grace period open
+# (BADGE_RATCHET_WARNING_ONLY=true) warns and exits 0 - the ruling's
+# one-release warning-only window, the #1200 WARNING_ONLY shape. The
+# default flipped to enforcement 2026-12-22 (the grace period's
+# close is recorded in the detector-classes triage section), so the
+# case pins the override arm: the constant is no longer the default
+# this stub exercises, and the grace-period behavior stays pinned
+# for the override (a by-hand re-run that re-opens it).
 stub_badge_up="$work_dir/stub_badge_up"
 make_stub_gh "$stub_badge_up" "2" 0
 output=$(GH="$stub_badge_up/gh" REPOSITORY="kubestellar/console-marketplace" \
-  "$SCRIPT" badge-ratchet 2>&1)
+  BADGE_RATCHET_WARNING_ONLY=true "$SCRIPT" badge-ratchet 2>&1)
 code=$?
 assert_exit_code "badge-ratchet increase warning-only exit" 0 "$code"
 assert_contains "badge-ratchet increase warning-only count line" "red_runs=2" "$output"
@@ -67,6 +72,19 @@ assert_contains "badge-ratchet increase warning-only names the ratchet" "issue #
 assert_contains "badge-ratchet increase warning-only record carries the grace state" '"warning_only":"true"' "$output"
 assert_contains "badge-ratchet increase warning-only record is warning level" '"level":"warning"' "$output"
 assert_contains "badge-ratchet increase warning-only names the maintainer dispatch" "gh workflow run unit-tests.yml" "$output"
+
+# b5b: the same increase under the flipped DEFAULT (no override)
+# exits 1 - the enforcement flip's own regression arm, proving the
+# committed constant's state and not just the override path. This is
+# the arm that fails if BADGE_RATCHET_WARNING_ONLY_DEFAULT is ever
+# silently re-opened to true.
+output=$(GH="$stub_badge_up/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" badge-ratchet 2>&1)
+code=$?
+assert_exit_code "badge-ratchet increase default-enforced exit" 1 "$code"
+assert_contains "badge-ratchet increase default-enforced count line" "red_runs=2" "$output"
+assert_contains "badge-ratchet increase default-enforced record carries the flipped state" '"warning_only":"false"' "$output"
+assert_contains "badge-ratchet increase default-enforced record is error level" '"level":"error"' "$output"
 
 # b6: the enforcement flip - the same increase with
 # BADGE_RATCHET_WARNING_ONLY=false exits 1 (the flip is one line, and

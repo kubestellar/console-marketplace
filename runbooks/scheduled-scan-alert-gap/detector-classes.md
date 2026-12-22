@@ -924,17 +924,20 @@ the committed `BADGE_RATCHET_BASELINE` (1 at the landing: the
 and exits 0 - the red badge itself is carried debt, exactly the shape
 `jscpd-baseline.json` carries. An **increase** - a new failing run of
 a retired workflow, the one event that could redden the badge after a
-maintainer clears it - logs a `::warning::` naming the maintainer
-dispatch and exits 0 while `BADGE_RATCHET_WARNING_ONLY` holds (the
-ruling's one-release grace period, the `WARNING_ONLY` shape the
-#1200 gate landed); once the constant is flipped to enforcement the
-same increase exits 1. A failed or unparsable query exits 1 so a dead
-query can never read as an at-baseline pass. The eleven-case
+maintainer clears it - exits 1, reddening the patrol job (which the
+`#1471` exit-0 contract makes mean "broken patrol" and the failure
+monitor then files on); during the ruling's one-release grace period
+it instead logged a `::warning::` naming the maintainer dispatch and
+exited 0 - the `WARNING_ONLY` shape the #1200 gate landed. The grace
+period closed 2026-12-22 and `BADGE_RATCHET_WARNING_ONLY`'s default
+is now `false` (the enforcement flip, below). A failed or unparsable
+query exits 1 so a dead query can never read as an at-baseline pass.
+The twelve-case
 regression section in `scripts/test_startup_failure_patrol.sh` pins
-every arm (at-baseline, below-baseline, both warning and enforced
-increase sides of the flip, dead query, unparsable total,
-non-numeric baseline, missing env, baseline override, query shape),
-red-first verified (30 failures with the source stashed).
+every arm (at-baseline, below-baseline, the warning-side increase
+under the override and the enforced-side increase under both the
+override and the flipped default, dead query, unparsable total,
+non-numeric baseline, missing env, baseline override, query shape).
 
 **Workflow half (landed).** The mode is invoked by the patrol job's
 `Check the retired Unit Tests badge ratchet` step in
@@ -974,12 +977,28 @@ gh api "repos/kubestellar/console-marketplace/actions/workflows/286081699/runs?p
    kubestellar/console-marketplace` (records a passing run) or the
    disable API call (removes the workflow from the badge surface):
    then lower `BADGE_RATCHET_BASELINE` to 0 in the same change.
-3. **The enforcement flip:** after one green release window, flip
-   `BADGE_RATCHET_WARNING_ONLY` to `false` in
-   `scripts/startup_failure_patrol.sh` and record the flip's evidence
-   in this section - the same one-line flip the #1200 gate's grace
-   period prescribed. The regression cases hold on both sides of the
-   flip by construction.
+3. **The enforcement flip (landed 2026-12-22):** the one-release
+   grace period the ruling prescribed is closed, and
+   `BADGE_RATCHET_WARNING_ONLY`'s default is `false` in
+   `scripts/patrol-modes/patrol_lib.sh` - the same one-line flip the
+   #1200 gate's grace period prescribed (that flip landed as PR
+   #1299). The flip's evidence, recorded here per the ruling's own
+   wording: this repository has no releases or tags, so the
+   main-branch carry window is the operative reading of "one green
+   release window" (the reading the SLO 19 status note established
+   for #1200's flip); the ratchet has been carried by ten
+   consecutive green patrol runs since its landing (08:13 UTC cron,
+   2026-12-13 through 2026-12-22: 49086939298, 49244570530,
+   49497507828, 49752659885, 50009161310, 50255770448, 50464419182,
+   50601071307, 50759681177, 51009530402), each emitting the same
+   at-baseline record (`red_runs 1, baseline 1`) with the warning arm
+   never firing once; nine days elapsed since the landing (the
+   #1200 flip rested on two days and 13 green runs); and the live
+   census is unchanged at the recorded baseline (verified against
+   the Actions API at the flip: `total_count: 1`, the 2026-05-30
+   failure 26688602838, the retired workflow's only run of any
+   conclusion). The regression cases hold on both sides of the flip
+   by construction (b5 warning-side, b6 enforced-side, unmodified).
 
 ## An event-triggered workflow failing at startup (event-caller class)
 

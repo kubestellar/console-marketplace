@@ -16,8 +16,9 @@
 # baseline is recorded in the committed constant, a count at or
 # below it is the recorded state, and only an INCREASE - a new
 # failing run of a retired workflow, the one event that could
-# leave the badge red after a maintainer clears it - fails (or,
-# while the grace period holds, warns).
+# leave the badge red after a maintainer clears it - fails (the
+# grace period warned; it closed 2026-12-22 with the enforcement
+# flip, the #1200 shape).
 # shellcheck shell=bash
 # shellcheck disable=SC2154  # now/lookback_hours/REPOSITORY and the helper
 # functions come from scripts/patrol-modes/patrol_lib.sh, sourced by the

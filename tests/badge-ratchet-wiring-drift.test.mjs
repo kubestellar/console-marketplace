@@ -5,7 +5,7 @@
 // retired `Unit Tests` workflow's only recorded run is the 2026-05-30
 // failure, so GitHub pins its badge to `failing` until a maintainer
 // records a passing run, #766's closing step that never ran) has
-// landed in scripts/startup_failure_patrol.sh with its eleven-case
+// landed in scripts/startup_failure_patrol.sh with its twelve-case
 // regression section, and the patrol workflow must keep invoking it.
 // The same both-directions shape the stuck-queued wiring pins (issue
 // #1308) use: while the step is absent, the runbook's manual command
@@ -100,15 +100,32 @@ test('the committed baseline is recorded and names its evidence', () => {
   );
 });
 
-test('the warning-only grace period is the recorded ruling shape', () => {
+test('the warning-only grace period closed and the enforced state is pinned', () => {
   // The ruling's "warning-only for one release then enforce": the
-  // constant must exist and default to true, and the enforcement flip
-  // must be the one-line change the ruling prescribes (the #1200
-  // WARNING_ONLY shape).
+  // grace period closed 2026-12-22 and the constant now holds the
+  // enforced state (the #1200 WARNING_ONLY flip shape, landed for
+  // #1200 as PR #1299). Both directions: this pin holds the constant
+  // at false so the grace period cannot be silently re-opened, and
+  // the increase diagnostic below keeps the enforced arm reachable.
   assert.match(
     script,
-    /BADGE_RATCHET_WARNING_ONLY_DEFAULT=true\b/,
-    'the BADGE_RATCHET_WARNING_ONLY_DEFAULT constant must stay true until the one-release grace period closes (the ruling on #1334); the flip to false is the enforcement step and lands with its evidence recorded in the runbook section',
+    /BADGE_RATCHET_WARNING_ONLY_DEFAULT=false\b/,
+    'the BADGE_RATCHET_WARNING_ONLY_DEFAULT constant must stay false: the ruling on #1334\'s one-release grace period closed 2026-12-22 (the enforcement flip landed with its evidence recorded in the detector-classes triage section); re-opening the grace period needs that record updated in the same change',
+  );
+  // The runbook section must state the enforced state with its flip
+  // date, not present the grace period as still open - the same
+  // closed-state pin the #1200 flip left behind.
+  const section = badgeSection();
+  assert.ok(section, 'the stale-badge section must exist');
+  assert.match(
+    section,
+    /landed 2026-12-22/,
+    'the stale-badge section\'s triage must record the enforcement flip with its landing date (2026-12-22), so the closed grace period is dated, not open-ended',
+  );
+  assert.doesNotMatch(
+    section,
+    /after one green release window, flip/,
+    'the triage section must not keep the pre-flip instruction "after one green release window, flip ..." - the flip landed 2026-12-22 and a reader following the stale instruction would think the ratchet is still warning-only',
   );
   // The enforced arm must exist and be reachable: while the grace
   // period holds, an increase warns; the flip must make the same
