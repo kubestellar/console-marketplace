@@ -907,35 +907,19 @@ class RealRepoGateTests(unittest.TestCase):
     """
 
     KNOWN_VIOLATIONS: set[str] = set()
-    # Issue #1498's instance is OPEN: console-render-smoke.yml invokes
+    # Issue #1498's instance is fixed: console-render-smoke.yml invokes
     # scripts/render_smoke_summary.py (plus its imports step_summary_io.py
     # and validate_marketplace_lib/checks_schema.py) through the quoted
     # env-var prefix "$MARKETPLACE_ROOT/scripts/...", a token spelling the
-    # gate's original REPO_PATH_RE cannot see — so the workflow's paths:
-    # filter (which names no scripts/** entry) has been skipping the only
-    # workflow that runs the summary script on script-only PRs while the
-    # gate reported OK. The ENV_PREFIXED_PATH_RE extension in this PR
-    # turns the gate red on that live tree; the workflow-half fix (adding
-    # the scripts entries to console-render-smoke.yml's two paths: blocks)
-    # is a .github/workflows/** edit this lane's token cannot push, so the
-    # six violation lines (3 files x 2 triggers) are parked here naming
-    # #1498 until a workflows-capable lane or a human lands it, and the
-    # set must be emptied in that same change — the same landing shape
-    # #1138 and #1270 used.
-    KNOWN_VIOLATIONS: set[str] = {
-        ".github/workflows/console-render-smoke.yml: pull_request.paths "
-        "does not cover scripts/render_smoke_summary.py",
-        ".github/workflows/console-render-smoke.yml: push.paths "
-        "does not cover scripts/render_smoke_summary.py",
-        ".github/workflows/console-render-smoke.yml: pull_request.paths "
-        "does not cover scripts/step_summary_io.py",
-        ".github/workflows/console-render-smoke.yml: push.paths "
-        "does not cover scripts/step_summary_io.py",
-        ".github/workflows/console-render-smoke.yml: pull_request.paths "
-        "does not cover scripts/validate_marketplace_lib/checks_schema.py",
-        ".github/workflows/console-render-smoke.yml: push.paths "
-        "does not cover scripts/validate_marketplace_lib/checks_schema.py",
-    }
+    # gate's original REPO_PATH_RE could not see — so the workflow's
+    # paths: filter (which named no scripts/** entry) had been skipping
+    # the only workflow that runs the summary script on script-only PRs
+    # while the gate reported OK. The ENV_PREFIXED_PATH_RE extension that
+    # turned the gate red on that live tree landed with the six parked
+    # violation lines below; the workflow-half fix (the three scripts
+    # entries added to console-render-smoke.yml's two paths: blocks)
+    # landed in the same change that emptied this set, per the successor
+    # tracker #1500 — the same landing shape #1138 and #1270 used.
     # Issue #1270's instance is fixed: both of python-unit-tests.yml's
     # ``paths:`` blocks now name ``.github/**``, ``runbooks/**`` and
     # ``README.md`` (the source reads the node drift suites pin), landed in
