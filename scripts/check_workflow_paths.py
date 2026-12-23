@@ -82,6 +82,27 @@ PY_IMPORT_RE = re.compile(r"^\s*(?:from\s+([\w.]+)\s+import|import\s+([\w.]+))",
 # candidate only counts when it exists in the checkout, so prose in a
 # stripped comment or a path to a missing file cannot create an edge.
 SH_PY_PATH_RE = re.compile(r"(?<![\w-])(?:\./)?(scripts/[\w./-]+\.py)\b")
+# A quoted env-var-prefixed repo path a workflow ``run:`` body executes,
+# e.g. ``python3 "$MARKETPLACE_ROOT/scripts/x.py"`` — the workflow-body
+# sibling of the ``SH_PY_PATH_RE`` edge above. A step whose
+# ``working-directory:`` differs from the checkout root (console-render-
+# smoke.yml's summary step runs from ``console-pinned/web``) must spell
+# every repo path through ``$VAR/...``, and REPO_PATH_RE's
+# ``(?<![\w/.-])`` lookbehind rejects exactly that spelling (the ``/``
+# before ``scripts`` fails it), so the one workflow that cannot use a
+# plain path is the one the gate cannot see (issue #1498's live
+# instance). The three prefix shapes a workflow can spell are all
+# accepted — ``"$VAR/…"``, the brace form ``"${VAR}/…"`` and the GitHub
+# expression form ``"${{ env.ROOT }}/…"`` — because each resolves to
+# the checkout root at run time. The leading double quote is required,
+# so unquoted prose naming an env var does not count; comment lines are
+# stripped before the scan and the existence filter in ``_existing()``
+# rejects a candidate that names no real file, so prose inside a
+# stripped comment or a path to a missing file cannot create an edge.
+ENV_PREFIXED_PATH_RE = re.compile(
+    r'"\$(?:\{\{[^}]*\}\}|\{[A-Za-z_]\w*\}|[A-Za-z_]\w*)'
+    r'/((?:\.github/[\w-]+|scripts)/[\w./-]+)'
+)
 # `import … from '…'` / `require('…')` specifiers in a scripts/*.mjs file.
 # Only relative `.mjs` specifiers are captured; `node:*` builtins and
 # package names never end in `.mjs`, so the existence filter in
@@ -418,6 +439,11 @@ def referenced_files(root: Path, workflow_rel: str, text: str) -> set[str]:
     """Files ``workflow_rel`` depends on, including itself."""
     text = COMMENT_RE.sub(r"\1", text)
     refs = _existing(root, set(REPO_PATH_RE.findall(text)))
+    # Env-var-prefixed invocations (``"$VAR/scripts/x.py"``): a second
+    # extraction pass, not a widened REPO_PATH_RE, because the relaxed
+    # lookbehind must never apply to prose — only to the inside of a
+    # quoted shell word that starts with an env-var sigil (#1498).
+    refs |= _existing(root, set(ENV_PREFIXED_PATH_RE.findall(text)))
     refs |= _existing(root, {t for t in ROOT_FILE_RE.findall(text) if "/" not in t})
     for rel in list(refs):
         if rel.startswith(SCRIPTS_DIR + "/"):

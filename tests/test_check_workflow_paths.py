@@ -294,6 +294,102 @@ jobs:
         self._write(full, full)
         self.assertEqual(gate.check_all(self.root), [])
 
+    def test_workflow_env_var_prefixed_run_reference_is_reported(self):
+        # Regression test for the console-marketplace #1498 live instance:
+        # console-render-smoke.yml's summary step (whose working-directory
+        # is console-pinned/web, so every repo path must go through
+        # "$MARKETPLACE_ROOT/...") runs
+        # `python3 "$MARKETPLACE_ROOT/scripts/render_smoke_summary.py"`
+        # while the workflow's paths: filters name no scripts/** entry.
+        # REPO_PATH_RE's `(?<![\w/.-])` lookbehind rejects the token (the
+        # `/` before `scripts` fails it), so the gate reported OK while
+        # script-only PRs skipped the only workflow that runs the script.
+        # The gate must see through each of the three prefix spellings a
+        # workflow can use, and must follow the referenced script's
+        # imports through the existing transitive-deps machinery.
+        (self.root / "scripts/render_summary.py").write_text(
+            "import step_summary_io\nimport json\n"
+        )
+        (self.root / "scripts/step_summary_io.py").write_text("X = 3\n")
+        text = """\
+name: demo
+on:
+  push:
+    paths:
+      - 'registry.json'
+      - '.github/workflows/demo.yml'
+  pull_request:
+    paths:
+      - 'registry.json'
+      - '.github/workflows/demo.yml'
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: summary
+        working-directory: elsewhere
+        run: |
+          python3 "$MARKETPLACE_ROOT/scripts/render_summary.py" --repo-root "$MARKETPLACE_ROOT"
+          python3 "${{ env.ROOT }}/scripts/render_summary.py" --second-form
+          python3 "${BRACED_ROOT}/scripts/render_summary.py" --third-form
+"""
+        (self.root / ".github/workflows/demo.yml").write_text(text)
+        missing = {v.split("does not cover ")[1] for v in gate.check_all(self.root)}
+        self.assertIn("scripts/render_summary.py", missing)
+        self.assertIn("scripts/step_summary_io.py", missing)
+        # The same invocation with scripts/** in both filters passes.
+        fixed = text.replace(
+            "      - 'registry.json'\n",
+            "      - 'registry.json'\n      - 'scripts/**'\n",
+        )
+        (self.root / ".github/workflows/demo.yml").write_text(fixed)
+        self.assertEqual(gate.check_all(self.root), [])
+
+    def test_workflow_env_var_prefixed_prose_and_comments_are_ignored(self):
+        # The false-positive halves of the #1498 edge: an unquoted prose
+        # mention of an env-var-prefixed path (no opening double quote)
+        # and a quoted mention inside a stripped comment line must not
+        # fabricate a dependency, and a quoted mention of a file that
+        # does not exist must not count either.
+        (self.root / "scripts/render_summary.py").write_text("X = 4\n")
+        text = """\
+name: demo
+on:
+  push:
+    paths:
+      - 'scripts/**'
+      - '.github/workflows/demo.yml'
+  pull_request:
+    paths:
+      - 'scripts/**'
+      - '.github/workflows/demo.yml'
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: prose and comments
+        run: |
+          echo see "$ROOT/scripts/render_summary.py" docs at $ROOT/scripts/render_summary.py
+          # "$ROOT/scripts/no_such_tool.py" is documented in a comment
+          true
+"""
+        (self.root / ".github/workflows/demo.yml").write_text(text)
+        missing = {v.split("does not cover ")[1] for v in gate.check_all(self.root)}
+        # scripts/render_summary.py IS quoted in the echo line, so it is a
+        # legitimate reference; but its (covered) presence must be the
+        # only new edge: no missing violations at all, and the comment's
+        # and prose's other spellings must not appear.
+        self.assertEqual(missing, set())
+        # A quoted mention that names no real file creates no edge.
+        text2 = text.replace(
+            '          echo see "$ROOT/scripts/render_summary.py" docs at $ROOT/scripts/render_summary.py\n',
+            '          echo see "$ROOT/scripts/no_such_tool.py" docs\n',
+        )
+        (self.root / ".github/workflows/demo.yml").write_text(text2)
+        self.assertEqual(gate.check_all(self.root), [])
+
     def test_shell_script_py_mention_in_comment_is_ignored(self):
         # The comment-stripping half of the .sh -> .py edge: prose in a
         # stripped comment line must not fabricate a dependency.
@@ -811,6 +907,35 @@ class RealRepoGateTests(unittest.TestCase):
     """
 
     KNOWN_VIOLATIONS: set[str] = set()
+    # Issue #1498's instance is OPEN: console-render-smoke.yml invokes
+    # scripts/render_smoke_summary.py (plus its imports step_summary_io.py
+    # and validate_marketplace_lib/checks_schema.py) through the quoted
+    # env-var prefix "$MARKETPLACE_ROOT/scripts/...", a token spelling the
+    # gate's original REPO_PATH_RE cannot see — so the workflow's paths:
+    # filter (which names no scripts/** entry) has been skipping the only
+    # workflow that runs the summary script on script-only PRs while the
+    # gate reported OK. The ENV_PREFIXED_PATH_RE extension in this PR
+    # turns the gate red on that live tree; the workflow-half fix (adding
+    # the scripts entries to console-render-smoke.yml's two paths: blocks)
+    # is a .github/workflows/** edit this lane's token cannot push, so the
+    # six violation lines (3 files x 2 triggers) are parked here naming
+    # #1498 until a workflows-capable lane or a human lands it, and the
+    # set must be emptied in that same change — the same landing shape
+    # #1138 and #1270 used.
+    KNOWN_VIOLATIONS: set[str] = {
+        ".github/workflows/console-render-smoke.yml: pull_request.paths "
+        "does not cover scripts/render_smoke_summary.py",
+        ".github/workflows/console-render-smoke.yml: push.paths "
+        "does not cover scripts/render_smoke_summary.py",
+        ".github/workflows/console-render-smoke.yml: pull_request.paths "
+        "does not cover scripts/step_summary_io.py",
+        ".github/workflows/console-render-smoke.yml: push.paths "
+        "does not cover scripts/step_summary_io.py",
+        ".github/workflows/console-render-smoke.yml: pull_request.paths "
+        "does not cover scripts/validate_marketplace_lib/checks_schema.py",
+        ".github/workflows/console-render-smoke.yml: push.paths "
+        "does not cover scripts/validate_marketplace_lib/checks_schema.py",
+    }
     # Issue #1270's instance is fixed: both of python-unit-tests.yml's
     # ``paths:`` blocks now name ``.github/**``, ``runbooks/**`` and
     # ``README.md`` (the source reads the node drift suites pin), landed in
