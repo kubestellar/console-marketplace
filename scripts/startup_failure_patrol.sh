@@ -486,6 +486,24 @@
 #                       increases"). Lowering it after a maintainer
 #                       dispatch records a passing run is the same
 #                       ratchet-down move jscpd-baseline.json carries.
+#   AUDIT_BASELINE_VIOLATIONS - audit-tracker-closes only: the
+#                       committed settled-violation census of the
+#                       close audit (the #1365 ratchet shape applied
+#                       to the audit's own record; default 2, the two
+#                       finally-closed bot closes of the 2026-12-07/08
+#                       collateral-close war, recorded when the leg
+#                       landed). The breach leg the summary record
+#                       carries is the excess over this baseline, so a
+#                       NEW uncontracted close reads error-level with
+#                       breach > 0 while the settled census stays
+#                       warn-level with breach 0. Lowering it after a
+#                       recount is the same ratchet-down move
+#                       BADGE_RATCHET_BASELINE documents; a malformed
+#                       value is refused (a broken comparison must
+#                       not read as an at-baseline pass). The runbook
+#                       documents this override (incident-class.md's
+#                       close-audit section); this entry keeps the
+#                       script's own list complete.
 #   BADGE_RATCHET_WARNING_ONLY - badge-ratchet only: the ruling's
 #                       one-release grace period (the #1200 shape),
 #                       closed 2026-12-22 by the enforcement flip.
@@ -494,6 +512,13 @@
 #                       exits 1 (the flip's evidence is recorded in
 #                       the runbook's detector-classes triage
 #                       section; the b5/b6 cases pin both sides).
+#   REGISTRY_PATH     - check-issue-urls only: the path of the
+#                       help-wanted registry the stale-tracker leg
+#                       reads (default the repository root's
+#                       registry.json). The mode's suite exercises
+#                       the override against fixture registries; a
+#                       missing file is fatal (exit 1, never a false
+#                       all-clear over an unread registry).
 #   GH                - override the gh binary (used by tests)
 #   NOW               - override the timestamp line (used by tests)
 #   PATROL_RUN_URL    - link to the patrol run itself, appended to the
