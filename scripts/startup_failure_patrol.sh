@@ -486,6 +486,24 @@
 #                       increases"). Lowering it after a maintainer
 #                       dispatch records a passing run is the same
 #                       ratchet-down move jscpd-baseline.json carries.
+#   AUDIT_BASELINE_VIOLATIONS - audit-tracker-closes only: the committed
+#                       census of historical burst-tracker close
+#                       violations the audit carries (default 2, the
+#                       committed value in patrol_lib.sh's
+#                       AUDIT_BASELINE_VIOLATIONS_DEFAULT). A count at
+#                       or below it passes with a ::warning:: naming
+#                       the debt; only an increase fails (the same
+#                       ratchet shape BADGE_RATCHET_BASELINE holds; the
+#                       runbook's incident-class.md records the
+#                       override). A malformed value fails the patrol
+#                       (never silently widens the audit).
+#   REGISTRY_PATH - check-issue-urls only: the mission registry file
+#                       the closed-tracker scan reads (default
+#                       $REPO_ROOT_DIR/registry.json resolved from the
+#                       repository root; the suite's fixtures override
+#                       it to point at their own registries). An
+#                       unparsable registry fails the mode, never reads
+#                       as a clean scan.
 #   BADGE_RATCHET_WARNING_ONLY - badge-ratchet only: the ruling's
 #                       one-release grace period (the #1200 shape),
 #                       closed 2026-12-22 by the enforcement flip.
