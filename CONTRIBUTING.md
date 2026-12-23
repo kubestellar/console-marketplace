@@ -535,10 +535,8 @@ A reviewer who finds an item unverifiable (for example, no console checkout avai
 
 ### Pull Request Title
 
-Use this format:
-- `Add <name> dashboard`
-- `Add <name> card preset`
-- `Add <name> theme`
+Use Conventional Commits format, matching this repository's merged history: `feat(<scope>): add a dashboard`, `fix(<scope>): correct a thing`, `docs: describe the change`. The type is one of `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`; the `(<scope>)` part is optional but common (`fix(patrol):`, `docs(runbooks):`). Reference the issue in the PR body, not the title.
+No CI check enforces this format (the old pr-verifier workflow was removed in #755); the greetings bot's emoji suggestion is a separate convention from the infra reusable workflow — the Conventional Commits form above is what this repository's merged PRs use.
 
 ## Code of Conduct
 
