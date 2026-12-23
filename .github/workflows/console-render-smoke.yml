@@ -16,6 +16,9 @@ on:
       - 'e2e/console-render-smoke/**'
       - '.github/actions/checkout-console-pin/**'
       - '.github/workflows/console-render-smoke.yml'
+      - 'scripts/render_smoke_summary.py'
+      - 'scripts/step_summary_io.py'
+      - 'scripts/validate_marketplace_lib/**'
   push:
     branches: [main]
     paths:
@@ -26,6 +29,9 @@ on:
       - 'e2e/console-render-smoke/**'
       - '.github/actions/checkout-console-pin/**'
       - '.github/workflows/console-render-smoke.yml'
+      - 'scripts/render_smoke_summary.py'
+      - 'scripts/step_summary_io.py'
+      - 'scripts/validate_marketplace_lib/**'
   schedule:
     - cron: '0 8 * * *'  # daily, 08:00 UTC
   workflow_dispatch:
