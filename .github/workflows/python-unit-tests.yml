@@ -127,7 +127,31 @@ jobs:
         # themselves and the suite sits at ~96.5% line coverage, permanently
         # red. Note --test-coverage-include-all does not exist on Node 22, so
         # a never-imported new script stays outside the report.
-        run: node --experimental-test-coverage --test-coverage-include='scripts/**' --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test 'tests/**/*.test.mjs'
+        #
+        # id + tee + PIPESTATUS (issue #1495, the runbook's Applying-the-Fix
+        # step text): the observability summary step below reads
+        # steps.node-tests.outcome for the status leg and node-tap.log for
+        # the count legs, so the record can never disagree with the step's
+        # real output (never re-runs the suite). The tee preserves the
+        # console output the step already prints.
+        id: node-tests
+        run: |
+          set +e
+          node --experimental-test-coverage --test-coverage-include='scripts/**' --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test 'tests/**/*.test.mjs' 2>&1 | tee node-tap.log
+          NODE_EXIT=${PIPESTATUS[0]}
+          set -e
+          exit "$NODE_EXIT"
+
+      - name: Node unit test observability summary
+        # SLO 9's node arm (issue #1495): the record family's
+        # NODE_UNIT_TESTS_SUMMARY line, wired per the runbook's
+        # Applying-the-Fix section. if: always() so a red node run
+        # records `fail` (never a bare success(), which would skip the
+        # record on exactly the runs where it matters most); the script
+        # exits 0 only on a pass status, keeping the emit-before-exit
+        # contract. No new permissions: contents: read covers the job.
+        if: always()
+        run: python3 scripts/node_unit_summary.py --status "${{ steps.node-tests.outcome == 'success' && 'pass' || 'fail' }}" --tap-file node-tap.log
 
       - name: Install dependencies
         # --require-hashes: pip verifies every artifact (direct and

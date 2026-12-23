@@ -63,24 +63,24 @@ run is itself a signal" rule applies to it the same way it applies to
 > [#1425](https://github.com/kubestellar/console-marketplace/issues/1425),
 > four months after the record itself.
 
-> **Known hole on the nightly path (documented, not wired): the record's
-> stderr leg is discarded by `marketplace-auto-qa.yml`.** The nightly scan
-> (SLO 1's entire detection mechanism) runs the CLI as
+> **The nightly path's stderr leg is surfaced (the workflow half landed
+> 2026-12-23, issue
+> [#1496](https://github.com/kubestellar/console-marketplace/issues/1496)).**
+> The nightly scan (SLO 1's entire detection mechanism) runs the CLI as
 > `--json > /tmp/scan-results.json 2>/tmp/scan-log.txt`, and since PR #595
-> the `--json` mode prints the record to **stderr** - so on the nightly
-> path the record lands in `/tmp/scan-log.txt`, a file the workflow never
-> echoes, uploads or names anywhere. Verified live on run
+> the `--json` mode prints the record to **stderr** - so the record lands
+> in `/tmp/scan-log.txt`. Until issue #1496 landed, that file was one the
+> workflow never echoed, uploaded or named anywhere: verified live on run
 > [49990474998](https://github.com/kubestellar/console-marketplace/actions/runs/49990474998)
-> (2026-12-17T06:16Z, newest at filing): **zero** `MARKETPLACE_QUALITY_SUMMARY`
-> matches in the job log while the same job's `AUTO_QA_SUMMARY:` line is
-> present. A reader of a nightly run's log therefore cannot grep for the
-> validator's own completion evidence at all. The fix belongs in
-> `.github/workflows/marketplace-auto-qa.yml` (the redirect, or an echo of
-> the log file after the scan) and is parked for a workflows-permission
-> lane; see the [Nightly path](#the-nightly-path-the-stderr-leg-parked-workflow-half)
-> section. Between runs, the `AUTO_QA_SUMMARY` record (which the scan step
-> does surface, because `auto_qa_report.py` prints it to stdout) remains
-> the nightly run's only grep-able verdict.
+> (2026-12-17T06:16Z): **zero** `MARKETPLACE_QUALITY_SUMMARY` matches in
+> the job log while the same job's `AUTO_QA_SUMMARY:` line was present.
+> The scan step now echoes `/tmp/scan-log.txt` after the
+> `auto_qa_report.py` call (the runbook's chosen shape: keep `--json` so
+> stdout stays clean JSON, surface the stderr leg), so a nightly run's
+> log again carries the validator's own completion evidence; see the
+> [Nightly path](#the-nightly-path-the-stderr-leg-landed-workflow-half)
+> section. The `AUTO_QA_SUMMARY` record remains the findings-derived
+> verdict beside it.
 
 ## When to Use This Runbook
 
@@ -91,8 +91,9 @@ run is itself a signal" rule applies to it the same way it applies to
   actually completed the validator, and in which mode - and need a
   machine-readable answer per run.
 - You are triaging a nightly Auto-QA run and need the validator's own
-  completion evidence: read the [Nightly path](#the-nightly-path-the-stderr-leg-parked-workflow-half)
-  section first - the record does not reach the nightly run's log today.
+  completion evidence: read the [Nightly path](#the-nightly-path-the-stderr-leg-landed-workflow-half)
+  section first - the record reaches the nightly run's log via the
+  echoed scan log.
 - You are changing `validate_marketplace.py`'s output contract and need to
   know which surfaces pin it (the CLI's both-modes single-record tests and
   this runbook's drift suite).
@@ -146,7 +147,7 @@ window):
 |---|---|---|---|
 | `marketplace-quality.yml` `static-validation` job | no `--json` | stdout of the `Run static checks` step | yes (`mode: static`) |
 | `marketplace-quality.yml` `card-quality-gate` job | no `--json` | stdout of the `Run cross-repo quality checks` step | yes (`mode: cross-repo`) |
-| `marketplace-auto-qa.yml` nightly scan | `--json ... 2>/tmp/scan-log.txt` | **stderr, redirected into the discarded file** | **no** (see Current Status) |
+| `marketplace-auto-qa.yml` nightly scan | `--json ... 2>/tmp/scan-log.txt`, then `cat /tmp/scan-log.txt` (issue #1496) | **stderr, echoed into the step log after the report call** | **yes** (the scan step's echoed log) |
 | By hand | no `--json` | stdout | n/a |
 
 Read it from a past PR-gated run's log:
@@ -163,13 +164,15 @@ python3 scripts/validate_marketplace.py --mode static
 python3 scripts/validate_marketplace.py --mode cross-repo --console-path <path-to-console>
 ```
 
-## The nightly path: the stderr leg (parked workflow half)
+## The nightly path: the stderr leg (landed workflow half)
 
-The one-line change that would surface the record on the nightly path is in
-`.github/workflows/marketplace-auto-qa.yml`'s `Run full quality scan` step,
-and this lane's token cannot push workflow files - the change is parked for
-a workflows-permission lane. The exact replacement: after the
-`auto_qa_report.py` call, echo the discarded log file so the record (and the
+The one-line change that surfaces the record on the nightly path is in
+`.github/workflows/marketplace-auto-qa.yml`'s `Run full quality scan` step;
+it landed 2026-12-23 (issue
+[#1496](https://github.com/kubestellar/console-marketplace/issues/1496)),
+verbatim in the shape this section specced while it was parked for a
+workflows-permission lane: after the
+`auto_qa_report.py` call, echo the log file so the record (and the
 validator's progress logs) reach the step log:
 
 ```yaml
@@ -185,9 +188,10 @@ validator's progress logs) reach the step log:
 
 Applying that step makes every run of the nightly scan emit the record into
 the job log, closing the hole this runbook's Current Status paragraph
-describes. When it lands, flip that paragraph (and this section's "parked"
-wording) in the same change; the drift suite's nightly-path arm holds this
-runbook to whichever state the workflow is in.
+described while the change was parked. It has landed (issue #1496), and the
+drift suite's nightly-path arm holds this runbook to whichever state the
+workflow is in (the `--json` invocation stays, so the arm keys on the echo
+of the scan log).
 
 ## Applying the Fix (documentation half - landed)
 
@@ -225,9 +229,12 @@ flip this Current Status back in the same change.
   runbook's filing: run
   [49930965864](https://github.com/kubestellar/console-marketplace/actions/runs/49930965864),
   2026-12-16T23:23Z, both jobs); every run of `marketplace-auto-qa.yml`
-  since 2026-09-11 does NOT (newest verified:
+  from 2026-09-11 until issue #1496 landed 2026-12-23 did NOT (the
+  pre-landing evidence:
   [49990474998](https://github.com/kubestellar/console-marketplace/actions/runs/49990474998),
-  2026-12-17T06:16Z, zero matches, per the parked nightly-path hole).
+  2026-12-17T06:16Z, zero matches, the then-parked nightly-path hole);
+  since the #1496 landing the nightly scan echoes the scan log and the
+  record is greppable there.
 - Unit tests: `tests/test_validate_marketplace_core.py` (75 tests) and
   `tests/test_validate_marketplace_main.py` (11 tests) - 86 tests total,
   both files carrying tests in unittest-style classes, part of the repo's
