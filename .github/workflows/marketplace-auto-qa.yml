@@ -82,6 +82,13 @@ jobs:
           # summary to $GITHUB_STEP_SUMMARY.
           python3 scripts/auto_qa_report.py /tmp/scan-results.json /tmp
 
+          # Surface the validator's own stderr (its progress logs and the
+          # MARKETPLACE_QUALITY_SUMMARY record) that the --json redirect
+          # above sent into /tmp/scan-log.txt; without this the nightly
+          # run's log carries no validator-completion evidence.
+          echo "--- validator stderr (scan-log.txt) ---"
+          cat /tmp/scan-log.txt
+
       - name: Alert on scan pipeline failure
         if: always() && steps.scan.outcome == 'failure'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0

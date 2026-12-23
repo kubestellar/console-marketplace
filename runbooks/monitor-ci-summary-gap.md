@@ -71,7 +71,8 @@ Every workflow the monitor watches now emits a record (`FUZZ_SUMMARY` from
 JSON Fuzzing - SLO 7, `SCAN_SUMMARY` for codeql/scorecard/stale - SLO 25,
 `AUTO_QA_SUMMARY` - SLO 16, plus the nightly scan's own
 `MARKETPLACE_QUALITY_SUMMARY` - SLO 28, `PYTHON_UNIT_TESTS_SUMMARY` /
-`TS_UNIT_TESTS_SUMMARY` - SLO 9, `RENDER_SMOKE_SUMMARY` - SLO 15,
+`TS_UNIT_TESTS_SUMMARY` / `NODE_UNIT_TESTS_SUMMARY` - SLO 9 (the node
+arm's summary step wired 2026-12-23, issue #1495), `RENDER_SMOKE_SUMMARY` - SLO 15,
 `REGISTRY_DRIFT_SUMMARY` - SLO 17,
 `STARTUP_FAILURE_PATROL_SUMMARY` from the patrol it watches, and the
 monitor's own `MONITOR_SUMMARY` since its summary job landed - SLO 29); the monitor

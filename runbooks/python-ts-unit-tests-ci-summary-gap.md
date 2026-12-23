@@ -306,13 +306,17 @@ Verified live on 2026-12-18:
 > the repo's 100% coverage gate, and is pinned by
 > [`tests/node-unit-summary-drift.test.mjs`](../tests/node-unit-summary-drift.test.mjs).
 >
-> **the node arm's workflow half is not yet wired.**
-> `python-unit-tests.yml` does not invoke the script yet (a
-> workflows-capable lane must land the Applying-the-Fix step text below),
-> so no run of the node step emits the `NODE_UNIT_TESTS_SUMMARY:` record;
-> the manual command below is the only way to get one, and the drift
-> suite's wiring pins keep this wording anchored until the step lands. The
-> record can still be run by hand from any TAP capture:
+> **the node arm's workflow half is wired: the summary step invokes the script.**
+> `python-unit-tests.yml`'s `Node unit test observability summary` step
+> (issue [#1495](https://github.com/kubestellar/console-marketplace/issues/1495),
+> the Applying-the-Fix step text below, landed verbatim) runs
+> `python3 scripts/node_unit_summary.py` with `if: always()`, feeding the
+> node step's own captured TAP output and
+> `steps.node-tests.outcome`, so every run of the workflow emits the
+> `NODE_UNIT_TESTS_SUMMARY:` record green and red alike (the record reads
+> `fail` on a red node run rather than being skipped); the drift suite's
+> wiring pins hold the wired state in both directions. The record can
+> still be run by hand from any TAP capture:
 >
 > ```bash
 > python3 scripts/node_unit_summary.py --status pass < node-tap.log
@@ -357,13 +361,14 @@ already encodes - an absent measurement must never read as a clean window):
 No exporter, metrics backend, or external data flow is added: stdout /
 `$GITHUB_STEP_SUMMARY` only.
 
-### Applying the Fix (workflow wiring - pending a workflows-capable lane)
+### Applying the Fix (workflow wiring - landed, issue #1495)
 
 The wiring act is one `if: always()` step after the node step in
 `.github/workflows/python-unit-tests.yml`, feeding the step's real outcome
 and its own TAP output so the record can never disagree with the run. The
 node step needs `id: node-tests` and a TAP capture added to its invocation
-(the `tee` preserves the console output the step already prints):
+(the `tee` preserves the console output the step already prints). Landed
+2026-12-23 by the workflows lane, verbatim:
 
 ```yaml
       - name: Run node unit tests with coverage
@@ -390,7 +395,7 @@ Notes for the applying lane:
 - `check_workflow_paths.py` (the workflow-paths gate) holds: the workflow's
   `paths:` filters already name `scripts/**` adjacent entries for the
   summary scripts the validators read, so the new script's edit path is
-  covered; verify the gate's run after landing.
+  covered; verified on the landing branch's tree.
 - The drift pins in `tests/node-unit-summary-drift.test.mjs` flip with the
   wiring in the same PR (this runbook's Current Status, SLO 9's mechanism
   column, and the README row go together - the both-directions shape the
@@ -409,7 +414,7 @@ Notes for the applying lane:
   gate.
 - Drift pins: `tests/node-unit-summary-drift.test.mjs` holds the script,
   this runbook, SLO 9, the README row and the workflow's wiring state
-  together in both directions, including the unwired state this change
+  together in both directions, including the wired state this change
   ships in.
 
 ## The TS arm's zero-parse defect (`TS_UNIT_TESTS_SUMMARY` has read zero counts on every run)
@@ -607,8 +612,10 @@ Notes for the applying lane:
 ## The shell unit-test arm (`SHELL_UNIT_TESTS_SUMMARY`) - the family's last measurement surface, wired on landing
 
 The three sections above closed SLO 9's pytest arm (via `conftest.py`),
-its TypeScript arm (via the summary step) and landed the node arm's
-script half (its workflow half parked). The shell unit-test arm was the
+its TypeScript arm (via the summary step) and the node arm in full (its
+workflow half wired by issue
+[#1495](https://github.com/kubestellar/console-marketplace/issues/1495)).
+The shell unit-test arm was the
 family's last measurement surface with no record at all - and the
 largest: the three shell regression suites carried 756 assertions on a
 main run (the patrol harness's 714, the branch-protection suite's 5, the
@@ -636,8 +643,9 @@ Verified live on green main run
 
 ### Why no workflow edit is needed (the conftest.py shape, applied to shell)
 
-Unlike the node arm, this arm's fix never waits on a workflows-capable
-lane: the runners are already invoked by name in their workflows'
+Unlike the node arm (whose workflow half needed a workflows-capable lane
+until issue #1495 landed it), this arm's fix never needed one: the
+runners are already invoked by name in their workflows'
 steps, and `$GITHUB_STEP_SUMMARY` is a runner-provided env var present
 in every Actions step regardless of workflow wiring. The emission rides
 each runner's own tail - exactly how the pytest arm's record rides

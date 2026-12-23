@@ -176,12 +176,24 @@ test('the runbook documents the record and names its keys', () => {
   assert.match(runbook, /## What the record contains/);
 });
 
-test('the runbook documents the per-path landing table and the nightly hole', () => {
+test('the runbook documents the per-path landing table and the nightly-path section', () => {
   // The load-bearing why of this row: the record's reach splits by
-  // path, and the nightly hole is part of the row's own contract.
+  // path, and the nightly path's stderr leg is part of the row's own
+  // contract. The section header carries the wiring state: "parked
+  // workflow half" while no echo lands, "landed workflow half" once
+  // the workflow echoes the scan log (issue #1496) - one of the two
+  // must always be present, so a header rewrite cannot orphan the
+  // nightly-path section this row points readers at.
   assert.match(runbook, /## Where the record lands, per path/);
   assert.match(runbook, /scan-log\.txt/);
-  assert.match(runbook, /## The nightly path: the stderr leg \(parked workflow half\)/);
+  const headerStates = [
+    /## The nightly path: the stderr leg \(parked workflow half\)/,
+    /## The nightly path: the stderr leg \(landed workflow half\)/,
+  ];
+  assert.ok(
+    headerStates.some((re) => re.test(runbook)),
+    'the runbook must carry the nightly-path section header in one of its two wiring states (parked or landed); a header rewrite must flip the nightly-path keying arm in the same change',
+  );
 });
 
 test('the runbook carries the grep command and the by-hand re-run', () => {
@@ -252,20 +264,28 @@ test('both marketplace-quality jobs keep invoking the validator without --json',
 // ── The nightly-path hole stays honestly documented (both directions) ──
 
 test('the nightly --json invocation keeps discarding the record, and the runbook keeps saying so', () => {
-  // While the redirect is present, the nightly path discards the
-  // stderr leg: the runbook's Current Status and nightly-path section
-  // must keep documenting that state (a docs sweep cannot silently
-  // claim the nightly path is greppable), and the runbook must carry
-  // the exact replacement a workflows-permission lane applies.
-  if (!nightlyJsonInvocation) {
-    // The --json invocation is gone: the workflow half landed (or the
-    // invocation changed shape entirely). The runbook must have flipped
+  // While the redirect is present WITHOUT an echo of the log file, the
+  // nightly path discards the stderr leg: the runbook's Current Status
+  // and nightly-path section must keep documenting that state (a docs
+  // sweep cannot silently claim the nightly path is greppable), and the
+  // runbook must carry the exact replacement a workflows-permission
+  // lane applies. The workflow half landed 2026-12-23 (issue #1496) as
+  // the runbook's chosen shape - keep the --json invocation (stdout
+  // stays clean JSON for auto_qa_report.py) and echo the discarded log
+  // after the report call - so the arm now has THREE states keyed on
+  // the executed nightly-scan lines: no --json, --json without the
+  // echo (the hole), --json with the echo (landed).
+  const nightlyEchoesLog = nightlyScanStep.includes('cat /tmp/scan-log.txt');
+  if (!nightlyJsonInvocation || nightlyEchoesLog) {
+    // The stderr leg reaches the step log: either the --json invocation
+    // is gone entirely, or the workflow echoes the log file it lands in
+    // (issue #1496's landing). Either way the runbook must have flipped
     // with it - no surface may still claim the nightly path discards
     // the record.
     assert.doesNotMatch(
       runbook,
       /discarded by `marketplace-auto-qa\.yml`/,
-      'the nightly stderr redirect is gone from marketplace-auto-qa.yml but the runbook still says the record is discarded there: flip the runbook\'s Current Status and nightly-path section in the same change that landed the workflow half',
+      'the nightly stderr leg reaches the step log (the --json invocation is gone, or the workflow echoes /tmp/scan-log.txt per issue #1496) but the runbook still says the record is discarded there: flip the runbook\'s Current Status and nightly-path section in the same change that landed the workflow half',
     );
     return;
   }

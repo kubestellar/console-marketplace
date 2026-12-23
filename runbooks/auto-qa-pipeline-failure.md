@@ -113,12 +113,16 @@ record, PR
 [#612](https://github.com/kubestellar/console-marketplace/pull/612);
 indexed on the SLO table and the README runbooks table as SLO 28, issue
 [#1425](https://github.com/kubestellar/console-marketplace/issues/1425),
-whose runbook documents the nightly-path stderr hole this scan's own
-`--json` invocation leaves), `FUZZ_SUMMARY:`,
+whose runbook documented the nightly-path stderr hole this scan's own
+`--json` invocation left until issue
+[#1496](https://github.com/kubestellar/console-marketplace/issues/1496)
+landed the scan-log echo in this workflow's own scan step), `FUZZ_SUMMARY:`,
 `VALIDATE_JSON_SUMMARY:`, `PYTHON_UNIT_TESTS_SUMMARY:` /
 `TS_UNIT_TESTS_SUMMARY:`, `NODE_UNIT_TESTS_SUMMARY:` (SLO 9's node arm:
-the script half parses the node-test step's own TAP counts, landed with
-its invoking step parked for a workflows-capable lane in
+the script half parses the node-test step's own TAP counts, and its
+invoking summary step is wired since issue
+[#1495](https://github.com/kubestellar/console-marketplace/issues/1495),
+per
 [`python-ts-unit-tests-ci-summary-gap.md`](./python-ts-unit-tests-ci-summary-gap.md)),
 `SHELL_UNIT_TESTS_SUMMARY:` (SLO 9's shell arm, issue #1487: the
 script parses each shell suite runner's own verdict line and the
@@ -137,8 +141,9 @@ pushable half while the wiring stayed parked, until a workflows-permission
 lane landed it); the lint pair's `LINT_SUMMARY:` (SLO 24, both
 `actionlint.yml` and `shellcheck.yml` carry the summary step), the scan
 trio's `SCAN_SUMMARY:` (SLO 25, codeql/scorecard/stale), the failure
-monitor pair's `MONITOR_SUMMARY:` (SLO 29, script half landed; the
-workflow half is parked for a workflows-permission lane in
+monitor pair's `MONITOR_SUMMARY:` (SLO 29, wired: both
+`workflow-failure-issue.yml` and `workflow-failure-watcher.yml` carry
+the summary step, per
 [`monitor-ci-summary-gap.md`](./monitor-ci-summary-gap.md)), and the
 patrol workflow's own four records: `STARTUP_FAILURE_PATROL_SUMMARY:`
 (the patrol job's outcome record, SLO 12),
