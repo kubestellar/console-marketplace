@@ -51,8 +51,11 @@ original finding.
 > closing #631) excludes the one provably-dead partial branch, and
 > `python-unit-tests.yml`'s "Check coverage threshold" step has passed on every
 > `main` run since (re-verified this pass: `coverage report --fail-under=100
-> --include='scripts/*.py,scripts/validate_marketplace_lib/*.py'` → 100%, no
-> misses). [Issue #620](https://github.com/kubestellar/console-marketplace/issues/620),
+> --include='scripts/**/*.py'` — the recursive pattern set since issue
+> [#1464](https://github.com/kubestellar/console-marketplace/issues/1464)'s
+> workflow half — → 100%, no misses, with the `if console_path:` partial-branch
+> exclusion pinned to exactly the two cli.py guards it was filed over by
+> `tests/test_coveragerc_partial_branches.py`). [Issue #620](https://github.com/kubestellar/console-marketplace/issues/620),
 > [issue #631](https://github.com/kubestellar/console-marketplace/issues/631), and
 > [issue #693](https://github.com/kubestellar/console-marketplace/issues/693) (the
 > confirmed duplicate-PR/issue analysis) are all closed.
