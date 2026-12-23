@@ -176,12 +176,24 @@ test('the runbook documents the record and names its keys', () => {
   assert.match(runbook, /## What the record contains/);
 });
 
-test('the runbook documents the per-path landing table and the nightly hole', () => {
+test('the runbook documents the per-path landing table and the nightly-path section', () => {
   // The load-bearing why of this row: the record's reach splits by
-  // path, and the nightly hole is part of the row's own contract.
+  // path, and the nightly path's stderr leg is part of the row's own
+  // contract. The section header carries the wiring state: "parked
+  // workflow half" while no echo lands, "landed workflow half" once
+  // the workflow echoes the scan log (issue #1496) - one of the two
+  // must always be present, so a header rewrite cannot orphan the
+  // nightly-path section this row points readers at.
   assert.match(runbook, /## Where the record lands, per path/);
   assert.match(runbook, /scan-log\.txt/);
-  assert.match(runbook, /## The nightly path: the stderr leg \(parked workflow half\)/);
+  const headerStates = [
+    /## The nightly path: the stderr leg \(parked workflow half\)/,
+    /## The nightly path: the stderr leg \(landed workflow half\)/,
+  ];
+  assert.ok(
+    headerStates.some((re) => re.test(runbook)),
+    'the runbook must carry the nightly-path section header in one of its two wiring states (parked or landed); a header rewrite must flip the nightly-path keying arm in the same change',
+  );
 });
 
 test('the runbook carries the grep command and the by-hand re-run', () => {
