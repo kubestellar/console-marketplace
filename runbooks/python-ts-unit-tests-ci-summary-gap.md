@@ -273,7 +273,7 @@ index e54d6b4..c93fb6e 100644
   `exit 1` with `overall_status: fail` and a non-zero failed count, rather than the
   job failing silently with only raw pytest/vitest output to inspect.
 
-## The node arm's own record (`NODE_UNIT_TESTS_SUMMARY`) - the last measurement surface with no record
+## The node arm's own record (`NODE_UNIT_TESTS_SUMMARY`) - the family's last measurement surface until 2026-12-23, wired since issue #1495
 
 The two sides above closed SLO 9 for the pytest arm (via `conftest.py`) and
 the TypeScript workflow (via its summary step). The node arm of

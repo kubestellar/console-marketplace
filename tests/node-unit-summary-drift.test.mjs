@@ -168,6 +168,80 @@ test('README names the node-arm record on the unit-test runbook row', () => {
   assert.match(row, /NODE_UNIT_TESTS_SUMMARY/, 'the README row must name the node-arm record');
 });
 
+// ── The symptom wording stays honest in both directions (issue #1504,
+// the #1475 class: PR #1495's wiring flipped every remedy half while the
+// README row's Situation cell and the runbook's node-arm header kept
+// asserting the pre-wiring symptom - "counts live only in TAP free
+// text", "never fires on a red node run", "the last measurement surface
+// with no record" - and every gate stayed green) ──
+
+test("while the step is wired, the README row's symptom cell carries the wired state", () => {
+  // Both directions: the row's Situation cell routes a triager by
+  // symptom, so while the workflow carries the summary step it must
+  // not keep teaching the unwired symptom (counts only in TAP free
+  // text; the record never firing on a red node run - the state the
+  // step's if: always() ended). While the step is absent, the cell
+  // must keep the unwired symptom so the row cannot silently claim a
+  // record no run emits.
+  const row = readme
+    .split('\n')
+    .find((line) => line.startsWith('|') && line.includes('python-ts-unit-tests-ci-summary-gap.md'));
+  assert.ok(row, 'the README Operational Runbooks row must stay findable');
+  if (wired) {
+    assert.doesNotMatch(
+      row,
+      /counts live only in TAP free text/,
+      "the node summary step is wired but the README row's symptom cell still says the counts live only in TAP free text: flip the cell to the wired state (the NODE_UNIT_TESTS_SUMMARY record) in the same change (issue #1504, the #1475 class)",
+    );
+    assert.doesNotMatch(
+      row,
+      /never fires on a red node run/,
+      "the node summary step is wired (if: always(), reading steps.node-tests.outcome) but the README row's symptom cell still says the record never fires on a red node run: flip the cell in the same change (issue #1504, the #1475 class)",
+    );
+    assert.match(
+      row,
+      /red node run recording `fail`/,
+      "the README row's symptom cell must state the wired failure-path behavior (a red node run records fail through the if: always() summary step), the symptom a triager is routed by",
+    );
+  } else {
+    assert.match(
+      row,
+      /counts live only in TAP free text/,
+      "the node summary step is unwired but the README row's symptom cell no longer says the counts live only in TAP free text: restore the unwired symptom in the same change that drops the step",
+    );
+  }
+});
+
+test('the runbook node-arm section header states the wiring state it is in', () => {
+  // The header is the table-of-contents and search-hit surface; a
+  // header that states the gap in the present tense ("with no record")
+  // while the Current Status below says wired reads as an open gap.
+  // The wired state names the landing (the shell arm's own header
+  // form); the unwired state keeps the gap wording.
+  const header = runbook
+    .split('\n')
+    .find((line) => line.startsWith('## The node arm'));
+  assert.ok(header, 'the runbook must carry its node-arm section header');
+  if (wired) {
+    assert.doesNotMatch(
+      header,
+      /with no record/,
+      'the node summary step is wired but the runbook node-arm header still says the arm is the measurement surface "with no record": state the wiring state in the header (the shell arm header form) in the same change (issue #1504, the #1475 class)',
+    );
+    assert.match(
+      header,
+      /wired since issue #1495/,
+      'the wired node-arm header must name its landing (issue #1495), the dated-close form the SLO 22 row and the shell-arm header already use',
+    );
+  } else {
+    assert.match(
+      header,
+      /with no record/,
+      'the node summary step is unwired but the runbook node-arm header no longer says the arm has no record: restore the gap wording in the same change that drops the step',
+    );
+  }
+});
+
 // ── The runbook's unit-test count is derived from the file (the #1405
 // shape; the scan suite's #1410 incident lesson) ──
 
