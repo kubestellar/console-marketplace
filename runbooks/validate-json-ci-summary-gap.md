@@ -30,6 +30,28 @@ original finding.
 > permission — not by telemetry. Both Option A and Option B below are kept only
 > as a historical record; do not re-attempt this fix or re-open #621.
 
+**Open remainder — the inline steps' third copy (issue [#1513](https://github.com/kubestellar/console-marketplace/issues/1513)).**
+The three inline steps this runbook describes ("Validate registry.json",
+"Validate dashboard files", "Validate dashboard format") remain in the
+workflow as the unlanded workflow half of the #789 dedup: PR #790
+consolidated the two pushable sites (`checks_schema.py`,
+`validate_json_summary.py`) onto shared helpers and recorded the workflow
+half as deliberately not landed. The inline copy has since drifted from the
+canonical helpers (its `downloadUrl` existence check still uses the legacy
+`/main/` regex that issue #870's fix replaced, so it silently skips every
+SHA-pinned entry; it checks `position` only as a dict, not the `x`/`y`/`w`/`h`
+keys and grid bounds of #876/#990; it carries no id path-safety (#979) or
+repo-escape (#980) guard). The job's merge gate stays sound through the
+summary step (`if: always()`, lib-backed) and the required
+`static-validation` job, but the copy's state is pinned by
+`tests/validate-json-inline-third-copy-drift.test.mjs`, which fails when a
+divergence changes shape or the steps are removed without the lib-backed
+arm. The remedy is the #789/#1513 replacement — delete the three inline
+steps; the summary step already carries the same checks plus the fixes —
+and it needs a human or a workflows-capable lane, because this lane's
+token cannot push workflow files. The "do not re-attempt" sentence above
+applies to #621's summary step only, not to this half.
+
 ## When to Use This Runbook
 
 - You want to confirm what a past `validate-json.yml` run actually checked (registry
