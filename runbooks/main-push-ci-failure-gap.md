@@ -149,6 +149,39 @@ treat `Refs #N` as the only correct citation shape, and verify with
 relay has not rewritten it (the same re-check the collateral-close class
 below mandates, for the same reason).
 
+**The issue-state vector (2026-12-26, auto-filed issue #1516, closed twice
+in one day): a lane's completion machinery can close the tracker with no
+PR body anywhere near it.** The citation rule and its guard suite
+(`tests/workflow-failure-fix-pr-citation.test.mjs`, issue #1415) cover the
+PR-DESCRIPTION vector - but on 2026-12-26 the registry-drift tracker
+[#1516](https://github.com/kubestellar/console-marketplace/issues/1516)
+was closed at 08:07:16Z by a relay-rewritten closing keyword (caught by
+the citation guard, recovered by the 09:23:50Z reopen) and then closed
+AGAIN at 20:41:10Z by the hive's verify-close autoclose, whose own
+verification comment said the close condition had not fired ("ran green
+on `main` at the 2026-12-27 07:05 UTC scheduled run... not yet"), while
+the newest `Console Registry Drift Check` run on `main` was still the
+07:04:55Z failure that had filed the tracker. No merged PR was involved,
+so the citation suite had nothing to scan: the vector is a lane trusting
+its completion marker over the run state the marker itself names. The
+issue-state guard
+(`tests/workflow-failure-tracker-close-state.test.mjs`) is the closed-set
+read for this vector: it audits every standing closed auto-filed
+`Workflow failure:` tracker against the watched workflow's newest
+`main` run that existed at close time (green = compliant, red or absent
+= the premature-close class), with a floor at the recovery-close job's
+2026-12-18 landing and a settled-debt constant for future recorded
+closes, the same baseline+breach shape the patrol's audit-tracker-closes
+mode uses for burst trackers. Measured on this firing: the premature
+close stood for 21 minutes before the operations lane reopened it at
+21:02:45Z with a comment naming the evidence; without the reopen, the
+next `push`-to-`main` run of the guard would have reddened with the
+violation and the recovery command in the failure message. A lane that
+finds its verification marker pointing at a close condition that has not
+fired must not close the tracker: the marker is a claim about future run
+state, and only `close-on-recovery` converts it into an observed green
+run.
+
 **First live firing (2026-12-18, PR #1450 / auto-filed issue #1449): the
 guard caught the relay-rewrite vector the rule's own drafting re-check
 cannot reach.** The fix PR for the #1448 merged-without-validation red

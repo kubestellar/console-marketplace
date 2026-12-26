@@ -224,6 +224,15 @@ Actions tab as a fallback if you suspect the alert workflow itself failed to run
   recovery-close job verify the green run — the fix-PR citation rule in
   [`main-push-ci-failure-gap.md`](../main-push-ci-failure-gap.md)'s "Closing
   the Auto-Filed Issue After Recovery" section is the full write-up.
+- The closed set is audited, not just the open set:
+  `tests/workflow-failure-tracker-close-state.test.mjs` reads every standing
+  closed auto-filed `Workflow failure:` tracker and requires the watched
+  workflow's newest `main` run that existed at close time to have been green:
+  the same run-state contract the citation rule enforces on merged PR bodies,
+  extended to closes no PR produced (the 2026-12-26 #1516 second close by
+  completion machinery). If the suite reddens with a breach, reopen the named
+  tracker and let `close-on-recovery` close it on the green run; do not raise
+  the settled-debt constant without recording why in the same PR.
 
 ## Stale Issues Workflow
 
