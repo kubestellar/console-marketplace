@@ -187,12 +187,82 @@ class TestStalenessIntegration:
             json.dumps({"items": [], "presets": [], "updatedAt": updated_at}))
         return str(base)
 
+    def _base_with_entry(self, tmp_path, updated_at, ref):
+        base = tmp_path / "mp"
+        base.mkdir()
+        (base / "registry.json").write_text(json.dumps({
+            "items": [{
+                "id": "sre-overview",
+                "downloadUrl": (
+                    "https://raw.githubusercontent.com/kubestellar/"
+                    f"console-marketplace/{ref}/dashboards/sre-overview/"
+                    "dashboard.json"),
+            }],
+            "presets": [],
+            "updatedAt": updated_at}))
+        return str(base)
+
     def test_matching_pin_is_fresh_despite_old_timestamp(self, tmp_path):
         base = self._base(tmp_path, "2020-01-01T00:00:00Z")
         results = Results()
         check_registry_staleness(base, results, pin_matches_tree=True)
         assert not results.warnings
         assert any("nothing to re-pin" in msg for _, msg in results.passes)
+
+    def test_matching_pin_with_branch_entry_names_the_dwell(self, tmp_path):
+        # Issue #1528: a matching pin only proves the SHA-pinned entries
+        # are current; an entry still tracking `main` is itself something
+        # to re-pin, and the pre-fix check reported "nothing to re-pin"
+        # while exactly that entry dwelled on the mutable ref. The dwell
+        # set must be named, not silently fresh.
+        base = self._base_with_entry(tmp_path, "2020-01-01T00:00:00Z", "main")
+        results = Results()
+        check_registry_staleness(base, results, pin_matches_tree=True)
+        assert not results.errors
+        assert any(
+            "'sre-overview' (@main)" in msg
+            and "mutable branch ref" in msg
+            for _, msg in results.warnings)
+        # The nothing-to-re-pin ok must not co-exist with a live dwell set
+        assert not any("nothing to re-pin" in msg for _, msg in results.passes)
+
+    def test_matching_pin_with_sha_entry_stays_fresh(self, tmp_path):
+        # The control arm: every entry SHA-pinned and the pin matching the
+        # tree keeps the original #1070 behaviour byte-identically.
+        base = self._base_with_entry(
+            tmp_path, "2020-01-01T00:00:00Z",
+            "4759bb924e8ef590184060096ce87d07bedf31cb")
+        results = Results()
+        check_registry_staleness(base, results, pin_matches_tree=True)
+        assert not results.warnings
+        assert any("nothing to re-pin" in msg for _, msg in results.passes)
+
+    def test_branch_dwell_counts_items_and_presets(self, tmp_path):
+        # get_registry_entries spans both arrays, so a dwelling preset is
+        # named the same way as a dwelling item.
+        base = tmp_path / "mp"
+        base.mkdir()
+        (base / "registry.json").write_text(json.dumps({
+            "items": [{
+                "id": "gpu-reservations",
+                "downloadUrl": (
+                    "https://raw.githubusercontent.com/kubestellar/"
+                    "console-marketplace/main/dashboards/gpu-reservations/"
+                    "dashboard.json"),
+            }],
+            "presets": [{
+                "id": "cncf-keda",
+                "downloadUrl": (
+                    "https://raw.githubusercontent.com/kubestellar/"
+                    "console-marketplace/main/presets/cncf-keda.json"),
+            }],
+            "updatedAt": "2026-12-01T00:00:00Z"}))
+        results = Results()
+        check_registry_staleness(str(base), results, pin_matches_tree=True)
+        warning = next(m for _, m in results.warnings if "mutable branch" in m)
+        assert "'gpu-reservations' (@main)" in warning
+        assert "'cncf-keda' (@main)" in warning
+        assert "2 registry entries are" in warning
 
     def test_stale_timestamp_still_warns_without_pin_info(self, tmp_path):
         base = self._base(tmp_path, "2020-01-01T00:00:00Z")
