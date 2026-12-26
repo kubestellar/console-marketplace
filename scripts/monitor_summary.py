@@ -3,16 +3,22 @@
 
 ``workflow-failure-issue.yml`` ("Open Issue on Workflow Failure") and
 ``workflow-failure-watcher.yml`` ("Workflow Failure Watcher") are the alert
-layer behind SLOs 5, 6, 10, 11, 13 and 14 - and the only workflows in that
-layer whose runs leave no bounded, machine-readable record: no ``*_SUMMARY:``
-line in any step log, no ``$GITHUB_STEP_SUMMARY`` entry, no script behind
-them (verified live 2026-12-17 on runs 49752723586 / 49880723549 /
-47733124144: zero structured lines in each, while every workflow the monitor
-watches - ``SCAN_SUMMARY`` SLO 25, ``LINT_SUMMARY`` SLO 24,
-``AUTO_QA_SUMMARY`` SLO 16, ``PYTHON_UNIT_TESTS_SUMMARY`` /
-``TS_UNIT_TESTS_SUMMARY`` SLO 9, ``RENDER_SMOKE_SUMMARY`` SLO 15 - emits
-one). Tracked as issue
-[#1428](https://github.com/kubestellar/console-marketplace/issues/1428).
+layer behind SLOs 5, 6, 10, 11, 13 and 14 - and every run of the pair
+leaves a bounded, machine-readable record: the ``MONITOR_SUMMARY:`` line in
+the summary step's log and the ``$GITHUB_STEP_SUMMARY`` entry, both emitted
+by this script. The wiring landed 2026-12-18 and was repaired by commit
+``7cae116`` (2026-12-19, the issue #1465 wiring loop's postmortem): both
+workflows carry an ``if: always()`` summary step that invokes this module
+with its own job outcome and filing action, so the record can never
+disagree with what the pair actually did. Before that landing no run of the
+pair emitted any structured line (verified live 2026-12-17 on runs
+49752723586 / 49880723549 / 47733124144: zero structured lines in each,
+while every workflow the monitor watches - ``SCAN_SUMMARY`` SLO 25,
+``LINT_SUMMARY`` SLO 24, ``AUTO_QA_SUMMARY`` SLO 16,
+``PYTHON_UNIT_TESTS_SUMMARY`` / ``TS_UNIT_TESTS_SUMMARY`` SLO 9,
+``RENDER_SMOKE_SUMMARY`` SLO 15 - emits one). Tracked as issue
+[#1428](https://github.com/kubestellar/console-marketplace/issues/1428),
+closed COMPLETED on the landing.
 
 The shape is sharpest on the skipped-run side: of the monitor's last 100
 runs, 55 concluded ``skipped`` (both jobs gated out on a green or

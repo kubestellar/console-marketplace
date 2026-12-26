@@ -2,28 +2,34 @@
 """Structured CI-observability summary for the security-scan and stale-triage workflows.
 
 ``codeql.yml`` ("CodeQL Analysis"), ``scorecard.yml`` ("OpenSSF Scorecard")
-and ``stale.yml`` ("Stale Issues") are the last workflows serving an SLO row
-(SLOs 5, 6 and 10) whose runs leave no bounded, machine-readable record: no
-``*_SUMMARY:`` line in any step log, no ``$GITHUB_STEP_SUMMARY`` table, and
-no script behind them (verified live 2026-12-16 on runs 49721711328 /
-49721711626 / 49680483995: zero structured lines in each, while the same
-grep on the patrol's 2026-12-15 run 49497507828 returns five record lines).
-This gap mirrors the same class already closed for every other SLO-served
-workflow (``FUZZ_SUMMARY:``, ``VALIDATE_JSON_SUMMARY:``,
-``PYTHON_UNIT_TESTS_SUMMARY:`` / ``TS_UNIT_TESTS_SUMMARY:``,
-``RENDER_SMOKE_SUMMARY:``, ``AUTO_QA_SUMMARY:``, ``REGISTRY_DRIFT_SUMMARY:``
-and ``LINT_SUMMARY:``) - tracked as issue
-[#1391](https://github.com/kubestellar/console-marketplace/issues/1391).
+and ``stale.yml`` ("Stale Issues") serve SLO rows (SLOs 5, 6 and 10), and
+every run of the three leaves a bounded, machine-readable record: the
+``SCAN_SUMMARY:`` line in each workflow's summary-step log and the
+``$GITHUB_STEP_SUMMARY`` table, both emitted by this script. The wiring
+landed 2026-12-16 (commit ``c05d515``, the workflow half of issue
+[#1391](https://github.com/kubestellar/console-marketplace/issues/1391)):
+each of the three workflows carries an ``Emit CI-observability summary``
+job that invokes this module with its own job's outcome, so the record can
+never disagree with the run's real conclusion. Before that landing no run
+of the three emitted any structured line (verified live 2026-12-16 on runs
+49721711328 / 49721711626 / 49680483995: zero structured lines in each,
+while the same grep on the patrol's 2026-12-15 run 49497507828 returns
+five record lines); the gap was the last of the same class every other
+SLO-served workflow had already closed (``FUZZ_SUMMARY:``,
+``VALIDATE_JSON_SUMMARY:``, ``PYTHON_UNIT_TESTS_SUMMARY:`` /
+``TS_UNIT_TESTS_SUMMARY:``, ``RENDER_SMOKE_SUMMARY:``,
+``AUTO_QA_SUMMARY:``, ``REGISTRY_DRIFT_SUMMARY:`` and
+``LINT_SUMMARY:``).
 
 The shape is sharpest on the stale side: ``stale.yml`` delegates to
 ``kubestellar/infra``'s ``reusable-stale.yml``, whose ``actions/stale`` step
 is ``continue-on-error: true``, so a failed stale sweep concludes with a
 GREEN workflow run. The SLO 6 alert arm (``workflow-failure-issue.yml``)
 fires only on ``conclusion == 'failure'``, so a red sweep is invisible
-everywhere: no alert (the run is green) and no record (nothing greps). A
-per-run record whose ``status`` leg carries the job outcome is that
-failure's only grep-able observable - the same shape the homebrew-tap
-sibling filed over and closed (its ``scripts/scan_summary.sh``, wired by
+everywhere else: no alert (the run is green). This record, whose ``status``
+leg carries the job outcome, is that failure's only grep-able observable -
+the same shape the homebrew-tap sibling filed over and closed (its
+``scripts/scan_summary.sh``, wired by
 kubestellar/homebrew-tap#1060).
 
 This module is the Python-family port of that sibling's script into this
