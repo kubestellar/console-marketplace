@@ -9,12 +9,16 @@
 
 This runbook covers the same gap class as
 [`fuzz-yml-ci-summary-gap.md`](./fuzz-yml-ci-summary-gap.md) (SLI/SLO 7), applied to a
-different workflow: `validate-json.yml`'s three steps ("Validate registry.json",
-"Validate dashboard files", "Validate dashboard format") only print free-text
-`echo`/`print` lines. No step writes to `$GITHUB_STEP_SUMMARY`, and there is no
-single-line, bounded, machine-readable summary record of what was checked. See
+different workflow: `validate-json.yml` historically ran three free-text steps
+(a `registry.json` parse check, a dashboard-files parse loop, and a dashboard
+format heredoc) that only printed `echo`/`print` lines, with no step writing to
+`$GITHUB_STEP_SUMMARY` and no single-line, bounded, machine-readable record of
+what was checked. See
 [issue #621](https://github.com/kubestellar/console-marketplace/issues/621) for the
-original finding.
+original finding; the three steps themselves were removed by the
+[#1513](https://github.com/kubestellar/console-marketplace/issues/1513)
+replacement (their checks live in the lib-backed summary step), so the
+step-name enumeration below survives only in this file's historical record.
 
 ## Current Status
 
@@ -30,27 +34,25 @@ original finding.
 > permission — not by telemetry. Both Option A and Option B below are kept only
 > as a historical record; do not re-attempt this fix or re-open #621.
 
-**Open remainder — the inline steps' third copy (issue [#1513](https://github.com/kubestellar/console-marketplace/issues/1513)).**
-The three inline steps this runbook describes ("Validate registry.json",
-"Validate dashboard files", "Validate dashboard format") remain in the
-workflow as the unlanded workflow half of the #789 dedup: PR #790
-consolidated the two pushable sites (`checks_schema.py`,
-`validate_json_summary.py`) onto shared helpers and recorded the workflow
-half as deliberately not landed. The inline copy has since drifted from the
-canonical helpers (its `downloadUrl` existence check still uses the legacy
-`/main/` regex that issue #870's fix replaced, so it silently skips every
-SHA-pinned entry; it checks `position` only as a dict, not the `x`/`y`/`w`/`h`
-keys and grid bounds of #876/#990; it carries no id path-safety (#979) or
-repo-escape (#980) guard). The job's merge gate stays sound through the
-summary step (`if: always()`, lib-backed) and the required
-`static-validation` job, but the copy's state is pinned by
-`tests/validate-json-inline-third-copy-drift.test.mjs`, which fails when a
-divergence changes shape or the steps are removed without the lib-backed
-arm. The remedy is the #789/#1513 replacement — delete the three inline
-steps; the summary step already carries the same checks plus the fixes —
-and it needs a human or a workflows-capable lane, because this lane's
-token cannot push workflow files. The "do not re-attempt" sentence above
-applies to #621's summary step only, not to this half.
+**Closed — the inline steps' third copy (issue [#1513](https://github.com/kubestellar/console-marketplace/issues/1513)).**
+The #789/#1513 replacement landed: the three inline steps (a
+`registry.json` parse check, a dashboard-files parse loop, and a
+dashboard-format heredoc) were deleted from the workflow by a
+workflows-capable lane, leaving
+the summary step (`if: always()`, invoking
+`scripts/validate_json_summary.py`, which shares the canonical
+`checks_schema.py` helpers) as the job's only arm — it performs the same
+checks the inline steps did plus the fixes the copy had drifted without
+(issue #870's SHA-ref existence check, #876/#990's position `x`/`y`/`w`/`h`
+keys and grid bounds, #979's id path-safety guard, #980's repo-escape
+guard). `tests/validate-json-inline-third-copy-drift.test.mjs` flipped with
+the tree: its flip arm now asserts the replacement state (all three steps
+gone in one edit, the summary step kept with `if: always()` invoking the
+lib-backed script) instead of pinning the recorded divergences. The
+divergences the copy carried while it existed (the legacy `/main/` regex
+silently skipping every SHA-pinned entry, the dict-only position check, the
+missing #979/#980 guards) are recorded in the suite's comments and in this
+runbook's historical sections.
 
 ## When to Use This Runbook
 
@@ -84,6 +86,11 @@ repo's own registry/dashboard file list (never populated from unbounded user inp
 
 ### Option B: inline diff (no new script dependency, per-step outputs)
 
+> Historical record: the step names below are placeholders for the three
+> inline steps the #1513 replacement later deleted; the diff documents the
+> Option B approach as it was evaluated against the pre-replacement
+> workflow, and no longer matches any live step.
+
 Gives each existing step an `id`, adds `if: always()` to the second and third steps
 so they still run after an earlier step fails, has the dashboard-format Python
 script write bounded counts to `$GITHUB_OUTPUT`, and adds a final "JSON validation
@@ -106,14 +113,14 @@ index 2d4377c..21bb283 100644
 @@ -19,16 +19,21 @@ jobs:
        - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
  
-       - name: Validate registry.json
+       - name: <inline registry.json parse step>
 +        id: validate-registry
          run: |
            echo "Validating registry.json..."
            python3 -m json.tool registry.json > /dev/null
            echo "registry.json is valid JSON"
  
-       - name: Validate dashboard files
+       - name: <inline dashboard-files parse step>
 +        id: validate-dashboard-files
 +        if: always()
          run: |
@@ -136,7 +143,7 @@ index 2d4377c..21bb283 100644
              exit 1
            fi
  
-       - name: Validate dashboard format
+       - name: <inline dashboard-format heredoc step>
 +        id: validate-dashboard-format
 +        if: always()
          run: |
