@@ -5,20 +5,13 @@
 repository's entire Node test suite (43 ``tests/*.test.mjs`` files at the
 filing, 421 tests on main) at a hard 100% lines/branches/functions coverage
 gate, and it is the only CI step that runs them (pytest does not collect
-``.mjs``, per the step's own comment) - while leaving no bounded,
-machine-readable record of what it ran: no ``*_SUMMARY:`` line in the step
-log, no ``$GITHUB_STEP_SUMMARY`` entry, no script behind it. The counts live
-only in node's TAP free text (``# tests 421`` / ``# pass 420`` /
-``# fail 1``). The pytest half of the same workflow emits
-``PYTHON_UNIT_TESTS_SUMMARY`` through the root ``conftest.py`` hook (SLO 9's
-Python arm), so the gap is sharpest on the failure path: when the node step
-fails, the pytest step is skipped, ``conftest.py`` never fires, and the run's
-step log carries no record of which half failed or by how much. Verified live
-2026-12-18: green run 50256932539 carries exactly one structured line (the
-pytest record) and the node step's 421 passing tests leave zero; red run
-50295452149 carries ``# fail 1`` only as TAP free text with the pytest
-record never appearing. Folded into the triage tracker as the telemetry
-component finding (the record family's last measurement surface).
+``.mjs``, per the step's own comment). Historically the step left no
+bounded, machine-readable record beyond node's TAP free text (``# tests`` /
+``# pass`` / ``# fail``). Wiring landed in ``3f0843a`` (#1495, 2026-12-23):
+the workflow's ``Node unit test observability summary`` step (``if: always()``)
+now invokes this script with the captured TAP file to emit
+``NODE_UNIT_TESTS_SUMMARY:`` JSON records and ``$GITHUB_STEP_SUMMARY``
+tables alongside the pytest half's ``PYTHON_UNIT_TESTS_SUMMARY``.
 
 This module follows the summary-script family (``lint_summary.py``,
 ``monitor_summary.py``, ``scan_summary.py``: ``step_summary_io`` as the shared
