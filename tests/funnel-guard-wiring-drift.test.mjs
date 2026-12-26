@@ -251,11 +251,21 @@ test('the outcome-record wiring state cannot lie in either direction', () => {
   // is what makes the wiring PR and the runbook flip one reviewable
   // unit instead of a silent doc lie in either direction.
   const wired = /funnel-summary/.test(workflow);
-  const pendingPresent = /wiring half|pending/i.test(
-    runbook
-      .split('### The funnel job\'s outcome record', 2)[1]
-      ?.split('\n## ', 1)[0] ?? '',
-  );
+  // The #1287 wiring landed; a LATER pending half may still be
+  // legitimate (the checked_count leg's workflow half, issue #1529,
+  // carries its own pending paragraph beside the landed #1287 half).
+  // The #1287 flip shape keyed on the mode's invocation cannot tell
+  // the landed half's wording from a sibling leg's pending note, so
+  // the pending detector is scoped to the #1287 workflow-half block
+  // itself: the landed reference paragraph ("**Workflow half
+  // (landed).**" carrying the copied step), not the whole subsection.
+  const landedReference = runbook
+    .split('### The funnel job\'s outcome record', 2)[1]
+    ?.split('\n## ', 1)[0] ?? '';
+  const landedBlock = landedReference
+    .split('**Workflow half (landed).**', 2)[1]
+    ?.split('\n**The', 1)[0] ?? '';
+  const pendingPresent = /wiring half|pending/i.test(landedBlock);
   if (wired) {
     assert.ok(
       !pendingPresent,

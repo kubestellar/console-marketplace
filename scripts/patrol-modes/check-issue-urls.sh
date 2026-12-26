@@ -17,6 +17,24 @@
 # silent zero-entry pass. The status filter is the #1121 ruling:
 # "available" entries with closed issueUrls are documented
 # history, only "help-wanted" entries promise live work.
+#
+# The selection-scope line (issue #1529, the scope-blind all-clear
+# class): the mode also prints one machine-readable
+# `checked_count=<n>` line on every successful pass - the
+# selection's own size, the number of help-wanted entries the
+# window actually queried. Since 2026-12-13 the registry has held
+# zero help-wanted entries, so every run selects an empty set and
+# the funnel record's stale_count:"0" pass is byte-identical to a
+# measured-clean window over live trackers AND to a silently
+# broken selection (the exact all-clear-it-never-measured shape
+# the fatal arms exist to prevent; the status leg fixed the
+# dead-query shape, the empty-selection shape reads pass through
+# the same key). The count line is the measurement the record's
+# checked_count leg binds; a failed query or an unparsable
+# registry exits 1 BEFORE the line, so a dead check can never read
+# as a checked-zero. The dead-check arms are checked-first by
+# construction: the line prints at the end of the successful walk
+# only (after EOF4 below), never before a query can fail.
 # shellcheck shell=bash
 # shellcheck disable=SC2154  # now/lookback_hours/REPOSITORY and the helper
 # functions come from scripts/patrol-modes/patrol_lib.sh, sourced by the
@@ -46,6 +64,7 @@ PYREG
   exit 1
 fi
 stale_count=0
+checked_count=0
 while IFS="$(printf '\t')" read -r entry_id issue_url; do
   [ -n "$entry_id" ] || continue
   # The issueUrl shape is pinned by
@@ -64,6 +83,7 @@ while IFS="$(printf '\t')" read -r entry_id issue_url; do
     echo "startup_failure_patrol.sh: check-issue-urls: gh api failed for ${entry_id} (${api_path}): ${issue_state}" >&2
     exit 1
   fi
+  checked_count=$((checked_count + 1))
   if [ "$issue_state" != "open" ]; then
     if [ "$stale_count" -eq 0 ]; then
       print_tracker_header
@@ -85,3 +105,14 @@ while IFS="$(printf '\t')" read -r entry_id issue_url; do
 done <<EOF4
 $hw_entries
 EOF4
+# The selection-scope line (issue #1529): one machine-readable
+# `checked_count=<n>` line after the successful walk, the
+# stuck-queued-count / event-caller-failure-count output shape.
+# The count is the number of entries the walk actually queried
+# (incremented only on the far side of each successful query), so
+# a window that selected nothing prints checked_count=0 as a
+# MEASURED zero - the honest scope the funnel record's
+# checked_count leg binds - while a failed query or an unparsable
+# registry exits 1 above and never reaches this line, so a dead
+# check cannot read as a checked-zero.
+printf 'checked_count=%s\n' "$checked_count"

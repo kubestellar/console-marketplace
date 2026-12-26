@@ -25,15 +25,16 @@
 fs_summary_file="$work_dir/funnel-summary.md"
 rm -f "$fs_summary_file"
 output=$(REPOSITORY="kubestellar/console-marketplace" FUNNEL_STATUS="pass" \
-  STALE_COUNT="0" FUNNEL_ACTION="none" GITHUB_STEP_SUMMARY="$fs_summary_file" \
+  STALE_COUNT="0" FUNNEL_CHECKED_COUNT="5" FUNNEL_ACTION="none" GITHUB_STEP_SUMMARY="$fs_summary_file" \
   "$SCRIPT" funnel-summary 2>&1)
 code=$?
 assert_exit_code "funnel-summary pass exit" 0 "$code"
-assert_contains "funnel-summary pass record" 'FUNNEL_SUMMARY: {"level":"info","status":"pass","stale_count":"0","action":"none","repository":"kubestellar/console-marketplace"}' "$output"
+assert_contains "funnel-summary pass record" 'FUNNEL_SUMMARY: {"level":"info","status":"pass","stale_count":"0","checked_count":"5","action":"none","repository":"kubestellar/console-marketplace"}' "$output"
 assert_not_contains "funnel-summary pass table not on stdout" "## Marketplace Contribute Funnel" "$output"
 assert_contains "funnel-summary table written to step summary" "## Marketplace Contribute Funnel" "$(cat "$fs_summary_file")"
 assert_contains "funnel-summary table status row" "| Status | pass |" "$(cat "$fs_summary_file")"
 assert_contains "funnel-summary table stale row" "| Stale trackers | 0 |" "$(cat "$fs_summary_file")"
+assert_contains "funnel-summary table checked row" "| Checked trackers | 5 |" "$(cat "$fs_summary_file")"
 assert_contains "funnel-summary table action row" "| Action | none |" "$(cat "$fs_summary_file")"
 
 # The stale record: level info, status stale, exit 0 (a stale
@@ -43,11 +44,12 @@ assert_contains "funnel-summary table action row" "| Action | none |" "$(cat "$f
 # funnel-job failure). The count is the live five-line owner-ruled
 # state's shape (runbook's Current state note, 2026-12-08 ruling).
 output=$(REPOSITORY="kubestellar/console-marketplace" FUNNEL_STATUS="stale" \
-  STALE_COUNT="5" FUNNEL_ACTION="comment" "$SCRIPT" funnel-summary 2>&1)
+  STALE_COUNT="5" FUNNEL_CHECKED_COUNT="5" FUNNEL_ACTION="comment" "$SCRIPT" funnel-summary 2>&1)
 code=$?
 assert_exit_code "funnel-summary stale exit" 0 "$code"
 assert_contains "funnel-summary stale record" '"status":"stale"' "$output"
 assert_contains "funnel-summary stale count" '"stale_count":"5"' "$output"
+assert_contains "funnel-summary stale checked count" '"checked_count":"5"' "$output"
 assert_contains "funnel-summary stale action" '"action":"comment"' "$output"
 
 # Without GITHUB_STEP_SUMMARY the table falls back to stdout (the
@@ -81,6 +83,28 @@ output=$(REPOSITORY="kubestellar/console-marketplace" FUNNEL_STATUS="pass" \
 code=$?
 assert_exit_code "funnel-summary default action exit" 0 "$code"
 assert_contains "funnel-summary default action" '"action":"unknown"' "$output"
+
+# --- the checked_count leg's absent-measurement arm (issue #1529,
+# the scope-blind clean window): an absent FUNNEL_CHECKED_COUNT
+# records the literal unknown, never "0" - the workflow half that
+# exports the binding has not landed yet, so every run records the
+# honest absent-measurement word (the same state STUCK_ACTION shipped
+# in ahead of its wiring, issue #1335), and a run whose check step
+# died records the same through the fallback. A clean zero it did not
+# measure is exactly the all-clear-it-never-measured shape the leg
+# exists to prevent.
+assert_contains "funnel-summary absent checked_count is unknown" '"checked_count":"unknown"' "$output"
+assert_not_contains "funnel-summary absent checked_count never zero" '"checked_count":"0"' "$output"
+
+# A bound FUNNEL_CHECKED_COUNT=0 is the MEASURED empty selection (the
+# live shape since 2026-12-13: zero help-wanted entries in the
+# registry), recorded as the measured zero it is - the whole point of
+# the leg: only the check step's own count line can put a zero here.
+output=$(REPOSITORY="kubestellar/console-marketplace" FUNNEL_STATUS="pass" \
+  STALE_COUNT="0" FUNNEL_CHECKED_COUNT="0" "$SCRIPT" funnel-summary 2>&1)
+code=$?
+assert_exit_code "funnel-summary measured-zero checked_count exit" 0 "$code"
+assert_contains "funnel-summary measured-zero checked_count recorded" '"checked_count":"0"' "$output"
 
 # --- the funnel action leg's vocabulary and coherence arms (the
 # fold on #1375, the kb #4238 class port) ---
