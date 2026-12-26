@@ -3,16 +3,22 @@
 
 ``workflow-failure-issue.yml`` ("Open Issue on Workflow Failure") and
 ``workflow-failure-watcher.yml`` ("Workflow Failure Watcher") are the alert
-layer behind SLOs 5, 6, 10, 11, 13 and 14 - and the only workflows in that
-layer whose runs leave no bounded, machine-readable record: no ``*_SUMMARY:``
-line in any step log, no ``$GITHUB_STEP_SUMMARY`` entry, no script behind
-them (verified live 2026-12-17 on runs 49752723586 / 49880723549 /
-47733124144: zero structured lines in each, while every workflow the monitor
-watches - ``SCAN_SUMMARY`` SLO 25, ``LINT_SUMMARY`` SLO 24,
+layer behind SLOs 5, 6, 10, 11, 13 and 14. Until this script's wiring
+landed (2026-12-18, the folded ask on issue #1457, repaired by commit
+``7cae116`` after issue #1465's fail-on-green incident) they were the only
+workflows in that layer whose runs left no bounded, machine-readable
+record (verified live 2026-12-17 on runs 49752723586 / 49880723549 /
+47733124144: zero structured lines in each, while every workflow the
+monitor watches - ``SCAN_SUMMARY`` SLO 25, ``LINT_SUMMARY`` SLO 24,
 ``AUTO_QA_SUMMARY`` SLO 16, ``PYTHON_UNIT_TESTS_SUMMARY`` /
 ``TS_UNIT_TESTS_SUMMARY`` SLO 9, ``RENDER_SMOKE_SUMMARY`` SLO 15 - emits
-one). Tracked as issue
-[#1428](https://github.com/kubestellar/console-marketplace/issues/1428).
+one); tracked as issue
+[#1428](https://github.com/kubestellar/console-marketplace/issues/1428),
+closed when both halves landed. This script is that record: the monitor's
+``if: always()`` ``summary`` job and the watcher's ``if: always()``
+``Emit CI-observability summary`` step both invoke it, so every completed
+monitor run - including the skipped checked-nothing class - and every
+firing watcher run emits the ``MONITOR_SUMMARY:`` record.
 
 The shape is sharpest on the skipped-run side: of the monitor's last 100
 runs, 55 concluded ``skipped`` (both jobs gated out on a green or

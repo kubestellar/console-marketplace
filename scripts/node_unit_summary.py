@@ -5,20 +5,25 @@
 repository's entire Node test suite (43 ``tests/*.test.mjs`` files at the
 filing, 421 tests on main) at a hard 100% lines/branches/functions coverage
 gate, and it is the only CI step that runs them (pytest does not collect
-``.mjs``, per the step's own comment) - while leaving no bounded,
-machine-readable record of what it ran: no ``*_SUMMARY:`` line in the step
-log, no ``$GITHUB_STEP_SUMMARY`` entry, no script behind it. The counts live
-only in node's TAP free text (``# tests 421`` / ``# pass 420`` /
-``# fail 1``). The pytest half of the same workflow emits
-``PYTHON_UNIT_TESTS_SUMMARY`` through the root ``conftest.py`` hook (SLO 9's
-Python arm), so the gap is sharpest on the failure path: when the node step
-fails, the pytest step is skipped, ``conftest.py`` never fires, and the run's
-step log carries no record of which half failed or by how much. Verified live
-2026-12-18: green run 50256932539 carries exactly one structured line (the
-pytest record) and the node step's 421 passing tests leave zero; red run
-50295452149 carries ``# fail 1`` only as TAP free text with the pytest
-record never appearing. Folded into the triage tracker as the telemetry
-component finding (the record family's last measurement surface).
+``.mjs``, per the step's own comment). Until this script's wiring landed
+(commit ``3f0843a``, 2026-12-23, issue #1495's workflow half) that step left
+no bounded, machine-readable record of what it ran: no ``*_SUMMARY:`` line
+in the step log, no ``$GITHUB_STEP_SUMMARY`` entry. The counts lived only in
+node's TAP free text (``# tests 421`` / ``# pass 420`` / ``# fail 1``). The
+pytest half of the same workflow emits ``PYTHON_UNIT_TESTS_SUMMARY`` through
+the root ``conftest.py`` hook (SLO 9's Python arm), so the gap was sharpest
+on the failure path: when the node step fails, the pytest step is skipped,
+``conftest.py`` never fires, and the run's step log carried no record of
+which half failed or by how much (verified live 2026-12-18: green run
+50256932539 carried exactly one structured line - the pytest record - and
+the node step's 421 passing tests left zero; red run 50295452149 carried
+``# fail 1`` only as TAP free text with the pytest record never appearing;
+folded into the triage tracker as the telemetry component finding, the
+record family's last measurement surface). This script is that record: the
+workflow's "Node unit test observability summary" step (``if: always()``)
+invokes it with the node step's own captured TAP output and outcome, so
+every run of the workflow emits the ``NODE_UNIT_TESTS_SUMMARY:`` record
+green and red alike.
 
 This module follows the summary-script family (``lint_summary.py``,
 ``monitor_summary.py``, ``scan_summary.py``: ``step_summary_io`` as the shared

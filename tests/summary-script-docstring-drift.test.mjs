@@ -228,3 +228,158 @@ test('the step-name derivation found the steps it keys on', () => {
   assert.match(fuzzScript, /FUZZ_SUMMARY: /);
   assert.match(validateJsonScript, /VALIDATE_JSON_SUMMARY: /);
 });
+
+// ── The wiring-state gap language (issue #1522): four more scripts ──
+//
+// The finding this block lands with: the wiring landings for scan
+// (c05d515, 2026-12-16), lint (16c5979, 2026-12-15), monitor (#1457's
+// fold, repaired 7cae116, 2026-12-19) and node_unit (3f0843a,
+// 2026-12-23) each flipped every surface the drift suites pin - the
+// workflows, runbooks, README rows and SLO rows - but none touched the
+// scripts' own module docstrings, which still carried the filing-time
+// gap prose in the present tense ("leave no bounded, machine-readable
+// record ... no script behind them") while every named workflow invoked
+// the very script. The per-arm drift suites read their script only for
+// code-shape pins and their runbook for wiring prose; this suite's
+// step-name arms key on deleted workflow steps, not on the wiring-state
+// gap language these four carried. The arms below hold each docstring
+// to its wiring state, derived at run time in both directions: while
+// the workflows invoke the script, the filing-time gap markers must be
+// absent; if a workflow ever drops its step, the gap prose must come
+// back in the same change (the mirror direction the runbook arms of
+// the same family's wiring-drift suites already hold).
+
+const wiredIn = (workflowText, scriptName) =>
+  workflowText
+    .split('\n')
+    .filter((line) => line.trim() !== '' && !line.trim().startsWith('#'))
+    .some((line) => line.includes(scriptName));
+
+const docstringOf = (scriptText) => scriptText.split('"""')[1] ?? '';
+
+// The module docstring's filing-time gap markers: present-tense claims
+// that the named workflows leave no record and have no script behind
+// them. Each is keyed to the wording the four docstrings carried, so a
+// rewording must keep an equivalent statement (or drop the claim) in
+// the same PR - the marker, not the prose, is what the arm holds.
+const GAP_MARKERS = [
+  /no script behind (?:them|it)/,
+  /leave no bounded, machine-readable record/,
+  /leaving no bounded,\s+machine-readable record/,
+];
+
+const WIRING_ARMS = [
+  {
+    label: 'scan',
+    scriptFile: '../scripts/scan_summary.py',
+    scriptName: 'scan_summary.py',
+    record: 'SCAN_SUMMARY: ',
+    // The wiring state is only "wired" when ALL THREE workflows invoke
+    // the script (the three-workflow lesson the scan wiring suite
+    // pins): a partial landing keeps the gap prose honest, because the
+    // claim "every run leaves a record" is false for the third one.
+    workflows: [
+      ['codeql.yml', '../.github/workflows/codeql.yml'],
+      ['scorecard.yml', '../.github/workflows/scorecard.yml'],
+      ['stale.yml', '../.github/workflows/stale.yml'],
+    ],
+    wiringLanding: /c05d515/,
+  },
+  {
+    label: 'lint',
+    scriptFile: '../scripts/lint_summary.py',
+    scriptName: 'lint_summary.py',
+    record: 'LINT_SUMMARY: ',
+    workflows: [
+      ['actionlint.yml', '../.github/workflows/actionlint.yml'],
+      ['shellcheck.yml', '../.github/workflows/shellcheck.yml'],
+    ],
+    wiringLanding: /16c5979/,
+  },
+  {
+    label: 'monitor',
+    scriptFile: '../scripts/monitor_summary.py',
+    scriptName: 'monitor_summary.py',
+    record: 'MONITOR_SUMMARY: ',
+    workflows: [
+      ['workflow-failure-issue.yml', '../.github/workflows/workflow-failure-issue.yml'],
+      ['workflow-failure-watcher.yml', '../.github/workflows/workflow-failure-watcher.yml'],
+    ],
+    wiringLanding: /7cae116/,
+  },
+  {
+    label: 'node-unit',
+    scriptFile: '../scripts/node_unit_summary.py',
+    scriptName: 'node_unit_summary.py',
+    record: 'NODE_UNIT_TESTS_SUMMARY: ',
+    workflows: [
+      ['python-unit-tests.yml', '../.github/workflows/python-unit-tests.yml'],
+    ],
+    wiringLanding: /3f0843a/,
+  },
+];
+
+for (const arm of WIRING_ARMS) {
+  const script = readFileSync(new URL(arm.scriptFile, import.meta.url), 'utf8');
+  const docstring = docstringOf(script);
+  const workflowTexts = arm.workflows.map(([name, path]) => [
+    name,
+    readFileSync(new URL(path, import.meta.url), 'utf8'),
+  ]);
+  const wiredCount = workflowTexts.filter(([, text]) => wiredIn(text, arm.scriptName)).length;
+  const allWired = wiredCount === workflowTexts.length;
+
+  test(`the ${arm.label} script's docstring keeps its module docstring`, () => {
+    assert.ok(docstring, `${arm.scriptName} must keep its module docstring`);
+  });
+
+  test(`the ${arm.label} script's docstring carries no filing-time gap language while its wiring holds`, () => {
+    if (!allWired) return; // a dropped step must flip the prose back (next arm)
+    const matched = GAP_MARKERS.filter((re) => re.test(docstring));
+    assert.deepEqual(
+      matched,
+      [],
+      `${arm.scriptName}'s module docstring still carries filing-time gap language (${matched.map(String)}) while all ${workflowTexts.length} of its workflows invoke it: rewrite the gap paragraph to the wired state, naming the wiring landing (issue #1522's flip shape)`,
+    );
+  });
+
+  test(`the ${arm.label} script's docstring names its wiring landing while the wiring holds`, () => {
+    // The honest replacement: the docstring must name the commit that
+    // wired it, so a reader can tell deliberate wiring from a lost gap
+    // paragraph (the doc-truth direction: silence about the landing is
+    // the same drift one edit later).
+    if (!allWired) return;
+    assert.match(
+      docstring,
+      arm.wiringLanding,
+      `${arm.scriptName}'s docstring no longer names its wiring landing commit (${arm.wiringLanding}); keep the anchor in the same PR that rewords it`,
+    );
+  });
+
+  test(`the ${arm.label} script's docstring gap prose returns if its wiring ever drops`, () => {
+    // The mirror direction: while any workflow has lost its invocation,
+    // the docstring must say the gap is back (the not-yet shape the
+    // runbook arms of the family's wiring suites hold). Without this
+    // arm, deleting a summary step would leave the docstring claiming
+    // the wired state - the same lie the other direction.
+    if (allWired) return;
+    assert.match(
+      docstring,
+      /no bounded, machine-readable record|not yet wired/i,
+      `only ${wiredCount} of ${workflowTexts.length} ${arm.label} workflows invoke ${arm.scriptName} but its docstring still claims the wired state; restore the gap prose (or the step) in the same change`,
+    );
+  });
+
+  test(`the ${arm.label} derivation found the files it keys on`, () => {
+    // Guard the guard: a renamed script or workflow file would make the
+    // arms above pass vacuously (docstringOf('') is falsy, wiredCount
+    // reads 0). The files must exist and the script must still be the
+    // recorded emitter (the wiring-drift suites hold the invocation
+    // side in detail).
+    assert.ok(script.length > 0, `${arm.scriptFile} must exist`);
+    assert.match(script, new RegExp(arm.record));
+    for (const [name, text] of workflowTexts) {
+      assert.ok(text.length > 0, `${name} must exist for the ${arm.label} derivation`);
+    }
+  });
+}

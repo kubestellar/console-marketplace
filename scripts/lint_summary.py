@@ -2,24 +2,27 @@
 """Structured CI-observability summary for the lint workflows.
 
 ``actionlint.yml`` ("Lint Workflows") and ``shellcheck.yml`` ("Shellcheck")
-are the two repo-local, PR-gated lint workflows whose runs leave no bounded,
-machine-readable record: no ``*_SUMMARY:`` line in the step log, no
-``$GITHUB_STEP_SUMMARY`` entry, and no script behind them. On a green
-actionlint run the only log content is the runner's docker-build noise around
-the ``rhysd/actionlint`` container invocation; on a green shellcheck run the
+are the two repo-local, PR-gated lint workflows. Until 2026-12-15 their runs
+left no bounded, machine-readable record: on a green actionlint run the only
+log content was the runner's docker-build noise around the
+``rhysd/actionlint`` container invocation; on a green shellcheck run the
 ``ludeeus/action-shellcheck`` internal steps print version/option setup and
-the scan prints nothing per-file, so a reader cannot even tell how many files
-the job looked at. This gap mirrors the same class already closed for every
-other repo-local check workflow (``MARKETPLACE_QUALITY_SUMMARY:``,
+the scan prints nothing per-file, so a reader could not even tell how many
+files the job looked at - the same gap class every other repo-local check
+workflow had already closed (``MARKETPLACE_QUALITY_SUMMARY:``,
 ``FUZZ_SUMMARY:``, ``VALIDATE_JSON_SUMMARY:``, ``PYTHON_UNIT_TESTS_SUMMARY:``
 / ``TS_UNIT_TESTS_SUMMARY:``, ``RENDER_SMOKE_SUMMARY:``,
 ``AUTO_QA_SUMMARY:``, ``REGISTRY_DRIFT_SUMMARY:``, and
-``CARD_TEST_COVERAGE_SUMMARY:``) - tracked as issue
+``CARD_TEST_COVERAGE_SUMMARY:``); tracked as issue
 [#1376](https://github.com/kubestellar/console-marketplace/issues/1376)
-(SLO 24). The shape is worse on the shellcheck side: its job is
-``continue-on-error: true`` (the Phase 1 advisory ruling), so a failed
-advisory scan concludes with a green workflow run and the record is the
-failure's only grep-able observable.
+(SLO 24). This script is that record: wired into both workflows by commit
+``16c5979`` (2026-12-15, issue #1376's workflow half), each carrying a
+``Lint observability summary`` step with ``if: always()`` that feeds the
+lint step's own ``steps.lint.outcome``, so every run of either workflow
+emits the ``LINT_SUMMARY:`` line and the Summary-tab table. The shape is
+worst on the shellcheck side: its job is ``continue-on-error: true`` (the
+Phase 1 advisory ruling), so a failed advisory scan concludes with a green
+workflow run and the record is the failure's only grep-able observable.
 
 This module is the port of the homebrew-tap sibling's landed
 ``scripts/actionlint_summary.sh`` (its ``JOB_NAME``/``JOB_STATUS``/
