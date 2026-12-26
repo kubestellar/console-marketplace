@@ -209,21 +209,26 @@ def parse_sub_registry_categories(cards_dir, results=None):
         if content is None:
             continue
 
-        # Locate the `components: {` block and extract snake_case card type keys.
+        # Locate the components object and extract snake_case card type keys.
         # Track brace depth so nested braces (e.g. safeLazy calls) are handled.
-        start = content.find("components: {")
-        if start == -1:
-            continue
-        start += len("components: {")
-        depth = 1
-        pos = start
-        while pos < len(content) and depth > 0:
-            if content[pos] == "{":
-                depth += 1
-            elif content[pos] == "}":
-                depth -= 1
-            pos += 1
-        comp_block = content[start:pos - 1]
+        # Two anchor shapes, `const components` tried FIRST for the same
+        # reason parse_card_registry's category loop tries it first: the
+        # domain sub-registries declare the map with a type annotation
+        # (`const components: Record<string, CardComponent> = {`, console
+        # PR #12240's registry-split shape), where the literal
+        # `components: {` never appears; a bare `components:` anchor
+        # would match the field inside the CardRegistryCategory
+        # interface/type declaration instead, whose following `{` opens an
+        # unrelated body. The literal `components: {` shape remains for
+        # the inline-object category files (quantum at the time this
+        # landed). Console's #26498 removed the five old inline-shape
+        # split files (ai/cluster/operations/platform/security), which is
+        # what made the single-anchor form read 5 instead of 282+ (issue
+        # filed 2026-12-26: the daily registry-drift run went red on the
+        # live-count shrink while the pinned half kept parsing).
+        comp_block = _extract_object_block(content, "const components")
+        if not comp_block:
+            comp_block = _extract_object_block(content, "components: {")
 
         # Card type keys are always snake_case (lowercase with at least one
         # underscore, e.g. `cluster_health`).  TypeScript identifiers in the
