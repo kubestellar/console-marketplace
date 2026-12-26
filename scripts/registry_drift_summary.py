@@ -192,7 +192,7 @@ def render_summary_json(result: DriftResult) -> str:
 
 
 def run_summary_heredoc(pinned_root: str, live_root: str) -> int:
-    """Entry point for the workflow step's comparison, not yet called by it.
+    """Entry point for the workflow step's comparison (wired since 2026-12-07).
 
     Prints the same three ``<check>: pinned=N live=N`` lines the step always
     printed (so the log format is unchanged), then writes the markdown table
