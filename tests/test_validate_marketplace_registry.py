@@ -479,6 +479,64 @@ class TestParseSubRegistryCategories:
         # None of the CamelCase values should sneak in.
         assert "LazyWorkloadSummary" not in result
 
+    def test_reads_const_components_declaration(self, tmp_path):
+        # The #14516 domain-split shape: the map is declared as a standalone
+        # `const components: Record<...> = { ... }` the exported object
+        # references, not as a `components: { ... }` member. Only quantum.ts
+        # still used the member shape after console PR #26498 removed the
+        # five dead pre-split files, so a parser that only knew the member
+        # anchor saw the live count collapse 282 -> 5 and failed the
+        # daily Console Registry Drift Check (issue #1516, run 51913070179).
+        (tmp_path / "cardRegistry.aiml.ts").write_text(textwrap.dedent("""
+            export interface CardRegistryDomain {
+              components: Record<string, unknown>
+              defaultWidths: Record<string, number>
+            }
+
+            const components: Record<string, unknown> = {
+              acmm_feedback_loops: ACMMFeedbackLoops,
+              benchmark_hero: BenchmarkHero,
+            }
+
+            export const aimlCardRegistry = {
+              components,
+              defaultWidths: {
+                acmm_feedback_loops: 6,
+                benchmark_hero: 12,
+              },
+            }
+        """))
+        result = vm.parse_sub_registry_categories(str(tmp_path))
+        assert result == {"acmm_feedback_loops", "benchmark_hero"}
+
+    def test_const_declaration_wins_over_interface_field_anchor(self, tmp_path):
+        # The interface's type-level `components: Record<...>` field is not a
+        # map; a parser that anchors the member shape first would stop at the
+        # interface (no `{` before the next declaration) or swallow an
+        # unrelated block. The const declaration must be the preferred anchor,
+        # the same const-first ordering parse_card_registry already uses.
+        (tmp_path / "cardRegistry.core.ts").write_text(textwrap.dedent("""
+            export interface CardRegistryDomain {
+              components: Record<string, unknown>
+            }
+
+            const components: Record<string, unknown> = {
+              cluster_health: ClusterHealth,
+            }
+
+            export const coreCardRegistry = { components }
+        """))
+        result = vm.parse_sub_registry_categories(str(tmp_path))
+        assert result == {"cluster_health"}
+        # An interface-only field with no const declaration anywhere yields
+        # nothing rather than a mis-anchored block.
+        (tmp_path / "cardRegistry.core.ts").write_text(
+            "export interface CardRegistryDomain {\n"
+            "  components: Record<string, unknown>\n"
+            "}\n"
+        )
+        assert vm.parse_sub_registry_categories(str(tmp_path)) == set()
+
 
 class TestParseCardRegistry:
     def test_extracts_inline_and_unified_types(self, tmp_path):

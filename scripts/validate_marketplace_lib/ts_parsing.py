@@ -209,21 +209,22 @@ def parse_sub_registry_categories(cards_dir, results=None):
         if content is None:
             continue
 
-        # Locate the `components: {` block and extract snake_case card type keys.
+        # Locate the components map and extract snake_case card type keys.
         # Track brace depth so nested braces (e.g. safeLazy calls) are handled.
-        start = content.find("components: {")
-        if start == -1:
-            continue
-        start += len("components: {")
-        depth = 1
-        pos = start
-        while pos < len(content) and depth > 0:
-            if content[pos] == "{":
-                depth += 1
-            elif content[pos] == "}":
-                depth -= 1
-            pos += 1
-        comp_block = content[start:pos - 1]
+        # A sub-registry declares its map one of two ways: the pre-#14516
+        # member shape (`components: { ... }` inside the exported category
+        # object, e.g. cardRegistry.quantum.ts) or the const shape
+        # (#14516's domain split, e.g. cardRegistry.aiml.ts:
+        # `const components: Record<...> = { ... }` referenced later by the
+        # exported object). Try the const declaration first: the member
+        # anchor `components:` also appears in the `CardRegistryDomain`
+        # interface's type-level `components: Record<...>` field, where the
+        # next `{` belongs to an unrelated block and would otherwise be
+        # parsed as the map (the same mis-anchor parse_card_registry's
+        # const-first ordering already avoids).
+        comp_block = _extract_object_block(content, "const components")
+        if not comp_block:
+            comp_block = _extract_object_block(content, "components: {")
 
         # Card type keys are always snake_case (lowercase with at least one
         # underscore, e.g. `cluster_health`).  TypeScript identifiers in the
