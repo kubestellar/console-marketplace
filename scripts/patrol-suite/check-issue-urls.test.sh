@@ -125,6 +125,15 @@ else
     "expected 2 queries (the two help-wanted entries), got $queried"
 fi
 
+# --- check-issue-urls: the selection-scope line (issue #1529, the
+# scope-blind all-clear class): the mode prints its checked_count=<n>
+# line on every successful pass - the selection's own size, the
+# measurement the funnel record's checked_count leg binds. The mixed
+# fixture's two help-wanted entries print checked_count=2; a dead
+# check (the failed-query and broken-registry arms below) exits 1
+# before the line, so a dead check can never read as a checked-zero.
+assert_contains "check-issue-urls mixed prints checked_count" 'checked_count=2' "$output"
+
 # --- check-issue-urls: clean window prints nothing, exits 0 ---
 cat > "$issue_fixture_dir/entries_clean.tsv" <<'CLEANENTRIES'
 cncf-open-card	help-wanted	https://github.com/kubestellar/console-marketplace/issues/1195
@@ -136,11 +145,14 @@ output=$(GH="$issue_fixture_dir/stub/gh" REGISTRY_PATH="$issue_fixture_dir/regis
   NOW="2026-12-08 09:00 UTC" "$SCRIPT" check-issue-urls 2>&1)
 code=$?
 assert_exit_code "check-issue-urls clean exit" 0 "$code"
-if [ -n "$(printf '%s\n' "$output" | grep -v '^\s*$')" ]; then
-  record_fail "check-issue-urls clean empty stdout" "a clean window must print nothing, got: $output"
+if [ -n "$(printf '%s\n' "$output" | grep -v '^\s*$' | grep -v '^checked_count=')" ]; then
+  record_fail "check-issue-urls clean empty stdout" "a clean window must print nothing but its checked_count line, got: $output"
 else
   record_pass "check-issue-urls clean empty stdout"
 fi
+# the clean fixture's ONE help-wanted entry prints checked_count=1 (a
+# measured scope, not a free text-only clean window)
+assert_contains "check-issue-urls clean prints checked_count" 'checked_count=1' "$output"
 
 # --- check-issue-urls: a failed gh query exits 1 (no false all-clear) ---
 issue_fail_dir="$work_dir/issue_urls_fail"
@@ -156,6 +168,9 @@ output=$(GH="$issue_fail_dir/gh" REGISTRY_PATH="$issue_fixture_dir/registry_clea
 code=$?
 assert_exit_code "check-issue-urls failed-query exit" 1 "$code"
 assert_contains "check-issue-urls failed-query diagnostic" "gh api failed for cncf-open-card" "$output"
+# the scope line never prints on a dead check (a dead check must not
+# read as a checked-zero, issue #1529's dead-check arm)
+assert_not_contains "check-issue-urls failed-query prints no count line" "checked_count=" "$output"
 
 # --- check-issue-urls: an unparsable registry exits 1 ---
 printf 'not json at all' > "$issue_fixture_dir/registry_broken.json"
@@ -164,6 +179,7 @@ output=$(GH="$issue_fixture_dir/stub/gh" REGISTRY_PATH="$issue_fixture_dir/regis
 code=$?
 assert_exit_code "check-issue-urls broken-registry exit" 1 "$code"
 assert_contains "check-issue-urls broken-registry diagnostic" "registry parse failed" "$output"
+assert_not_contains "check-issue-urls broken-registry prints no count line" "checked_count=" "$output"
 
 # --- check-issue-urls: a missing registry exits 1 ---
 output=$(GH="$issue_fixture_dir/stub/gh" REGISTRY_PATH="$issue_fixture_dir/registry_missing.json" \
@@ -250,3 +266,29 @@ cd "$REPO_ROOT" || return 1
 assert_exit_code "check-issue-urls default-path exit" 0 "$code"
 assert_contains "check-issue-urls default-path finds the repo-root registry" 'registry entry `cncf-stale-card` points at https://github.com/kubestellar/console-marketplace/issues/41, which is **closed**' "$output"
 assert_not_contains "check-issue-urls default-path not the scripts/ miss" 'registry not found' "$output"
+
+# --- check-issue-urls: an EMPTY selection is a measured zero, not a
+# silent all-clear (issue #1529, the scope-blind clean window: the
+# live shape since 2026-12-13, when the fifth help-wanted entry
+# graduated and the registry has held zero since). The mode still
+# exits 0, still prints its checked_count=0 line - the MEASURED
+# scope - and the funnel record binds that zero through
+# FUNNEL_CHECKED_COUNT so an empty selection can never read the same
+# as a broken one. Without the count line this run printed NOTHING
+# and the record read stale_count:"0" pass forever.
+cat > "$issue_fixture_dir/entries_empty.tsv" <<'EMPTYENTRIES'
+cncf-history-card	available	https://github.com/kubestellar/console-marketplace/issues/46
+EMPTYENTRIES
+write_registry_fixture "$issue_fixture_dir/registry_empty.json" "$issue_fixture_dir/entries_empty.tsv"
+output=$(GH="$issue_fixture_dir/stub/gh" REGISTRY_PATH="$issue_fixture_dir/registry_empty.json" \
+  REPOSITORY="kubestellar/console-marketplace" \
+  NOW="2026-12-26 08:18 UTC" "$SCRIPT" check-issue-urls 2>&1)
+code=$?
+assert_exit_code "check-issue-urls empty-selection exit" 0 "$code"
+assert_contains "check-issue-urls empty-selection prints the measured zero" 'checked_count=0' "$output"
+# nothing else prints on an empty selection (no stale lines, no header)
+if [ -n "$(printf '%s\n' "$output" | grep -v '^\s*$' | grep -v '^checked_count=')" ]; then
+  record_fail "check-issue-urls empty-selection no stale output" "an empty selection must print only its checked_count line, got: $output"
+else
+  record_pass "check-issue-urls empty-selection no stale output"
+fi

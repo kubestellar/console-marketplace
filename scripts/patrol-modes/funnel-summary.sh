@@ -18,6 +18,22 @@
 # workflow's issue/comment steps, the same distinction
 # patrol-summary draws for burst and liveness-summary for late),
 # not a funnel-job failure.
+#
+# The selection-scope leg (issue #1529, the scope-blind
+# all-clear class): the record also carries checked_count, the
+# number of help-wanted entries the check step actually queried
+# (the check step's own checked_count=<n> output line, exported
+# through FUNNEL_CHECKED_COUNT - the exact mechanism the step
+# already uses for FUNNEL_ACTION). Since 2026-12-13 the registry
+# has held zero help-wanted entries, so the record's
+# stale_count:"0" pass was byte-identical to a measured-clean
+# window over live trackers AND to a silently-broken selection;
+# the scope leg names the difference. Absent means the literal
+# "unknown", never "0" (the absent-measurement rule every
+# measurement leg carries): the workflow half that exports the
+# binding has not landed yet, so every run records unknown until
+# it does - the same state STUCK_ACTION shipped in ahead of its
+# wiring (issue #1335).
 # shellcheck shell=bash
 # shellcheck disable=SC2154  # now/lookback_hours/REPOSITORY and the helper
 # functions come from scripts/patrol-modes/patrol_lib.sh, sourced by the
@@ -31,6 +47,21 @@ case "$status" in
   query_error) level='error' ;;
   *) level='error'; status='query_error' ;;
 esac
+# The selection-scope leg (issue #1529, the scope-blind
+# all-clear class): the check step's own measurement of what the
+# window selected - the count of help-wanted entries it actually
+# queried - read from the optional FUNNEL_CHECKED_COUNT the
+# workflow's check step exports (the exact mechanism the step
+# already uses for FUNNEL_ACTION, proven to reach this if: always()
+# step on every exit path). Absent means the literal "unknown",
+# never "0": the workflow half that exports the binding has not
+# landed yet, so every run records the honest absent-measurement
+# word until it does (the same state STUCK_ACTION shipped in ahead
+# of its wiring, issue #1335), and a workflow run whose check step
+# died records the same through the fallback - the record can
+# never read a clean zero it did not measure. A by-hand
+# funnel-summary run that binds nothing records unknown too.
+checked_count="${FUNNEL_CHECKED_COUNT:-unknown}"
 # The action leg's vocabulary guard (the fold on #1375, the kb
 # #4238 class port): the funnel job's filing steps write
 # comment/issue, and `none` is the clean-branch write the workflow
@@ -47,8 +78,9 @@ action="$(validate_action_leg FUNNEL_ACTION "$FUNNEL_ACTION_VOCABULARY")"
 if [ "$action" = "query_error" ]; then
   level='error'
 fi
-printf 'FUNNEL_SUMMARY: {"level":"%s","status":"%s","stale_count":"%s","action":"%s","repository":"%s"}\n' \
+printf 'FUNNEL_SUMMARY: {"level":"%s","status":"%s","stale_count":"%s","checked_count":"%s","action":"%s","repository":"%s"}\n' \
   "$level" "$status" "$(json_escape "$STALE_COUNT")" \
+  "$(json_escape "$checked_count")" \
   "$(json_escape "$action")" "$(json_escape "$REPOSITORY")"
 summary_table="## Marketplace Contribute Funnel
 
@@ -56,6 +88,7 @@ summary_table="## Marketplace Contribute Funnel
 |--------|-------|
 | Status | ${status} |
 | Stale trackers | ${STALE_COUNT} |
+| Checked trackers | ${checked_count} |
 | Action | ${action} |"
 write_step_summary "$summary_table"
 # The status/action pair coherence (the fold on #1375), keyed on

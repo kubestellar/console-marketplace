@@ -238,7 +238,15 @@
 #     distinction patrol-summary draws for burst and liveness-summary
 #     for late) and STALE_COUNT (the check step's stale_count output,
 #     or the literal "unknown" after a failed query so the record can
-#     never be read as a clean zero) and the optional FUNNEL_ACTION
+#     never be read as a clean zero) and the optional
+#     FUNNEL_CHECKED_COUNT (the check step's checked_count output -
+#     the number of help-wanted entries the window actually queried,
+#     the scope leg issue #1529 added because since 2026-12-13 the
+#     registry has held zero help-wanted entries and the record's
+#     stale_count:"0" pass was byte-identical to a measured-clean
+#     window over live trackers and to a silently-broken selection;
+#     absent means the literal "unknown", never "0", until the
+#     workflow half that exports it lands) and the optional FUNNEL_ACTION
 #     (vocabulary-guarded and status-cohered since the fold on #1375:
 #     a value outside FUNNEL_ACTION_VOCABULARY reads query_error at
 #     exit 1 after the record is emitted; a stale window refuses
@@ -672,6 +680,18 @@
 #                       stale_count output, or the literal "unknown"
 #                       after a failed query so the record can never be
 #                       read as a clean zero
+#   FUNNEL_CHECKED_COUNT - funnel-summary only: the check step's
+#                       checked_count output (the number of
+#                       help-wanted entries the window actually
+#                       queried - the selection's own size, the
+#                       scope leg issue #1529 added so an
+#                       empty-selection pass can never read as a
+#                       measured-clean window); optional, and absent
+#                       means the literal "unknown", never "0" (the
+#                       absent-measurement rule every measurement leg
+#                       carries: the workflow half that exports it
+#                       has not landed yet, so every run records
+#                       unknown until it does)
 #   FUNNEL_ACTION     - funnel-summary only: what the workflow did
 #                       about the window ("none", "issue", "comment");
 #                       defaults to "unknown". A value outside
