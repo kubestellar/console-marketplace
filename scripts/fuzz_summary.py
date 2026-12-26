@@ -9,10 +9,13 @@ below), mirroring the same class of gap already closed for
 `scripts/validate_marketplace.py` (`MARKETPLACE_QUALITY_SUMMARY:` line) and
 `scripts/validate_json_summary.py` (`VALIDATE_JSON_SUMMARY:` line). See
 tracking issue #597 (closed) and `runbooks/fuzz-yml-ci-summary-gap.md` for
-the applied workflow diff.
+the applied workflow diff. That same commit (`378cfdf`) DELETED the two
+free-text steps it documented: the corpus-mutation loop and the "Test edge
+cases" step no longer exist in `fuzz.yml`, so this module is not a mirror
+of a parallel workflow implementation -- it is where that testing lives.
 
-This module re-implements the corpus-mutation testing and edge-case testing
-`fuzz.yml` already runs (mutating each of this repo's own fixed JSON
+This module runs the corpus-mutation testing and edge-case testing
+(mutating each of this repo's own fixed JSON
 surfaces -- registry.json, dashboards/*/dashboard.json, the PRESET_DIRS
 preset globs, and themes/*.json -- via truncation and extra-character
 insertion, plus a fixed list of JSON edge cases) as a standalone,
@@ -65,12 +68,12 @@ from step_summary_io import (  # noqa: E402
 from validate_marketplace_lib.checks_schema import PRESET_DIRS, THEME_GLOB  # noqa: E402
 
 # Bounded, fixed list of this repo's own JSON surfaces -- never derived from
-# user input -- matching the corpus glob already used by fuzz.yml. The
-# `presets/*.json` and `card-presets/*.json` entries come from
+# user input. The `presets/*.json` and `card-presets/*.json` entries come from
 # `PRESET_DIRS` and the `themes/*.json` entry from `THEME_GLOB` (single
 # sources of truth, see issue #853 and the folded telemetry variant on
 # issue #1110) so this corpus list can't drift from the quality-gate's
-# own asset globs.
+# own asset globs. The pre-378cfdf workflow carried its own pasted corpus
+# glob; that step is gone, and this list is the repo's only corpus.
 CORPUS_GLOBS = [
     "registry.json",
     "dashboards/*/dashboard.json",
@@ -78,8 +81,8 @@ CORPUS_GLOBS = [
     THEME_GLOB,
 ]
 
-# Bounded, fixed list of edge cases -- identical to the ones fuzz.yml's
-# "Test edge cases" step already exercises.
+# Bounded, fixed list of edge cases -- the same nine the pre-378cfdf
+# "Test edge cases" step exercised; this list is where they live now.
 EDGE_CASES = [
     "{}",
     "[]",
@@ -92,7 +95,7 @@ EDGE_CASES = [
     '{"key": "' + "x" * 10000 + '"}',
 ]
 
-# Errors atheris' TestOneInput (and fuzz.yml's mutation loop) already treat
+# Errors atheris' TestOneInput and this module's mutation testing treat
 # as expected outcomes of malformed JSON input, not anomalies.
 EXPECTED_JSON_ERRORS = (
     json.JSONDecodeError,
@@ -231,7 +234,8 @@ def main(argv: list[str] | None = None) -> int:
         default=os.environ.get("FUZZER_STATUS", "unknown"),
         help=(
             "Pass/fail result of the atheris TestOneInput run. Not computed "
-            "by this script -- the workflow would supply it once wired."
+            "by this script -- the workflow's run-fuzzing step supplies it "
+            "through its status output."
         ),
     )
     args = parser.parse_args(argv)

@@ -8,9 +8,13 @@ was checked. That gap is now closed (see below), mirroring the same class of
 gap already closed for `scripts/validate_marketplace.py`
 (`MARKETPLACE_QUALITY_SUMMARY:` line) and `fuzz.yml`
 (`runbooks/fuzz-yml-ci-summary-gap.md`). See tracking issue #621 (closed).
+Those three steps were later deleted outright by the #1513 replacement
+(issue #1513, landed as PR #1515): this module's step is the job's only
+check arm, so it no longer mirrors a parallel inline implementation -- it
+IS the check.
 
-This module runs the same three checks the workflow already runs
-(registry.json parses, dashboards/*/dashboard.json files parse and match the
+This module runs the registry/dashboard/asset checks (registry.json parses,
+dashboards/*/dashboard.json files parse and match the
 `kc-dashboard-v1` schema, and registry entries have matching asset files) as
 a standalone, unit-testable script, and emits:
 
@@ -29,11 +33,13 @@ by `validate_marketplace.py` -- instead of being re-derived here a third time
     status) -- counts are bounded by this repo's own registry/dashboard
     file list, never by unbounded user input.
 
-Wired in: `validate-json.yml`'s observability-summary step calls this
-script -- see runbooks/validate-json-ci-summary-gap.md for history (the
-original gap required a `.github/workflows/` edit that this project's
-automated-PR token could not carry; a differently-scoped automation run
-with the `workflows` permission applied it, the same way as `fuzz.yml`).
+Wired in: `validate-json.yml`'s "Validate JSON observability summary" step
+(`if: always()`) is the job's only step and calls this script -- see
+runbooks/validate-json-ci-summary-gap.md for history (the original gap
+required a `.github/workflows/` edit that this project's automated-PR token
+could not carry; a differently-scoped automation run with the `workflows`
+permission applied it, and the #1513 replacement later deleted the three
+inline steps this script once mirrored, so the step is the check).
 No exporter, metrics backend, or external data flow is added: stdout /
 $GITHUB_STEP_SUMMARY only.
 
