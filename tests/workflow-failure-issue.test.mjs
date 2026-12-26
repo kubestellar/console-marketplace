@@ -76,10 +76,22 @@ test('SLO 13 and SLO 14 track the daily cross-repo workflows and state their met
   assert.ok(slo.includes('| 14 |'), 'SLO.md lost its SLO 14 row for console-registry-drift.yml');
   for (const row of [13, 14]) {
     assert.ok(
-      new RegExp(`\\| ${row} \\|[^\n]*\\*\\*met since 2026-12-04\\*\\*`).test(slo),
+      new RegExp(`\\| ${row} \\|[^\n]*\\*\\*met since 2026-12-04`).test(slo),
       `SLO ${row} row no longer states it is met since 2026-12-04; if the watch was removed, update the daily-cross-repo-checks section and this test together`,
     );
   }
+  // SLO 14's first observed firing (2026-12-26, run 51913070179 / issue
+  // #1516): the row's evidence cell must keep recording it, the same shape
+  // the SLO 12 first-firing pins enforce, so the coverage story cannot
+  // slide back to "never observed" while the evidence exists.
+  assert.ok(
+    /first observed firing 2026-12-26/.test(slo),
+    'SLO 14 row no longer records its first observed firing (2026-12-26, run 51913070179, issue #1516); re-verify against the Actions API and the issue timeline before rewording',
+  );
+  assert.ok(
+    /\[issue #1516\]|\[#1516\]\(https:\/\/github\.com\/kubestellar\/console-marketplace\/issues\/1516\)/.test(slo),
+    'SLO 14 row no longer cites issue #1516, the first observed firing tracker',
+  );
   assert.ok(
     slo.includes('[issue #1086](https://github.com/kubestellar/console-marketplace/issues/1086)'),
     'SLO 13/14 rows or status note no longer point at issue #1086, the watch-list gap record',
