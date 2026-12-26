@@ -26,3 +26,24 @@
   suite 543/543, pytest 1206 passed + 1 xfailed, static validation 104
   passed / 0 errors. After: 727/727, 543+6 new = 549, same pytest and
   static results.
+
+## Delivery record (2026-12-26)
+
+- Issue #1529 re-filed the stranded fold; the first create without
+  `--ready-branch` stamped `hive:filed-for-help`, which refused both the
+  claim and the PR claim against it. Recovery: closed #1529 (not_planned),
+  reopened via the issues API (state_reason: reopened), swapped the body
+  marker to `<!-- hive:ready-branch telemetry/funnel-checked-count-1529 -->`
+  (the shape `/data/agents/telemetry/.hive/tmp/issue-body.md` documents),
+  claimed (ok), and opened PR #1531 through hive-open-pr.
+- PR #1531: all checks green (CodeQL, Shellcheck, Validate JSON, static +
+  cross-repo quality gates, Validator Unit Tests carrying the 727 shell
+  assertions and 1209 pytest tests, JSON Fuzzing); tide PENDING (merge
+  queue). Live-log confirmation: `ok check-issue-urls mixed prints
+  checked_count`, `ok funnel-summary absent checked_count is unknown`.
+- Issue state after delivery: `stage/040-covered-by-pr`,
+  `hive/claimed-by-telemetry`, cross-referenced by #1531.
+- The `Refs #1529` PR citation is deliberate: the workflow half remains
+  open on the issue for a workflows-permission lane, so a `Fixes` keyword
+  would close it on merge the way #1519 closed #1516 (the premature-close
+  class `tests/workflow-failure-fix-pr-citation.test.mjs` guards).
