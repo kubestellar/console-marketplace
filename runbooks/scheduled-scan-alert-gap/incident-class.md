@@ -22,7 +22,7 @@ workflows-permission lane; the historical record below is preserved unchanged.
 | Workflow | Schedule (UTC) | Also runs on | What a red run means |
 |---|---|---|---|
 | `Console Render Smoke Test` (`console-render-smoke.yml`, added by [#1000](https://github.com/kubestellar/console-marketplace/pull/1000), 2026-10-19) | Daily 08:00 | `push`/`pull_request` on `main` touching `registry.json`, `dashboards/**`, `card-presets/**`, `themes/**`, `e2e/console-render-smoke/**`, the pinned-console action, or the workflow itself | The only automated check that a `registry.json` entry actually renders in Console is failing: either the sample entry is broken (content incident — see [`registry-incident-response.md`](../registry-incident-response.md)), or the pinned console build/behavior changed under the marketplace (cross-repo incident) |
-| `Console Registry Drift Check` (`console-registry-drift.yml`, added by [#974](https://github.com/kubestellar/console-marketplace/pull/974), 2026-10-15) | Daily 07:00 | `workflow_dispatch` only | `scripts/validate_marketplace_lib/ts_parsing.py`'s regex parse of console's `cardRegistry.ts`/`cardDescriptors.registry.ts` no longer matches console `main`: the static cross-repo validation (including `card_type`-existence checks) is computing against a stale or empty parse — the #953/#1077 regex-drift class |
+| `Console Registry Drift Check` (`console-registry-drift.yml`, added by [#974](https://github.com/kubestellar/console-marketplace/pull/974), 2026-10-15) | Daily 07:00 | `workflow_dispatch` only | `scripts/registry_drift_summary.py`'s regex parse counts of console's `cardRegistry.ts`/`cardDescriptors.registry.ts` no longer match between the pinned and live checkouts (the historical #953/#1077 regex-drift class): a fallback-only parser in `ts_parsing.py` has drifted from console `main`'s current registry source shape. The quality gate itself is unaffected — since the 2026-12-12 pin bump (`682d7e6a`) the manifest at the CI pin ships, and every cross-repo check (`card_type`-existence included) computes from console's published `card-registry-manifest.json` first, keeping the regex parsers only as pre-manifest fallback (verified on the 2026-12-26 firing, issue #1516: the gate stayed correct while this check read `parse_sub_registry_categories` at 282 vs. 5) |
 
 ### Confirmed missed-detection window (2026-10-19/20)
 
@@ -78,12 +78,15 @@ content regression.
    re-pin the console commit in `.github/actions/checkout-console-pin` if it
    reproduces.
 4. For `console-registry-drift.yml`, the run's own output names which parse count
-   shrank or went empty. That means `ts_parsing.py` needs realigning with console's
-   current `cardRegistry.ts`/`cardDescriptors.registry.ts` (see
-   [#1077](https://github.com/kubestellar/console-marketplace/issues/1077) for the
-   durable fix — consuming console's published `card-registry-manifest.json` instead
-   of regexes). Until then, treat every cross-repo validation result computed while
-   the check is red as untrustworthy.
+   shrank or went empty. That means a fallback-only regex parser in `ts_parsing.py`
+   needs realigning with console's current `cardRegistry.ts`/`cardDescriptors.registry.ts`
+   (the durable fix — consuming console's published `card-registry-manifest.json`
+   instead of regexes — landed for the quality gate with [#1077](https://github.com/kubestellar/console-marketplace/issues/1077)'s
+   Option B decision and the 2026-12-12 pin bump that first shipped the manifest at
+   the CI pin; the daily drift check itself still walks the regex parsers by design,
+   which is exactly how it catches their drift). The cross-repo quality gate is not
+   affected by this check being red: it reads the manifest first, so its results
+   stay trustworthy while the fallback is realigned.
 
 ### Recovery
 
