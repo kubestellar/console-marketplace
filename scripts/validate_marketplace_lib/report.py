@@ -3,10 +3,39 @@
 Extracted from scripts/validate_marketplace.py (see issue #670).
 """
 import os
+import re
 from datetime import datetime, timezone, timedelta
 
 from .ts_parsing import find_json_files, get_all_console_card_types, load_json
 from .checks_schema import get_all_marketplace_card_types, get_registry_entries
+
+# The same raw.githubusercontent.com ref discrimination check_pinned_content
+# uses (url_safety._RAW_REF_RE / _SHA40_RE), restated here so report.py does
+# not import the network-bearing module for two pure regexes. Keep the
+# patterns byte-identical to url_safety's: this is the same URL shape the
+# dwell scan below classifies against.
+_RAW_REF_RE = re.compile(
+    r"raw\.githubusercontent\.com/[^/]+/[^/]+/(?P<ref>[^/]+)/"
+)
+_SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
+
+
+def _main_tracking_entries(data):
+    """Return the (id, ref) pairs of entries whose downloadUrl tracks a branch.
+
+    The documented submission dwell state (CONTRIBUTING.md leaves the ref as
+    ``main`` on landing; a maintainer's re-pin folds the entry into the shared
+    SHA). ``check_pinned_content`` skips exactly these entries by design, so
+    the staleness check needs its own list of them to keep the dwell window
+    visible (issue #1528: three items dwelled on ``main`` for over a week
+    with the re-pin reminder reporting "nothing to re-pin").
+    """
+    dwell = []
+    for item in get_registry_entries(data):
+        m = _RAW_REF_RE.search(item.get("downloadUrl", ""))
+        if m and not _SHA40_RE.match(m.group("ref") or ""):
+            dwell.append((item.get("id", "?"), m.group("ref")))
+    return dwell
 
 
 def check_registry_staleness(base, results, *, pin_matches_tree=None):
@@ -21,15 +50,35 @@ def check_registry_staleness(base, results, *, pin_matches_tree=None):
     ``check_pinned_content``) now counts as fresh regardless of the
     timestamp. The warning therefore only fires when there is actually
     something to re-pin.
+
+    The pin-matches-tree freshness only covers SHA-pinned entries —
+    ``check_pinned_content`` skips branch-tracking ones by design — so a
+    matching pin no longer reads as "nothing to re-pin" while any entry
+    still dwells on a mutable branch ref: the dwell set is itself
+    something to re-pin, and it is named here rather than silently
+    unbounded (issue #1528). The dwell listing is a warning, not an
+    error, matching the #1200 warning-first convention for new detector
+    surfaces and the documented submission steady state that makes the
+    mixed sha+main registry legitimate.
     """
     data, err = load_json(os.path.join(base, "registry.json"))
     if err:
         return
 
     if pin_matches_tree:
-        results.ok("staleness",
-                   "pinned downloadUrls still match the working tree — "
-                   "nothing to re-pin")
+        dwell = _main_tracking_entries(data)
+        if dwell:
+            names = ", ".join(f"'{item_id}' (@{ref})" for item_id, ref in dwell)
+            results.warn(
+                "staleness",
+                f"{len(dwell)} registry entr{'y is' if len(dwell) == 1 else 'ies are'} "
+                f"still tracking a mutable branch ref instead of the shared SHA "
+                f"({names}) — fold them into the pin at the next re-pin per "
+                f"CONTRIBUTING.md § Re-pinning the registry")
+        else:
+            results.ok("staleness",
+                       "pinned downloadUrls still match the working tree — "
+                       "nothing to re-pin")
         return
 
     updated_at = data.get("updatedAt", "")
