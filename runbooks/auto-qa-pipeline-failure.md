@@ -253,7 +253,8 @@ the counter outputs below):
           AUTO_QA_FILING_RULED_STUBS: ${{ steps.file-findings.outputs.ruled_stub_count }}
           AUTO_QA_FILING_CAP_DROPPED: ${{ steps.file-findings.outputs.cap_dropped_count }}
           AUTO_QA_FILING_ASSIGN_FAILED: ${{ steps.file-findings.outputs.assign_failed_count }}
-        run: python3 scripts/auto_qa_filing_summary.py
+          JOB: create-issues
+        run: python3 scripts/auto_qa_filing_summary.py --job create-issues
 ```
 
 with the counters added to the filing step's own script (each
@@ -265,9 +266,13 @@ incremented in the branch that measures it, then written through
             let ruledStubCount = 0, capDroppedCount = 0, assignFailedCount = 0;
             // created++ -> createdCount++; the duplicate-continue ->
             // duplicateCount++ (and its update branch -> updatedCount++);
-            // the ruled-stub continue -> ruledStubCount++; the cap break
-            // -> capDroppedCount = checks.length - created; the
-            // assignment catch -> assignFailedCount++; then:
+            // the ruled-stub continue -> ruledStubCount++; the assignment
+            // catch -> assignFailedCount++. The cap drops are the
+            // remainder the dispositions leave behind, evaluated at the
+            // cap break or after the loop (checks.length - createdCount
+            // alone would count duplicates and ruled stubs as drops):
+            // capDroppedCount = checks.length - createdCount
+            //   - duplicateCount - ruledStubCount; then:
             core.setOutput('created_count', String(createdCount));
             core.setOutput('updated_count', String(updatedCount));
             core.setOutput('duplicate_count', String(duplicateCount));
@@ -277,6 +282,16 @@ incremented in the branch that measures it, then written through
             core.setOutput('action',
               createdCount > 0 ? 'file' : updatedCount > 0 ? 'update' : 'none');
 ```
+
+The counters' `core.setOutput` block must also run on the arm's
+"ran, nothing to do" path: the filing script returns early at
+`if (checks.length === 0) { core.info('All checks passed. No issues to create.'); return; }`
+before the counters' natural home at the end of the script, so that
+early return must emit the same outputs (action `none`, every count a
+measured `0`) before returning - otherwise the "ran and did nothing"
+class records `unknown` on every leg, the exact conflation the record's
+polarity doctrine keeps apart (a gated-out step is `unknown`, a
+measured did-nothing is `none` with zeros).
 
 The `drift-pinned` surfaces flip in the same change the workflow half
 lands (the both-directions rule `tests/auto-qa-filing-summary-drift.test.mjs`

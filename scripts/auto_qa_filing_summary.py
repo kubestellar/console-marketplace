@@ -66,10 +66,11 @@ No exporter, metrics backend, or external data flow is added: stdout /
 ``$GITHUB_STEP_SUMMARY`` only.
 
 Usage:
-    python3 scripts/auto_qa_filing_summary.py --status pass --action file \
-        --created 3 --updated 0 --duplicates 1 --ruled-stubs 0 \
-        --cap-dropped 1 --assign-failed 3
-    AUTO_QA_FILING_STATUS=fail python3 scripts/auto_qa_filing_summary.py
+    python3 scripts/auto_qa_filing_summary.py --job create-issues \
+        --status pass --action file --created 3 --updated 0 \
+        --duplicates 1 --ruled-stubs 0 --cap-dropped 1 --assign-failed 3
+    AUTO_QA_FILING_STATUS=fail JOB=create-issues \
+        python3 scripts/auto_qa_filing_summary.py
 
 Exit status: 0 on a recorded "pass" and nothing else. A "fail"
 verdict, and the unset/unknown fallback alike, exit 1 - the workflow
