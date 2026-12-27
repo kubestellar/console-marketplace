@@ -48,7 +48,6 @@ def _open_with_retry(req, timeout):
     DNS and hard 4xx verdicts are unaffected. Returns the response on
     success exactly as ``_no_redirect_opener.open`` does.
     """
-    last_error = None
     for attempt in range(1 + RETRY_ATTEMPTS):
         if attempt:
             time.sleep(RETRY_BACKOFF_SECONDS * attempt)
@@ -57,8 +56,14 @@ def _open_with_retry(req, timeout):
         except urllib.error.HTTPError as e:
             if e.code not in RETRYABLE_STATUS_CODES:
                 raise
-            last_error = e
-    raise last_error
+            # The loop always reaches here with a retryable code before
+            # exhausting its range, so this re-raise is the exhausted-path
+            # exit: attempt < RETRY_ATTEMPTS here means another try follows,
+            # and on the final attempt the loop ends and re-raises below.
+            if attempt >= RETRY_ATTEMPTS:
+                raise
+    raise urllib.error.HTTPError(
+        "unreachable", 500, "retry loop exhausted without an error", {}, None)
 
 
 def _is_safe_download_url(url):
