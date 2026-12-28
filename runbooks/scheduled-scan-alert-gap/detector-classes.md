@@ -637,23 +637,26 @@ shape (the server-side status filter, the closed window, the
 total_count read), the two-line stdout contract, the
 dead-query-fatal polarity and the threshold refusal.
 
-**Workflow half (not yet landed).** The mode is not yet invoked by any
-workflow: the alarm step belongs to `startup-failure-patrol.yml`'s
-patrol job (a `.github/workflows/` change, which this repository's
-agent lanes cannot push), in the exact shape the stuck step holds -
-run the mode, publish `count`/`status`/`action` outputs before the
-alarm branch, dedup onto the stable title `Workflow failure: run stuck
-in_progress after its jobs completed` through the tested
-`select-tracker` mode, exit 0 on a detected window (the #1471
-contract: a red job means only a broken patrol), and bind the
+**Workflow half (landed).** The mode runs on every scheduled patrol:
+`startup-failure-patrol.yml`'s patrol job carries a `Check for stuck
+in_progress runs` step (issue #1544's workflow half, landed by the
+workflows-capable lane after the script half's contributor-tier
+landing) in the exact shape the stuck step holds - it runs the mode,
+publishes `count`/`status`/`action` outputs before the alarm branch,
+dedups onto the stable title `Workflow failure: run stuck in_progress
+after its jobs completed` through the tested `select-tracker` mode,
+exits 0 on a detected window (the #1471 contract: a red job means
+only a broken patrol, and a detected window is a green run whose
+tracker is the incident), and binds the
 `STUCK_INPROGRESS_STATUS`/`STUCK_INPROGRESS_RUN_COUNT`/
 `STUCK_INPROGRESS_ACTION` legs in the `Write patrol outcome record`
 step with the #1317/#1335/#1400 polarity (absent means `unknown`,
-never `clean`/`0`/`none`). Until that step lands, the manual check
-below is the class's only detector, and
-`tests/stuck-inprogress-wiring-drift.test.mjs` holds this paragraph,
-the SLO row and the README row to that unwired state in both
-directions, so neither half can silently drift from the other.
+never `clean`/`0`/`none`). The patrol's own ordinary failures alert
+through `workflow-failure-issue.yml`, which watches `Startup Failure
+Patrol` by name. The manual check below remains the between-runs
+backstop, and `tests/stuck-inprogress-wiring-drift.test.mjs` holds
+this paragraph, the SLO row and the README row to the wired state in
+both directions, so neither half can silently drift from the other.
 
 ### Detecting it manually
 

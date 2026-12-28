@@ -324,11 +324,14 @@
 #     caller, the same polarity every count mode carries); exits 1
 #     on a failed or unparsable query or a non-numeric
 #     STUCK_INPROGRESS_THRESHOLD_HOURS, so a dead query can never
-#     read as a clean window. Not yet invoked by any workflow: the
-#     alarm step belongs to startup-failure-patrol.yml's patrol
-#     job (a workflows-file change this lane's token cannot push),
-#     and tests/stuck-inprogress-wiring-drift.test.mjs holds the
-#     runbook to that unwired state in both directions.
+#     read as a clean window. Invoked by the patrol workflow's
+#     "Check for stuck in_progress runs" step on every scheduled run
+#     (issue #1544's workflow half, landed by the workflows-capable
+#     lane), which files or comments on the deduplicated
+#     stable-title tracker on a detected window and exits 0 with the
+#     record legs carrying it (the #1471 contract);
+#     tests/stuck-inprogress-wiring-drift.test.mjs holds the runbook
+#     to the wired state in both directions.
 #   startup_failure_patrol.sh badge-ratchet
 #     The retired-workflow badge ratchet (issue #1334, the owner
 #     ruling "approve as a ratchet: record the baseline now, fail only
@@ -700,6 +703,36 @@
 #                       EVENT_CALLER_ACTION_VOCABULARY is treated as
 #                       "query_error", the same refusal arm every
 #                       action leg carries.
+#   STUCK_INPROGRESS_STATUS - patrol-summary only: the
+#                       stuck-inprogress step's outcome ("clean",
+#                       "detected" - the alarm state, not a patrol
+#                       failure - or "query_error"); optional, and
+#                       absent means the record carries the literal
+#                       "unknown", never "clean" (issue #1544's
+#                       workflow half, the #1400 shape on the fifth
+#                       window): the stuck-inprogress window the
+#                       patrol job measures had no legs until these,
+#                       so a detected stuck-inprogress window that
+#                       filed left the record reading status pass.
+#   STUCK_INPROGRESS_RUN_COUNT - patrol-summary only: the
+#                       stuck-inprogress step's count output;
+#                       optional, and absent means the literal
+#                       "unknown" so the record can never be read as
+#                       a clean zero
+#   STUCK_INPROGRESS_ACTION - patrol-summary only: what the
+#                       stuck-inprogress arm did about ITS window
+#                       ("none" - measured clean, filed nothing;
+#                       "issue"/"comment" - the stuck-inprogress
+#                       tracker's two filings; "unknown" when unset,
+#                       never "none"): the burst arm's PATROL_ACTION
+#                       cannot speak for the stuck-inprogress arm
+#                       either (issue #1544's workflow half, the
+#                       #1400 shape on the fifth window). Optional,
+#                       and absent means the literal "unknown". A
+#                       value outside
+#                       STUCK_INPROGRESS_ACTION_VOCABULARY is
+#                       treated as "query_error", the same refusal
+#                       arm every action leg carries.
 #   LIVENESS_STATUS   - liveness-summary only: "pass" (the check
 #                       succeeded, zero late workflows), "late" (the
 #                       check succeeded, one or more workflows late -
