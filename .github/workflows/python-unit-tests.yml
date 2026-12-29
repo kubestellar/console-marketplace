@@ -38,6 +38,7 @@ on:
       - '.github/**'
       - 'runbooks/**'
       - 'README.md'
+      - 'CONTRIBUTING.md'
   push:
     branches: [main]
     # Data roots the pytest suite reads at test time (issue #1255):
@@ -75,6 +76,7 @@ on:
       - '.github/**'
       - 'runbooks/**'
       - 'README.md'
+      - 'CONTRIBUTING.md'
   workflow_dispatch:
 
 concurrency:
