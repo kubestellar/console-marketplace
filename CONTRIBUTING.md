@@ -136,8 +136,11 @@ A seed has two halves, kept consistent by CI in both directions:
 
 1. **The preset file** (`presets/cncf-<project>.json`) carries the
    `_placeholder: true` marker and a `_help_wanted` explanation beside the
-   normal `kc-card-preset-v1` keys (the #1108 pattern — see
-   `presets/cncf-kubeedge.json` for a live example).
+   normal `kc-card-preset-v1` keys (the #1108 pattern — the fourth
+   generation's seed commit `047b90d` shows the exact shape of both halves,
+   and its diff is the reference because a live preset graduates as soon as
+   its console card ships; a preset currently carrying the block is the
+   next graduation candidate, never a stable example).
 2. **The registry entry** (`registry.json`) carries `"status": "help-wanted"`,
    the `help-wanted` tag, and an `issueUrl` pointing at an open outreach
    tracker issue that describes the console-side implementation path (card
