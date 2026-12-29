@@ -2,21 +2,20 @@
 """Structured CI-observability summary for the lint workflows.
 
 ``actionlint.yml`` ("Lint Workflows") and ``shellcheck.yml`` ("Shellcheck")
-are the two repo-local, PR-gated lint workflows whose runs leave no bounded,
-machine-readable record: no ``*_SUMMARY:`` line in the step log, no
-``$GITHUB_STEP_SUMMARY`` entry, and no script behind them. On a green
-actionlint run the only log content is the runner's docker-build noise around
-the ``rhysd/actionlint`` container invocation; on a green shellcheck run the
-``ludeeus/action-shellcheck`` internal steps print version/option setup and
-the scan prints nothing per-file, so a reader cannot even tell how many files
-the job looked at. This gap mirrors the same class already closed for every
-other repo-local check workflow (``MARKETPLACE_QUALITY_SUMMARY:``,
+are the two repo-local, PR-gated lint workflows. Historically they left no
+bounded, machine-readable record (tracked as issue
+[#1376](https://github.com/kubestellar/console-marketplace/issues/1376),
+SLO 24). Wiring landed in ``16c5979`` (2026-12-15): both workflows now
+invoke this script to emit ``LINT_SUMMARY:`` JSON records and
+``$GITHUB_STEP_SUMMARY`` tables, closing the same class already addressed for
+every other repo-local check workflow (``MARKETPLACE_QUALITY_SUMMARY:``,
 ``FUZZ_SUMMARY:``, ``VALIDATE_JSON_SUMMARY:``, ``PYTHON_UNIT_TESTS_SUMMARY:``
 / ``TS_UNIT_TESTS_SUMMARY:``, ``RENDER_SMOKE_SUMMARY:``,
 ``AUTO_QA_SUMMARY:``, ``REGISTRY_DRIFT_SUMMARY:``, and
-``CARD_TEST_COVERAGE_SUMMARY:``) - tracked as issue
-[#1376](https://github.com/kubestellar/console-marketplace/issues/1376)
-(SLO 24). The shape is worse on the shellcheck side: its job is
+``CARD_TEST_COVERAGE_SUMMARY:``). On a green actionlint run the linter log
+itself is mostly container-build noise, and shellcheck prints nothing
+per-file, so the record is the primary grep-able observable. The shape is
+sharpest on the shellcheck side: its job is
 ``continue-on-error: true`` (the Phase 1 advisory ruling), so a failed
 advisory scan concludes with a green workflow run and the record is the
 failure's only grep-able observable.

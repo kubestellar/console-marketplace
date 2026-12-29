@@ -2,18 +2,17 @@
 """Structured CI-observability summary for the security-scan and stale-triage workflows.
 
 ``codeql.yml`` ("CodeQL Analysis"), ``scorecard.yml`` ("OpenSSF Scorecard")
-and ``stale.yml`` ("Stale Issues") are the last workflows serving an SLO row
-(SLOs 5, 6 and 10) whose runs leave no bounded, machine-readable record: no
-``*_SUMMARY:`` line in any step log, no ``$GITHUB_STEP_SUMMARY`` table, and
-no script behind them (verified live 2026-12-16 on runs 49721711328 /
-49721711626 / 49680483995: zero structured lines in each, while the same
-grep on the patrol's 2026-12-15 run 49497507828 returns five record lines).
-This gap mirrors the same class already closed for every other SLO-served
+and ``stale.yml`` ("Stale Issues") serve SLOs 5, 6 and 10 and formerly left
+no bounded, machine-readable record (tracked as issue
+[#1391](https://github.com/kubestellar/console-marketplace/issues/1391)).
+Wiring landed in ``c05d515`` (2026-12-16): all three workflows now invoke
+this script to emit ``SCAN_SUMMARY:`` JSON records and
+``$GITHUB_STEP_SUMMARY`` tables.
+This closed the same class already addressed for every other SLO-served
 workflow (``FUZZ_SUMMARY:``, ``VALIDATE_JSON_SUMMARY:``,
 ``PYTHON_UNIT_TESTS_SUMMARY:`` / ``TS_UNIT_TESTS_SUMMARY:``,
 ``RENDER_SMOKE_SUMMARY:``, ``AUTO_QA_SUMMARY:``, ``REGISTRY_DRIFT_SUMMARY:``
-and ``LINT_SUMMARY:``) - tracked as issue
-[#1391](https://github.com/kubestellar/console-marketplace/issues/1391).
+and ``LINT_SUMMARY:``).
 
 The shape is sharpest on the stale side: ``stale.yml`` delegates to
 ``kubestellar/infra``'s ``reusable-stale.yml``, whose ``actions/stale`` step

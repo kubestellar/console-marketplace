@@ -3,16 +3,15 @@
 
 ``workflow-failure-issue.yml`` ("Open Issue on Workflow Failure") and
 ``workflow-failure-watcher.yml`` ("Workflow Failure Watcher") are the alert
-layer behind SLOs 5, 6, 10, 11, 13 and 14 - and the only workflows in that
-layer whose runs leave no bounded, machine-readable record: no ``*_SUMMARY:``
-line in any step log, no ``$GITHUB_STEP_SUMMARY`` entry, no script behind
-them (verified live 2026-12-17 on runs 49752723586 / 49880723549 /
-47733124144: zero structured lines in each, while every workflow the monitor
-watches - ``SCAN_SUMMARY`` SLO 25, ``LINT_SUMMARY`` SLO 24,
+layer behind SLOs 5, 6, 10, 11, 13 and 14. Historically their runs left no
+bounded, machine-readable record (tracked as issue
+[#1428](https://github.com/kubestellar/console-marketplace/issues/1428)).
+Wiring landed in ``7cae116`` (and the #1457 fold, 2026-12-18/19): both
+workflows now invoke this script to emit ``MONITOR_SUMMARY:`` JSON records
+and ``$GITHUB_STEP_SUMMARY`` tables, alongside the workflows the monitor
+watches (``SCAN_SUMMARY`` SLO 25, ``LINT_SUMMARY`` SLO 24,
 ``AUTO_QA_SUMMARY`` SLO 16, ``PYTHON_UNIT_TESTS_SUMMARY`` /
-``TS_UNIT_TESTS_SUMMARY`` SLO 9, ``RENDER_SMOKE_SUMMARY`` SLO 15 - emits
-one). Tracked as issue
-[#1428](https://github.com/kubestellar/console-marketplace/issues/1428).
+``TS_UNIT_TESTS_SUMMARY`` SLO 9, ``RENDER_SMOKE_SUMMARY`` SLO 15).
 
 The shape is sharpest on the skipped-run side: of the monitor's last 100
 runs, 55 concluded ``skipped`` (both jobs gated out on a green or

@@ -228,3 +228,84 @@ test('the step-name derivation found the steps it keys on', () => {
   assert.match(fuzzScript, /FUZZ_SUMMARY: /);
   assert.match(validateJsonScript, /VALIDATE_JSON_SUMMARY: /);
 });
+
+// ── Wiring-derived docstring drift arms (#1522) ──
+
+const GAP_MARKERS = /no script behind|leaves? no bounded|not yet wired/i;
+
+const WIRED_SUMMARY_ARMS = [
+  {
+    scriptPath: 'scripts/scan_summary.py',
+    workflows: [
+      '.github/workflows/codeql.yml',
+      '.github/workflows/scorecard.yml',
+      '.github/workflows/stale.yml',
+    ],
+    anchor: /c05d515/,
+    summaryPrefix: /SCAN_SUMMARY: /,
+  },
+  {
+    scriptPath: 'scripts/lint_summary.py',
+    workflows: [
+      '.github/workflows/actionlint.yml',
+      '.github/workflows/shellcheck.yml',
+    ],
+    anchor: /16c5979/,
+    summaryPrefix: /LINT_SUMMARY: /,
+  },
+  {
+    scriptPath: 'scripts/monitor_summary.py',
+    workflows: [
+      '.github/workflows/workflow-failure-issue.yml',
+      '.github/workflows/workflow-failure-watcher.yml',
+    ],
+    anchor: /7cae116/,
+    summaryPrefix: /MONITOR_SUMMARY: /,
+  },
+  {
+    scriptPath: 'scripts/node_unit_summary.py',
+    workflows: ['.github/workflows/python-unit-tests.yml'],
+    anchor: /3f0843a/,
+    summaryPrefix: /NODE_UNIT_TESTS_SUMMARY: /,
+  },
+];
+
+function extractModuleDocstring(source) {
+  const match = source.match(/^(?:#![^\n]*\n)?"""([\s\S]*?)"""/);
+  return match ? match[1] : '';
+}
+
+function wiredIn(workflowText, scriptPath) {
+  return workflowText
+    .split('\n')
+    .some((line) => !line.trimStart().startsWith('#') && line.includes(`python3 ${scriptPath}`));
+}
+
+for (const arm of WIRED_SUMMARY_ARMS) {
+  test(`${arm.scriptPath} docstring matches its live workflow wiring (#1522)`, () => {
+    const scriptText = readFileSync(new URL(`../${arm.scriptPath}`, import.meta.url), 'utf8');
+    const docstring = extractModuleDocstring(scriptText);
+    assert.ok(docstring.length > 0, `expected a module docstring in ${arm.scriptPath}`);
+    assert.match(scriptText, arm.summaryPrefix);
+
+    const wiredCount = arm.workflows.filter((wf) =>
+      wiredIn(readFileSync(new URL(`../${wf}`, import.meta.url), 'utf8'), arm.scriptPath),
+    ).length;
+
+    assert.equal(
+      wiredCount,
+      arm.workflows.length,
+      `expected every workflow in ${arm.workflows.join(', ')} to invoke ${arm.scriptPath}`,
+    );
+    assert.doesNotMatch(
+      docstring,
+      GAP_MARKERS,
+      `${arm.scriptPath} docstring still carries pre-wiring gap prose while all workflows invoke it`,
+    );
+    assert.match(
+      docstring,
+      arm.anchor,
+      `${arm.scriptPath} docstring should cite its wiring landing commit (${arm.anchor})`,
+    );
+  });
+}
