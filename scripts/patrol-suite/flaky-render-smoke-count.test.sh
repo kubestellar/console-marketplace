@@ -82,6 +82,111 @@ STUB
   chmod +x "$dir/gh"
 }
 
+# make_flaky_walk_stub_gh_zero_jobs <dir> <runs_json> <jobs_map> <logs_map> <zero_job_run_id>
+# The fr13 shape: identical to make_flaky_walk_stub_gh except ONE run
+# (the named zero_job_run_id) whose jobs lookup answers the sentinel
+# the mode's projection prints for an EMPTY jobs array (ZERO_JOBS) -
+# the cancelled-run / zero-job-failure-run shape the status=completed
+# walk meets because it carries no conclusion filter. The run must NOT
+# appear in jobs_map: a jobless run has no job to map, and a log fetch
+# for it is the stub's failure (the mode must break the streak before
+# fetching any log for it).
+make_flaky_walk_stub_gh_zero_jobs() {
+  local dir="$1" runs_json="$2" jobs_map="$3" logs_map="$4" zero_run="$5"
+  mkdir -p "$dir"
+  cat > "$dir/gh" <<STUB
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >> "$dir/gh.argv"
+if [ "\$1" != "api" ]; then
+  echo "unexpected gh invocation: \$*" >&2
+  exit 99
+fi
+url=""
+for a in "\$@"; do
+  case "\$a" in
+    repos/*) url="\$a" ;;
+  esac
+done
+case "\$url" in
+  repos/kubestellar/console-marketplace/actions/workflows/console-render-smoke.yml/runs*)
+    printf '%s' "$runs_json"
+    exit 0 ;;
+  repos/kubestellar/console-marketplace/actions/runs/$zero_run/jobs)
+    printf 'ZERO_JOBS'
+    exit 0 ;;
+  repos/kubestellar/console-marketplace/actions/runs/*/jobs)
+    run_id="\${url#repos/kubestellar/console-marketplace/actions/runs/}"
+    run_id="\${run_id%/jobs}"
+    job_id="\$(awk -v r="\$run_id" '\$1 == r { print \$2; exit }' "$jobs_map")"
+    if [ -z "\$job_id" ]; then
+      echo "stub gh: jobs lookup for unmapped run \$run_id" >&2
+      exit 99
+    fi
+    printf '%s' "\$job_id"
+    exit 0 ;;
+  repos/kubestellar/console-marketplace/actions/jobs/*/logs)
+    job_id="\${url#repos/kubestellar/console-marketplace/actions/jobs/}"
+    job_id="\${job_id%/logs}"
+    log_file="\$(awk -v j="\$job_id" '\$1 == j { print \$2; exit }' "$logs_map")"
+    if [ -z "\$log_file" ]; then
+      echo "stub gh: log fetch for unmapped job \$job_id" >&2
+      exit 99
+    fi
+    cat "\$log_file"
+    exit 0 ;;
+esac
+echo "unexpected gh invocation: \$*" >&2
+exit 99
+STUB
+  chmod +x "$dir/gh"
+}
+
+# make_flaky_walk_stub_gh_raw_jobs <dir> <runs_json> <jobs_map> <logs_map> <raw_answer>
+# The fr14 shape: identical to make_flaky_walk_stub_gh except the ONE
+# run's jobs lookup answers a fixed raw string (not the numeric id the
+# maps hold) - 'null' for a response whose jobs array holds an entry
+# with no id, so the sentinel discrimination cannot quietly widen into
+# a tolerance of any non-numeric projection.
+make_flaky_walk_stub_gh_raw_jobs() {
+  local dir="$1" runs_json="$2" jobs_map="$3" logs_map="$4" raw="$5"
+  mkdir -p "$dir"
+  cat > "$dir/gh" <<STUB
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >> "$dir/gh.argv"
+if [ "\$1" != "api" ]; then
+  echo "unexpected gh invocation: \$*" >&2
+  exit 99
+fi
+url=""
+for a in "\$@"; do
+  case "\$a" in
+    repos/*) url="\$a" ;;
+  esac
+done
+case "\$url" in
+  repos/kubestellar/console-marketplace/actions/workflows/console-render-smoke.yml/runs*)
+    printf '%s' "$runs_json"
+    exit 0 ;;
+  repos/kubestellar/console-marketplace/actions/runs/*/jobs)
+    printf '%s' "$raw"
+    exit 0 ;;
+  repos/kubestellar/console-marketplace/actions/jobs/*/logs)
+    job_id="\${url#repos/kubestellar/console-marketplace/actions/jobs/}"
+    job_id="\${job_id%/logs}"
+    log_file="\$(awk -v j="\$job_id" '\$1 == j { print \$2; exit }' "$logs_map")"
+    if [ -z "\$log_file" ]; then
+      echo "stub gh: log fetch for unmapped job \$job_id" >&2
+      exit 99
+    fi
+    cat "\$log_file"
+    exit 0 ;;
+esac
+echo "unexpected gh invocation: \$*" >&2
+exit 99
+STUB
+  chmod +x "$dir/gh"
+}
+
 # make_flaky_log <file> <flaky_count_or_empty>
 # One job log shaped like the real render-smoke job's: the summary
 # step's single record line, with tests_flaky set to the count. An
@@ -256,3 +361,97 @@ if [ "$fr12_line_count" -eq 2 ]; then
 else
   record_fail "flaky two-line stdout contract" "expected exactly two stdout lines (flaky_streak + status), got $fr12_line_count: $fr12_raw"
 fi
+
+# --- fr13. a completed run with ZERO jobs ends the streak, exits 0,
+# never the unparsable-job-id exit 1: status=completed carries no
+# conclusion filter, so the walk meets cancelled PR-leg runs (the
+# concurrency group's cancel-in-progress) and zero-job failure runs
+# (the merged-without-validation class) whose jobs array is EMPTY - a
+# bare .jobs[0].id projects jq's null, gh exits 0, and the numeric
+# guard would kill the class's only detector during PR-heavy windows
+# (the review finding on the fr1-fr12 landing: a cancelled run whose
+# job never started read as an unparsable record leg) ---
+fr13_dir="$work_dir/fr13"
+fr13_runs='[52448552310,52075029671,51006837793]'
+fr13_jobs="$work_dir/fr13.jobs"
+fr13_logs="$work_dir/fr13.logs"
+printf '%s\n' "52448552310 601" "51006837793 603" > "$fr13_jobs"
+make_flaky_log "$work_dir/fr13-log-601" 1
+make_flaky_log "$work_dir/fr13-log-603" 1
+printf '%s\n' "601 $work_dir/fr13-log-601" "603 $work_dir/fr13-log-603" > "$fr13_logs"
+make_flaky_walk_stub_gh_zero_jobs "$fr13_dir" "$fr13_runs" "$fr13_jobs" "$fr13_logs" "52075029671"
+fr13_output="$(GH="$fr13_dir/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" flaky-render-smoke-count 2>&1)"
+fr13_code=$?
+assert_exit_code "flaky zero-job run ends the streak, exits 0" 0 "$fr13_code"
+assert_contains "flaky zero-job streak stops before the jobless run" "flaky_streak=1" "$fr13_output"
+assert_contains "flaky zero-job status stays detected" "status=detected" "$fr13_output"
+
+# --- fr13b. the zero-job break is the absent-evidence rule, not an
+# exclusion: a jobless NEWEST run makes the streak zero and the window
+# clean (a jobless run is not evidence of a flaky run) ---
+fr13b_dir="$work_dir/fr13b"
+fr13b_runs='[52075029671,52448552310]'
+fr13b_jobs="$work_dir/fr13b.jobs"
+fr13b_logs="$work_dir/fr13b.logs"
+printf '%s\n' "52448552310 611" > "$fr13b_jobs"
+make_flaky_log "$work_dir/fr13b-log-611" 1
+printf '%s\n' "611 $work_dir/fr13b-log-611" > "$fr13b_logs"
+make_flaky_walk_stub_gh_zero_jobs "$fr13b_dir" "$fr13b_runs" "$fr13b_jobs" "$fr13b_logs" "52075029671"
+fr13b_output="$(GH="$fr13b_dir/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" flaky-render-smoke-count 2>&1)"
+fr13b_code=$?
+assert_exit_code "flaky jobless newest run exits 0" 0 "$fr13b_code"
+assert_contains "flaky jobless newest run reads a clean streak" "flaky_streak=0" "$fr13b_output"
+assert_contains "flaky jobless newest run status is clean" "status=clean" "$fr13b_output"
+
+# --- fr14. a jobs array holding a NON-numeric id (jq's null for a
+# response whose first job carries no id) is STILL the fatal
+# unparsable leg: the zero-job sentinel must not widen into a general
+# tolerance of garbage ---
+fr14_dir="$work_dir/fr14"
+fr14_runs='[52448552310]'
+fr14_jobs="$work_dir/fr14.jobs"
+fr14_logs="$work_dir/fr14.logs"
+printf '%s\n' "52448552310 621" > "$fr14_jobs"
+printf '%s\n' "2026-12-29T08:11:12.7549400Z RENDER_SMOKE_SUMMARY: {\"tests_flaky\": 1}" > "$work_dir/fr14-log-621"
+printf '%s\n' "621 $work_dir/fr14-log-621" > "$fr14_logs"
+make_flaky_walk_stub_gh_raw_jobs "$fr14_dir" "$fr14_runs" "$fr14_jobs" "$fr14_logs" "null"
+fr14_output="$(GH="$fr14_dir/gh" REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" flaky-render-smoke-count 2>&1)"
+fr14_code=$?
+assert_exit_code "flaky non-numeric job id still exits 1" 1 "$fr14_code"
+assert_contains "flaky non-numeric job id names the run" "unparsable job id for repo=kubestellar/console-marketplace run=52448552310" "$fr14_output"
+
+# --- fr15. FLAKY_RUNS_TO_READ above 100 is refused: the Actions runs
+# endpoint clamps per_page at 100 (verified live: per_page=150 returns
+# exactly 100 runs), so a larger bound would silently walk only the
+# newest 100 while claiming more - the under-walk the review finding
+# records; the default 26 never hits the clamp, and the ceiling itself
+# (100) is accepted ---
+fr15_dir="$work_dir/fr15"
+make_stub_gh "$fr15_dir" "[]" 0
+fr15_output="$(GH="$fr15_dir/gh" FLAKY_RUNS_TO_READ=150 REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" flaky-render-smoke-count 2>&1)"
+fr15_code=$?
+assert_exit_code "flaky over-ceiling walk bound exits 1" 1 "$fr15_code"
+assert_contains "flaky over-ceiling bound names the clamp" "FLAKY_RUNS_TO_READ must be at most 100 (got '150')" "$fr15_output"
+fr15_argv="$(cat "$fr15_dir/gh.argv" 2>/dev/null || true)"
+if [ -z "$fr15_argv" ]; then
+  record_pass "flaky over-ceiling bound refuses before any query"
+else
+  record_fail "flaky over-ceiling bound refuses before any query" "the walk queried gh before refusing: $fr15_argv"
+fi
+
+# --- fr15b. the ceiling value itself walks: per_page=100 is exactly
+# what the endpoint serves, so the bound is accepted, reaches the
+# query and reads the window (one evidenced-flaky run) ---
+fr15b_dir="$work_dir/fr15b"
+make_flaky_walk_stub_gh "$fr15b_dir" '[52448552310]' "$fr13_jobs" "$fr13_logs"
+fr15b_output="$(GH="$fr15b_dir/gh" FLAKY_RUNS_TO_READ=100 REPOSITORY="kubestellar/console-marketplace" \
+  "$SCRIPT" flaky-render-smoke-count 2>&1)"
+fr15b_code=$?
+assert_exit_code "flaky ceiling walk bound exits 0" 0 "$fr15b_code"
+assert_contains "flaky ceiling bound walks the window" "flaky_streak=1" "$fr15b_output"
+fr15b_argv="$(cat "$fr15b_dir/gh.argv")"
+assert_contains "flaky ceiling bound reaches the query" "per_page=100" "$fr15b_argv"

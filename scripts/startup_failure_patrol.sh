@@ -740,12 +740,16 @@
 #                       nodes-overview streak the mode was filed over:
 #                       26 consecutive green runs each carrying
 #                       tests_flaky 1 from 2026-12-23 through
-#                       2026-12-29). A non-numeric or zero value
-#                       fails loudly exactly like a malformed
-#                       STUCK_THRESHOLD_HOURS, for the same
+#                       2026-12-29; at most 100, the Actions runs
+#                       endpoint's per_page ceiling - a larger value
+#                       is refused, never silently clamped, because
+#                       the walk would read only the newest 100 runs
+#                       while claiming more). A non-numeric, zero or
+#                       over-100 value fails loudly exactly like a
+#                       malformed STUCK_THRESHOLD_HOURS, for the same
 #                       false-all-clear reason: a walk whose bound
-#                       does not parse must not read as a clean
-#                       streak.
+#                       does not parse (or exceeds what one page can
+#                       serve) must not read as a clean streak.
 #   LIVENESS_STATUS   - liveness-summary only: "pass" (the check
 #                       succeeded, zero late workflows), "late" (the
 #                       check succeeded, one or more workflows late -
@@ -881,11 +885,13 @@
 # flaky-render-smoke-count exit status: 0 on a successful walk whether
 # the streak is zero or non-zero (a non-zero streak is the detected
 # state, not a mode failure; the alarm branch belongs to the caller),
-# 1 on a failed or unparsable run-list, job or log query, a non-numeric
-# or zero FLAKY_RUNS_TO_READ, or a missing env var, so a dead walk can
-# never read as a clean streak. A walked run whose log carries no
-# RENDER_SMOKE_SUMMARY line ends the streak and exits 0 (absent
-# evidence is neither flaky nor clean).
+# 1 on a failed or unparsable run-list, job or log query, a non-numeric,
+# zero or over-100 FLAKY_RUNS_TO_READ, or a missing env var, so a dead
+# walk can never read as a clean streak. A walked run whose log carries
+# no RENDER_SMOKE_SUMMARY line - including a completed run with no jobs
+# at all (a cancelled PR-leg run or a zero-job failure run, whose empty
+# jobs array the walk discriminates from an unparsable one) - ends the
+# streak and exits 0 (absent evidence is neither flaky nor clean).
 # audit-tracker-closes exit status: 0 on a successful audit (clean or
 # with historical violations), 1 on a failed query (a dead query must
 # never read as a clean audit) or a possibly-truncated comment page

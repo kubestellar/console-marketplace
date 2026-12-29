@@ -3,7 +3,7 @@
 // first-attempt Playwright test failure the CI retry erased, recorded
 // only in the RENDER_SMOKE_SUMMARY record's tests_flaky leg that no
 // alert reads): the flaky-render-smoke-count mode has landed in the
-// patrol family with its fr1-fr12 regression section, but no workflow
+// patrol family with its fr1-fr15 regression section, but no workflow
 // invokes it, and that state must stay DOCUMENTED: a reader who finds
 // the masked-flaky section must see the caveat, not assume a nightly
 // alarm exists. The mode exists because the class is live in this
@@ -352,5 +352,51 @@ test('the mode keeps the streak walk anchored to the record line', () => {
     script,
     /actions\/workflows\/console-render-smoke\.yml\/runs\?status=completed&per_page=\$\{flaky_runs_to_read\}/,
     'the walk must keep its run-list query bounded server-side by the walk size and scoped to the watched workflow: an unbounded or mis-scoped walk reads the wrong window or every run ever',
+  );
+});
+
+// ── The walk-survival ratchet: the two review findings on the
+// original landing (PR #1556 attempt 2) ──
+
+test('the walk discriminates the zero-job run instead of dying on it', () => {
+  // The review finding: status=completed carries no conclusion
+  // filter, so a cancelled run whose job never started (the
+  // concurrency group's cancel-in-progress on pull_request) or a
+  // zero-job failure run (the merged-without-validation class)
+  // enters the loop with an empty jobs array; a bare .jobs[0].id
+  // projects jq's null, gh exits 0, and the numeric guard exits 1
+  // with no streak line - killing the class's only working detector
+  // during PR-heavy windows. The fix discriminates the empty array
+  // INSIDE the projection (the ZERO_JOBS sentinel) and breaks the
+  // streak on it. Pin the discriminator: dropping it restores the
+  // exit-1-on-cancelled-run shape while every other assertion here
+  // still passes (the regression suite's fr13/fr14 cases hold the
+  // behavior; this pin holds the shape in the source the suite
+  // reads).
+  assert.match(
+    script,
+    /ZERO_JOBS/,
+    'the jobs lookup must keep its zero-job discriminator (the ZERO_JOBS sentinel for an empty jobs array): without it a cancelled or never-started completed run projects jq\'s null, gh exits 0, and the numeric guard kills the walk as an unparsable job id - the exact PR-heavy-window outage the review finding records',
+  );
+  assert.match(
+    script,
+    /if \(\.jobs \| type\) == "array" and \(\.jobs \| length\) == 0/,
+    'the zero-job discriminator must key on the jobs ARRAY being empty (type and length), not on a missing or null id: a response whose jobs array holds an entry without an id is a corrupt record leg and must stay fatal',
+  );
+});
+
+test('the walk bound cannot exceed the per_page ceiling silently', () => {
+  // The second review finding: the Actions runs endpoint clamps
+  // per_page at 100 (verified live: per_page=150 returns exactly 100
+  // runs), so a FLAKY_RUNS_TO_READ above 100 would silently walk
+  // only the newest 100 while claiming to read more - an under-walk
+  // that reads as a shorter streak or, on a clean window, as clean.
+  // The fix refuses the over-100 bound loudly. Pin the refusal so a
+  // refactor cannot drop it back to a silent clamp (the default 26
+  // never hits the ceiling, so nothing else would catch it).
+  assert.match(
+    script,
+    /FLAKY_RUNS_TO_READ must be at most 100/,
+    'the walk must keep its over-100 FLAKY_RUNS_TO_READ refusal: the Actions runs endpoint clamps per_page at 100, and a larger bound silently walks only the newest 100 runs - an under-walk that reads as a shorter (or clean) streak',
   );
 });

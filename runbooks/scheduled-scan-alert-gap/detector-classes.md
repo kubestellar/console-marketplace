@@ -1514,16 +1514,24 @@ detect it - which is what the mode below does.
 **Status:** the script half has landed;
 `scripts/startup_failure_patrol.sh flaky-render-smoke-count` walks
 the newest `FLAKY_RUNS_TO_READ` (default 26, the measured live
-streak) completed `console-render-smoke.yml` runs, reads each run's
-job log for its `RENDER_SMOKE_SUMMARY` line, and counts the
-consecutive flaky-bearing runs from the newest back (a run whose log
-carries no record line, or whose record reads `tests_flaky: 0`, ends
-the streak honestly: absent evidence is neither flaky nor clean). A
-failed run-list, job or log query is fatal (exit 1), so a dead walk
-can never read as a clean streak. The mode exits 0 on both windows -
-a non-zero streak is the detected state, the alarm branch belongs to
-the caller. The workflow half - a `Check for masked-flaky green runs`
-step in the patrol job invoking the mode, deduping onto the stable
+streak; at most 100 - the Actions runs endpoint's `per_page` ceiling,
+which the endpoint clamps silently, so an over-100 bound is refused
+loudly rather than under-walked) completed `console-render-smoke.yml`
+runs, reads each run's job log for its `RENDER_SMOKE_SUMMARY` line,
+and counts the consecutive flaky-bearing runs from the newest back (a
+run whose log carries no record line, or whose record reads
+`tests_flaky: 0`, ends the streak honestly: absent evidence is
+neither flaky nor clean - and so does a completed run with NO jobs at
+all, the cancelled PR-leg or zero-job-failure shape the
+conclusion-less `status=completed` walk meets during PR-heavy
+windows, whose empty jobs array the mode discriminates from an
+unparsable one so the break is a streak-break, never an exit-1 that
+would kill the class's only detector). A failed run-list, job or log
+query is fatal (exit 1), so a dead walk can never read as a clean
+streak. The mode exits 0 on both windows - a non-zero streak is the
+detected state, the alarm branch belongs to the caller. The workflow
+half - a `Check for masked-flaky green runs` step in the patrol job
+invoking the mode, deduping onto the stable
 title "Workflow failure: render-smoke flaky streak behind green runs"
 through the tested `select-tracker` mode, exiting 0 on a detected
 window, and binding the `FLAKY_RENDER_SMOKE_STATUS` /
@@ -1545,13 +1553,15 @@ REPOSITORY=kubestellar/console-marketplace \
 A detected window prints `flaky_streak=<N>` then `status=detected`;
 a clean window prints `flaky_streak=0` then `status=clean`. The mode
 exits 0 in both cases - the streak is the output, not a failure - and
-exits 1 only when a query fails or a record leg does not parse, so a
+exits 1 only when a query fails or a record leg does not parse (a
+completed run with no jobs breaks the streak like a record-less log,
+it is not a failure), so a
 dead check never reports a false all-clear. To eyeball the raw
 evidence the walk reads (one run's record line):
 
 ```bash
 gh api "repos/kubestellar/console-marketplace/actions/runs/<run_id>/jobs" \
-  --jq '.jobs[0].id' | xargs -I{} \
+  --jq 'if (.jobs | length) == 0 then "no jobs (cancelled or never-started run)" else (.jobs[0].id | tostring) end' | xargs -I{} \
   gh api "repos/kubestellar/console-marketplace/actions/jobs/{}/logs" \
   --allow-escape-sequences | grep RENDER_SMOKE_SUMMARY
 ```

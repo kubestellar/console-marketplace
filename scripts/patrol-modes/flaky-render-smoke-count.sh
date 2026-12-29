@@ -31,9 +31,17 @@
 # bounded by FLAKY_RUNS_TO_READ (default 26, the measured live
 # streak, so a recurrence at the recorded depth is fully visible and
 # a longer one reads as the cap with the count still climbing to it);
-# a failed run-list query, a failed job lookup, or an unparsable log
+# a bound above 100 is refused, not clamped: the Actions runs
+# endpoint caps per_page at 100, so a larger value would silently
+# under-walk (the refusal carries the exit-1 contract below). A
+# failed run-list query, a failed job lookup, or an unparsable log
 # read is fatal (exit 1) so a dead walk can never read as a clean
-# streak, the same false-all-clear refusal every query mode carries.
+# streak, the same false-all-clear refusal every query mode carries;
+# a completed run whose job never started (a cancelled PR-leg run or
+# a zero-job failure run - status=completed carries no conclusion
+# filter) breaks the streak instead: it has no log to read, and
+# treating absent evidence as either flaky or clean would fabricate
+# the streak in both directions.
 # A run whose log carries no RENDER_SMOKE_SUMMARY line (a run older
 # than the 2026-12-05 record wiring, or a build that failed before
 # the summary step) ends the streak honestly: it is not evidence of
@@ -58,6 +66,19 @@ case "$flaky_runs_to_read" in
 esac
 if [ "$flaky_runs_to_read" -eq 0 ]; then
   echo "startup_failure_patrol.sh: flaky-render-smoke-count: FLAKY_RUNS_TO_READ must be a positive integer (got '0')" >&2
+  exit 1
+fi
+# The Actions runs endpoint clamps per_page at 100 (verified live: a
+# per_page=150 request returns exactly 100 runs), so an override above
+# 100 would SILENTLY walk only the newest 100 while claiming to read
+# more - a longer streak would read as the clamp, a window deeper than
+# 100 as fully walked. The default (26) never hits this; an operator
+# raising the bound past the API's page ceiling is refused loudly
+# rather than under-walked (the same refusal shape the malformed bound
+# carries: a walk that reads less than its bound must not report a
+# clean streak).
+if [ "$flaky_runs_to_read" -gt 100 ]; then
+  echo "startup_failure_patrol.sh: flaky-render-smoke-count: FLAKY_RUNS_TO_READ must be at most 100 (got '${flaky_runs_to_read}'): the Actions runs endpoint clamps per_page at 100, so a larger bound would silently walk only the newest 100 runs" >&2
   exit 1
 fi
 gh_bin="${GH:-gh}"
@@ -94,11 +115,26 @@ esac
 flaky_streak=0
 for run_id in $(printf '%s\n' "$runs_json" | jq -r '.[]'); do
   # The run's first job id (this workflow holds exactly one job,
-  # render-smoke; .jobs[0].id is that job whatever its name). A failed
-  # lookup is fatal per the walk contract above.
+  # render-smoke; .jobs[0].id is that job whatever its name), with the
+  # zero-job shape discriminated INSIDE the projection: `status=
+  # completed` carries no conclusion filter, so the walk can meet a run
+  # whose job never started - a cancelled PR-leg run (the concurrency
+  # group's cancel-in-progress) or a zero-job failure run (the
+  # merged-without-validation class) - and those runs have an EMPTY
+  # jobs array. A bare `.jobs[0].id` projects jq's null, gh exits 0,
+  # and the numeric guard below would kill the walk as an unparsable
+  # record leg: exit 1 during every PR-heavy window, the class's only
+  # detector down for exactly the runs that crowd the window. The
+  # projection instead prints the sentinel ZERO_JOBS when the array is
+  # empty, so the guard can distinguish "this run has no job to read"
+  # (a streak-break: a run that never reached the test step is not
+  # evidence of a flaky run, the same absent-evidence rule a
+  # record-less log carries) from "the record does not parse" (fatal:
+  # a corrupt response must never read as either flaky or clean). A
+  # failed lookup is still fatal per the walk contract above.
   if ! job_id="$("$gh_bin" api \
     "repos/${REPOSITORY}/actions/runs/${run_id}/jobs" \
-    --jq '.jobs[0].id' 2>"$gh_stderr")"; then
+    --jq 'if (.jobs | type) == "array" and (.jobs | length) == 0 then "ZERO_JOBS" else (.jobs[0].id | tostring) end' 2>"$gh_stderr")"; then
     echo "startup_failure_patrol.sh: flaky-render-smoke-count: gh api failed for repo=${REPOSITORY} run=${run_id} jobs lookup: $(cat "$gh_stderr")" >&2
     exit 1
   fi
@@ -106,6 +142,12 @@ for run_id in $(printf '%s\n' "$runs_json" | jq -r '.[]'); do
     cat "$gh_stderr" >&2
   fi
   case "$job_id" in
+    ZERO_JOBS)
+      # A run with no jobs has no log to read: end the streak honestly,
+      # exactly the record-less-log break (absent evidence is neither
+      # flaky nor clean), never an exit-1 leg.
+      break
+      ;;
     ''|*[!0-9]*)
       echo "startup_failure_patrol.sh: flaky-render-smoke-count: unparsable job id for repo=${REPOSITORY} run=${run_id} (got '${job_id}')" >&2
       exit 1
