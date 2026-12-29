@@ -122,6 +122,45 @@ The `card_type` must be a card type registered in the Console. The complete, aut
 
 Leave the `downloadUrl` ref as `main` for a new entry; see [Re-pinning the registry](#re-pinning-the-registry) for how the SHA pins are cut. The `sha256` field is the preset file's SHA-256 digest and is required by Console's installer (see the dashboard section above for how to compute it).
 
+## Help-wanted placeholders and graduation
+
+`presets/` grows through a two-phase lifecycle for CNCF projects console does not have a card for yet. A regular contribution submits a working preset; a CNCF catalog entry for an unimplemented project enters as a **help-wanted placeholder** instead, and **graduates** when console ships the card. The #1494 ruling (option A: re-seed rather than retire) made this the standing growth path for the catalog, so both phases are documented here.
+
+### Seeding a help-wanted entry
+
+A placeholder entry pairs two files, and CI holds the pairing in both directions (`tests/test_placeholder_registry_status_pairing_invariants.py` fails a half-applied seed):
+
+- **The preset file** (`presets/cncf-<project>.json`) carries the `kc-card-preset-v1` shape plus the #1108 placeholder block:
+
+  ```json
+  {
+    "format": "kc-card-preset-v1",
+    "card_type": "<project>_status",
+    "title": "<Project>",
+    "config": {},
+    "_placeholder": true,
+    "_help_wanted": "This card preset is a placeholder. See the associated GitHub issue for implementation instructions."
+  }
+  ```
+
+  The `card_type` names the card console *will* register; `_placeholder: true` is what exempts the entry from the installability and render-smoke gates (a preset whose card type resolves in console's registry may not stay flagged — `tests/test_preset_implemented_not_placeholder_invariants.py`).
+
+- **The registry entry** carries `"status": "help-wanted"`, the `help-wanted` tag, and an `issueUrl` pointing at an **open outreach tracker** in this repository that describes the console-side implementation path (see #1551 for the shape: project links, difficulty, a reference card to study, the registration steps, and the close-the-loop checklist below). The tracker is what the console UI's Contribute button opens, so it must promise live work, not point at a closed issue — the nightly funnel check files an issue when a help-wanted entry's tracker closes (see [the funnel detector class](runbooks/scheduled-scan-alert-gap/detector-classes.md#marketplace-contribute-funnel-stale-tracker-links-help-wanted-class)).
+
+The implementation itself happens **in console**, not here: the card component, its hook, the registry mapping, and the i18n keys all land in `kubestellar/console` per the outreach tracker's tutorial. This repository only holds the placeholder and the tracker.
+
+### Graduating an entry (console shipped the card)
+
+When console registers the card type (a merged console PR, verified against console's `card-registry-manifest.json`), the marketplace-side graduation is one PR with five mechanical edits:
+
+1. Drop the `_placeholder`/`_help_wanted` block from `presets/cncf-<project>.json`.
+2. In `registry.json`, flip the entry's `status` from `help-wanted` to `available` and remove the `help-wanted` tag. **Keep `issueUrl`** on the tracker as documented history — that is the #1121 scope note: available entries' closed links record where each card's implementation was tracked.
+3. Recompute the entry's `sha256` over the edited preset file.
+4. Re-pin the registry per [Re-pinning the registry](#re-pinning-the-registry) (all entries share one SHA; the content edit ships with its re-pin in the same commit). If the new card type required a console pin bump, follow [Bumping the console pin](#bumping-the-console-pin) first so the cross-repo checks resolve the new card type.
+5. Add the entry's id to `e2e/console-render-smoke/smoke-sample.json` under `card-preset` — the completeness ratchet (`tests/test_smoke_sample_completeness.py`) fails CI if a renderable preset is unsampled, so skipping this reddens the graduation PR itself. If the locale mirror is behind (the card's keys missing from `web/src/locales/en/cards.json`), add them in the same PR — see #1557 for the shape of missing that.
+
+Graduation precedents: the four-entry graduation of 2026-12-12 (issue #1332), the fifth on 2026-12-13 (issue #1345), and the re-seed that created the current generation (issue #1494, PR #1554). The full history is recorded in the [funnel detector class](runbooks/scheduled-scan-alert-gap/detector-classes.md#marketplace-contribute-funnel-stale-tracker-links-help-wanted-class).
+
 ## Submitting a Theme
 
 Themes change the entire look and feel of the console.
