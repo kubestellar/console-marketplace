@@ -5,7 +5,7 @@ This `tsconfig.json` is a verbatim copy of `kubestellar/console`'s
 `.github/actions/checkout-console-pin/action.yml`:
 
 ```
-d363e2a81a14610ed818b5cb2b16ca82c9be7d3d
+65f8421e475f25c6e1c5e4fb7450431e44c09348
 ```
 
 ## Why this exists
