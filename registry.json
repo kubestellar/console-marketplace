@@ -2057,12 +2057,11 @@
         "runtime",
         "edge",
         "iot",
-        "monitoring",
-        "help-wanted"
+        "monitoring"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "cncfProject": {
         "maturity": "incubating",
         "category": "Runtime",
@@ -2075,7 +2074,7 @@
         "React",
         "Kubernetes API"
       ],
-      "sha256": "e17e450067fd8eb6acb0cb53512b658b97538154b4e5a8b688f84ea8fdef46f0"
+      "sha256": "fff29f45cd69f05f943553a0c5017d89fb97e8fa324c903b47b7b6969a636ee0"
     },
     {
       "id": "cncf-argo-rollouts",
@@ -2090,12 +2089,11 @@
         "runtime",
         "progressive-delivery",
         "canary",
-        "monitoring",
-        "help-wanted"
+        "monitoring"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "cncfProject": {
         "maturity": "graduated",
         "category": "Runtime",
@@ -2108,7 +2106,7 @@
         "React",
         "Kubernetes API"
       ],
-      "sha256": "28daca7a06e39666ee2a404aff5a9651534b1d2d601e823f93d5347c34154c63"
+      "sha256": "43645c7a99b740f466f5b00a9f0a788afbc545933641ee4572e9f61fb61bcaef"
     },
     {
       "id": "cncf-argo-events",
@@ -2122,12 +2120,11 @@
         "graduated",
         "runtime",
         "eventing",
-        "monitoring",
-        "help-wanted"
+        "monitoring"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "cncfProject": {
         "maturity": "graduated",
         "category": "Runtime",
@@ -2140,7 +2137,7 @@
         "React",
         "Kubernetes API"
       ],
-      "sha256": "0530c6ee576951f11e9254b22bcdf4202b6a3707d2ac920cdd2fb207948a4ab7"
+      "sha256": "1484b4c35c0400961463808b8364c952825976dbc858681e9930b75d560472f8"
     }
   ]
 }

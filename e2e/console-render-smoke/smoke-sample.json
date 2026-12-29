@@ -13,6 +13,8 @@
   "card-preset": [
     "cluster-overview",
     "cncf-argo",
+    "cncf-argo-events",
+    "cncf-argo-rollouts",
     "cncf-artifact-hub",
     "cncf-backstage",
     "cncf-buildpacks",
@@ -49,6 +51,7 @@
     "cncf-keycloak",
     "cncf-knative",
     "cncf-kserve",
+    "cncf-kubeedge",
     "cncf-kubeflow",
     "cncf-kubernetes",
     "cncf-kubescape",
