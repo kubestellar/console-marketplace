@@ -84,11 +84,15 @@ A non-zero exit or `errors` in the output confirms a live problem, not just a wa
 
 1. **Identify the offending entry.** Cross-reference the `id` in the Auto-QA issue or the failing
    `validate_marketplace.py` output against `registry.json`.
-2. **Identify the offending commit.** This repo squash-merges PRs (`tide.merge_method` in
-   `.prow.yaml`), so each merge to `main` is a single commit:
+2. **Identify the offending commit, and its merge shape.** This repo receives merges to
+   `main` in two shapes: prow merges produce two-parent `Merge pull request #N from ...`
+   commits (`.prow.yaml` `tide.merge_method` governs only those), while hive-lane and
+   dependabot merges land as single-parent squash commits through the GitHub API. Tell
+   the shape apart before reverting: a two-SHA parent list means a merge commit.
    ```bash
    git log --oneline -- registry.json dashboards/ presets/ card-presets/ themes/ | head -20
-   git show <commit-sha> --stat
+   git show <commit-sha> --stat        # "Merge: <sha> <sha>" in the header = merge commit
+   git log --format='%h %P' -1 <commit-sha>   # two SHAs = merge commit, one = squash
    ```
 3. **Assess blast radius:** is it one registry entry, or does the change also touch shared files
    (e.g., a theme referenced by multiple entries, or `registry.json` structure itself)?
@@ -97,12 +101,20 @@ A non-zero exit or `errors` in the output confirms a live problem, not just a wa
 
 ## Rolling Back
 
-Prefer a `git revert` of the exact offending squash-merge commit — it preserves history and is
-unambiguous about what's being undone, which matters since `registry.json` is hand-edited JSON,
-not generated.
+Prefer a `git revert` of the exact offending merge commit (it preserves history and is
+unambiguous about what's being undone, which matters since `registry.json` is hand-edited JSON;
+not generated. The revert command depends on the merge shape identified in triage step 2:
+without `-m 1`, `git revert` is fatal on every two-parent merge commit (`error: commit ...
+is a merge but no -m option was given`), and those merges are the majority of merges to
+`main` in this repository.
 
 ```bash
 git checkout -b rollback/registry-<date>
+# Two-parent prow merge commit ("Merge: <sha> <sha>" in git show): revert main's
+# first-parent side (the pre-PR state of the branch): that is the content state
+# a content rollback wants to restore.
+git revert --no-edit -m 1 <offending-commit-sha>
+# Single-parent squash commit (hive-lane / dependabot merge): plain revert.
 git revert --no-edit <offending-commit-sha>
 git push origin rollback/registry-<date>
 gh pr create --repo kubestellar/console-marketplace \
