@@ -2143,7 +2143,7 @@
       "id": "cncf-velero",
       "name": "Velero",
       "description": "Velero backup CR status, last-completed and failed backups, and BackupStorageLocation health.",
-      "author": "Community",
+      "author": "community",
       "version": "0.0.1",
       "downloadUrl": "https://raw.githubusercontent.com/kubestellar/console-marketplace/main/presets/cncf-velero.json",
       "tags": [
@@ -2169,13 +2169,13 @@
         "React",
         "Kubernetes API"
       ],
-      "sha256": "721fe58d0cbb6f0895b1910e1e44918eb221eacd1cf98df7eb14b32094198cb5"
+      "sha256": "fe66669b9fb781ac93ba43c5d78131ced8668e189542464df61f34bcc8dcf0ee"
     },
     {
       "id": "cncf-karpenter",
       "name": "Karpenter",
       "description": "Karpenter node autoscaling: NodePool readiness, NodeClaim lifecycle phases, and disruption budget health.",
-      "author": "Community",
+      "author": "community",
       "version": "0.0.1",
       "downloadUrl": "https://raw.githubusercontent.com/kubestellar/console-marketplace/main/presets/cncf-karpenter.json",
       "tags": [
@@ -2207,7 +2207,7 @@
       "id": "cncf-victoriametrics",
       "name": "VictoriaMetrics",
       "description": "VictoriaMetrics long-term storage: vmselect/vmstorage/vminsert component health, retention, and ingestion rate.",
-      "author": "Community",
+      "author": "community",
       "version": "0.0.1",
       "downloadUrl": "https://raw.githubusercontent.com/kubestellar/console-marketplace/main/presets/cncf-victoriametrics.json",
       "tags": [

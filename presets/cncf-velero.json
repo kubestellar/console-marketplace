@@ -1,6 +1,6 @@
 {
   "format": "kc-card-preset-v1",
-  "card_type": "velero_backup",
+  "card_type": "velero_status",
   "title": "Velero",
   "config": {},
   "_placeholder": true,
