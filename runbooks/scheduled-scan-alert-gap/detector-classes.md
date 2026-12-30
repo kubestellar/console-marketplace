@@ -1474,14 +1474,16 @@ distinguishes the two - the streak of consecutive flaky-bearing green
 runs - was invisible until the mode below landed.
 
 **The recorded instance (measured 2026-12-29, the mode's filing
-evidence):** the dashboard `"nodes-overview"` render test
+evidence; end-state re-measured 2026-12-30):** the dashboard
+`"nodes-overview"` render test
 (`e2e/marketplace-smoke/marketplace-render.spec.ts:140`, the test the
 smoke sample generates for the `nodes-overview` dashboard entry) has
-failed its first attempt with the IDENTICAL error on 26 consecutive
+failed its first attempt with the IDENTICAL error on 28 consecutive
 green runs from run [51282757542](https://github.com/kubestellar/console-marketplace/actions/runs/51282757542)
 (2026-12-23T08:06Z, the first fully-deterministic day) through run
-[52448552310](https://github.com/kubestellar/console-marketplace/actions/runs/52448552310)
-(2026-12-29T04:25Z): `Minified React error #311` - "Should have a
+[52546184352](https://github.com/kubestellar/console-marketplace/actions/runs/52546184352)
+(2026-12-29T14:54Z, the last run of the old pin): `Minified React error
+#311` - "Should have a
 queue. You are likely calling Hooks conditionally" - thrown from the
 `node_status` unified card's data-hook call chain, caught by the card
 error boundary, and logged as
@@ -1494,13 +1496,50 @@ the `concurrency` group's `cancel-in-progress` on `pull_request`)
 carry `tests_flaky: 0` because they were cancelled before the test
 step ran, so the mode's consecutive-streak reading over ALL completed
 runs is 13 (broken by the cancels) while the success-only census is
-26 - both are true, and the tracker body carries both numbers. The
+26 - both are true, and the tracker body carries both numbers. (At
+the mode's 2026-12-29 filing both numbers stopped at run
+`52448552310` because that was the newest completed run; the
+re-measure below extends them.) The
 flake was intermittent before 2026-12-23 (first-attempt failures on
 2026-12-18, 20, 23 among clean runs) from the day the dashboard
 landed in the sample (2026-12-17, PR #1424's `0f1be34`), turning
 deterministic on the 2026-12-23 08:06Z scheduled run with no
 repository-side change in the window - the trigger is the pinned
 console build's chunk-load timing, not marketplace content.
+
+**The streak's end (re-measured 2026-12-30 by walking the same
+job-log reads the mode performs):** the streak ran two runs longer
+than the 2026-12-29 filing could see - run
+[52478525646](https://github.com/kubestellar/console-marketplace/actions/runs/52478525646)
+(2026-12-29T08:06Z, scheduled, old pin `d363e2a8`) and run
+[52546184352](https://github.com/kubestellar/console-marketplace/actions/runs/52546184352)
+(14:54Z, the `main` push of PR #1561's merge, old pin) both carried
+`tests_flaky: 1` - then broke. One clean PR-leg run on the old pin
+([52542677784](https://github.com/kubestellar/console-marketplace/actions/runs/52542677784),
+14:35Z, `tests_flaky: 0`) already sat inside the deterministic
+window's tail, so the old pin's flake was already losing its
+determinism before any repository change. The first four runs of the
+graduated pin `65f8421e` (PR #1563, 2026-12-29T23:44Z: three PR-leg
+runs 18:17Z/22:29Z/22:46Z and the merge push) all read
+`tests_flaky: 0`, and the mode reads `flaky_streak=0, status=clean`
+as of 2026-12-30. **The clean window is a timing reprieve, not a
+fix, and this is the load-bearing caveat:** console's
+registry-version remount-key fix (console PR
+[#26691](https://github.com/kubestellar/console/pull/26691), merged
+2026-12-30T01:11Z as `0e920dcf`) landed AFTER the graduated pin was
+cut (11:04Z Dec 29), so the pinned `65f8421e` build still mounts
+`LazyUnifiedCard` directly from `makeUnifiedEntry` (verified by
+reading `cardRegistry.core.ts` at that SHA) and the hook-order race
+is still live in every render-smoke run this repository makes - the
+same chunk-load timing that produced 28 consecutive first-attempt
+failures can reproduce them without any repository-side change,
+exactly as it did on 2026-12-23. The streak reads zero today because
+the pin bump (and with it a different build: the #25883
+`UNIFIED_ENTRY_CONFIGS` split landed between the pins, changing
+chunk layout) shifted the timing, not because the race is gone; the
+mode remains the class's only detector and the workflow half below
+remains the unmet alarm arm. The next pin bump past `0e920dcf` is
+the change that retires the race itself.
 
 **Root cause (console-side, outside this repository's tree):** the
 `node_status` card type is rendered by the pinned console's
@@ -1518,10 +1557,17 @@ whose `useState` calls grow the hook count of a LIVE component
 instance - the exact Rules-of-Hooks violation React error #311
 reports. The second attempt passes because the page reloads and the
 registration has usually completed before the card mounts. The fix
-belongs in kubestellar/console (make the `makeUnifiedEntry` adapter
-consume the registry-version remount key, or register the resource
-hooks synchronously); nothing in this repository can fix it, only
-detect it - which is what the mode below does.
+belongs in kubestellar/console and HAS LANDED there (console PR
+[#26691](https://github.com/kubestellar/console/pull/26691), merged
+2026-12-30T01:11Z as `0e920dcf`: both `makeUnifiedEntry`
+implementations, core and compliance, now subscribe to
+`useDataHookRegistryVersion()` and key the lazy card on it, with a
+regression suite that mounts a card with the registry unpopulated and
+registers a hook mid-instance); nothing in this repository can fix
+it, only detect it - which is what the mode below does. The pinned
+build must still bump PAST that commit for the fix to reach the
+render-smoke runs (the graduated pin `65f8421e` predates it, per the
+streak's-end note above).
 
 **Status:** the script half has landed;
 `scripts/startup_failure_patrol.sh flaky-render-smoke-count` walks
@@ -1600,9 +1646,17 @@ gh api "repos/kubestellar/console-marketplace/actions/runs/<run_id>/jobs" \
 
 Fix the underlying first-attempt failure (there is no
 marketplace-side recovery for a console-side hook-order race beyond
-bumping the console pin past the console fix). The streak clears on
+bumping the console pin past the console fix - which for the recorded
+instance means bumping past console `0e920dcf`, per the root-cause
+note above; the graduated pin predates the fix, so a zero streak
+today is timing, not repair). The streak clears on
 the first run whose record reads `tests_flaky: 0`; the tracker's
 close follows the all-clear contract - a patrol run's record reading
 `flaky_render_smoke_status: clean` (or the mode by hand reading
 `flaky_streak=0, status=clean`) is the evidence a maintainer closes
-on.
+on, with one discipline the recorded instance teaches: close only on
+a clean reading from a pin that carries the fix, because the
+2026-12-29 re-seed and graduation window produced clean readings on
+pins whose builds still carried the race (the 14:35Z old-pin PR-leg
+run and the graduated pin's first four runs, all pre-`0e920dcf`
+builds).

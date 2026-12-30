@@ -8,11 +8,18 @@
 // the masked-flaky section must see the caveat, not assume a nightly
 // alarm exists. The mode exists because the class is live in this
 // repository - the dashboard "nodes-overview" render test failed its
-// first attempt with the identical React error #311 on 26 consecutive
-// green runs (2026-12-23 through 2026-12-29) while every alert layer
+// first attempt with the identical React error #311 on 28 consecutive
+// green runs (2026-12-23 through 2026-12-29, the 2026-12-30 end-state
+// re-measure; the filing day's own reading was 26, bounded by the
+// newest completed run then visible) while every alert layer
 // keyed on conclusion == 'failure' stayed silent - so a silent
 // un-wiring here would re-open the exact blindness this repository's
-// copy of the detector exists to close.
+// copy of the detector exists to close. The streak's end carries its
+// own hazard the section must keep recording: it broke at the
+// graduated console pin, whose build still contains the race (the
+// console-side fix merged AFTER the pin was cut), so a zero streak
+// on the current pin is timing, not repair, and the close-on-clean
+// discipline names which pin a maintainer may trust.
 //
 // The pin set covers every doc surface that states the class's
 // coverage, the same both-directions shape the stuck-inprogress
@@ -74,6 +81,68 @@ const wiredInWorkflow = () =>
     .some((line) => line.includes('flaky-render-smoke-count'));
 
 // ── The tested half stays shipped and documented ──
+
+// ── The streak's end-state record (the 2026-12-30 doc-truth fix) ──
+// The filing-day figures were honest but bounded by what the newest
+// completed run was on 2026-12-29: the streak in fact ran two runs
+// longer (through 52546184352, 14:54Z Dec 29, the last old-pin run)
+// and broke at the graduated pin 65f8421e - whose build still
+// carries the race, because console's remount-key fix merged AFTER
+// the pin was cut. Three pins hold that record so it cannot silently
+// revert to the "fixed by the pin bump" reading a future reader
+// would otherwise take from a zero streak: the end-state paragraph,
+// the still-live-race caveat, and the close-on-fixed-pin-only
+// discipline in the Recovery section.
+
+test('the recorded instance carries the end-state re-measure, not the filing-day bound', () => {
+  const section = maskedFlakySection();
+  assert.ok(section, 'the masked-flaky section must exist');
+  assert.match(
+    section,
+    /52546184352/,
+    'the recorded instance must name run 52546184352 (14:54Z 2026-12-29) as the streak\'s last flaky-bearing run: the 2026-12-29 filing stopped at 52448552310 only because that was then the newest completed run, and a reader taking the filing-day endpoint as the streak\'s end misses that the deterministic window outlived the filing by two runs (the 08:06Z scheduled and 14:54Z merge-push runs, both old-pin, both tests_flaky: 1)',
+  );
+  assert.match(
+    section.replace(/\s+/g, ' '),
+    /28 consecutive/,
+    'the recorded instance must carry the end-state streak depth 28 (the 2026-12-30 re-measure): the filing-day 26 was a visibility bound, not the streak\'s length',
+  );
+});
+
+test('the streak-end paragraph keeps the timing-reprieve caveat', () => {
+  const section = maskedFlakySection();
+  assert.ok(section, 'the masked-flaky section must exist');
+  assert.match(
+    section.replace(/\s+/g, ' '),
+    /timing reprieve, not\s+a fix/,
+    'the streak\'s-end paragraph must keep the load-bearing caveat: the graduated pin 65f8421e predates console PR #26691\'s remount-key fix (merged 2026-12-30T01:11Z, after the pin was cut at 11:04Z Dec 29), so the pinned build still mounts LazyUnifiedCard directly from makeUnifiedEntry and a zero streak on it is timing, not repair - dropping this caveat turns the current clean window into an all-clear the build has not earned',
+  );
+  assert.match(
+    section.replace(/\s+/g, ' '),
+    /26691/,
+    'the streak\'s-end paragraph must name console PR #26691 as the fix that landed after the pin was cut: the pin bump past 0e920dcf is the change that actually retires the race, and a responder needs the PR to watch',
+  );
+});
+
+test('the Recovery section keeps the close-on-fixed-pin-only discipline', () => {
+  const section = maskedFlakySection();
+  assert.ok(section, 'the masked-flaky section must exist');
+  assert.match(
+    section.replace(/\s+/g, ' '),
+    /close only on\s+a clean reading from a pin that carries the fix/,
+    'the Recovery section must keep the discipline the 2026-12-29 window taught: clean readings appeared on builds that still carried the race (the 14:35Z old-pin PR-leg run and the graduated pin\'s first four runs, all pre-0e920dcf builds), so a maintainer closing the tracker on a clean streak must check the pin carries the fix first',
+  );
+});
+
+test('the runbook records the console-side fix as landed in the root-cause paragraph', () => {
+  const section = maskedFlakySection();
+  assert.ok(section, 'the masked-flaky section must exist');
+  assert.match(
+    section.replace(/\s+/g, ' '),
+    /HAS LANDED there/,
+    'the root-cause paragraph must record that console PR #26691 landed (2026-12-30T01:11Z): the paragraph that said "the fix belongs in kubestellar/console" without the landed state sends a responder to file a fixed bug, and the remaining console-side action (the pin bump past 0e920dcf) is a different step than filing',
+  );
+});
 
 test('the runbook documents the masked-flaky class with its guard mode', () => {
   const section = maskedFlakySection();

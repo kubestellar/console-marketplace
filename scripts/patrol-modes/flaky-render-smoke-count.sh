@@ -23,11 +23,21 @@
 # the two today. The class is proven real, not hypothetical: the
 # dashboard "nodes-overview" render test has failed its first attempt
 # with the identical React error #311 (a Rules-of-Hooks violation in
-# the pinned console's node_status unified-card path) on 26
+# the pinned console's node_status unified-card path) on 28
 # consecutive green runs from 2026-12-23T08:06Z (run 51282757542)
-# through 2026-12-29 (run 52448552310), every one recorded
+# through 2026-12-29 (run 52546184352, 14:54Z, the last run of the
+# old pin d363e2a8 - the end-state re-measure of 2026-12-30; the
+# 2026-12-29 filing stopped at 52448552310 only because that was
+# then the newest completed run), every one recorded
 # tests_flaky: 1, every one concluding success - measured 2026-12-29
-# by walking the same job-log reads this mode performs. The walk is
+# by walking the same job-log reads this mode performs. The streak
+# broke at the graduated pin 65f8421e (PR #1563, 2026-12-29 23:44Z,
+# four consecutive clean runs) - but console's remount-key fix
+# landed AFTER that pin was cut (console PR #26691, merged
+# 2026-12-30T01:11Z), so the pinned build still carries the race and
+# a zero streak on it is a timing reprieve, not a repair: a
+# recurrence needs no repository-side change, exactly as the
+# 2026-12-23 turn did. The walk is
 # bounded by FLAKY_RUNS_TO_READ (default 26, the measured live
 # streak, so a recurrence at the recorded depth is fully visible and
 # a longer one reads as the cap with the count still climbing to it);

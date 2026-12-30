@@ -738,9 +738,14 @@
 #                       runs the masked-flaky streak walk reads
 #                       (default 26, the measured depth of the live
 #                       nodes-overview streak the mode was filed over:
-#                       26 consecutive green runs each carrying
+#                       28 consecutive green runs each carrying
 #                       tests_flaky 1 from 2026-12-23 through
-#                       2026-12-29; at most 100, the Actions runs
+#                       2026-12-29 by the 2026-12-30 end-state
+#                       re-measure (the filing day's own reading was
+#                       26, bounded by the newest completed run then
+#                       visible; the default keeps the filing-day
+#                       depth so a recurrence at that depth stays
+#                       fully visible); at most 100, the Actions runs
 #                       endpoint's per_page ceiling - a larger value
 #                       is refused, never silently clamped, because
 #                       the walk would read only the newest 100 runs
