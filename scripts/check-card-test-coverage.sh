@@ -37,6 +37,22 @@ CHANGED=$(git diff --name-only --diff-filter=AR "${BASE_REF}...HEAD" 2>/dev/null
   || git diff --name-only --diff-filter=AR "${BASE_REF}..HEAD" 2>/dev/null \
   || true)
 
+# esc <string> - render <string> as inert markdown table-cell content
+# (issue #1583, the #1178 render-escape class's fourth site). The names
+# this script interpolates into the report are PR-controlled: they come
+# from `git diff --name-only` over the PR's head commit, and the
+# card-name regex `[^/]+` admits the full markdown metacharacter set
+# (`| < > [ ] ( )` and `&`). Unescaped, a directory named like
+# `evil|x<b>[Run the tests](https:evil.example)` splits the table row,
+# renders live HTML and plants a live link inside the code span of the
+# PR comment and step summary card-test-coverage-check.yml posts. The
+# entity table is the rule scripts/step_summary_io.py's md_escape pins
+# and tests/workflow-render-escape.test.mjs holds byte-for-byte at the
+# other sites of this class (& < > ` [ ] as entities, | as \|; sed, not
+# bash ${var//}, because a literal & is special in a bash 5.2
+# patsub_replacement).
+esc() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/`/\&#96;/g' -e 's/\[/\&#91;/g' -e 's/\]/\&#93;/g' -e 's/|/\\|/g'; }
+
 # Helper: check if a test file exists for a card directory
 has_test() {
   local card_dir="$1"
@@ -70,7 +86,7 @@ while IFS= read -r f; do
     CHANGED_CARD_COUNT=$((CHANGED_CARD_COUNT + 1))
     if ! has_test "$card_dir"; then
       GAP_COUNT=$((GAP_COUNT + 1))
-      GAPS="${GAPS}\n| \`${card_dir}/\` | Missing test file |"
+      GAPS="${GAPS}\n| \`$(esc "${card_dir}")/\` | Missing test file |"
     fi
   fi
 done <<< "$CHANGED"
@@ -88,7 +104,7 @@ while IFS= read -r f; do
     esac
     if ! has_direct_test "$card_dir" "$base"; then
       GAP_COUNT=$((GAP_COUNT + 1))
-      GAPS="${GAPS}\n| \`${f}\` | No direct \`${base}.test.*\` |"
+      GAPS="${GAPS}\n| \`$(esc "${f}")\` | No direct \`$(esc "${base}").test.*\` |"
     fi
   fi
 done <<< "$CHANGED"
