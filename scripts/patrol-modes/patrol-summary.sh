@@ -196,6 +196,60 @@ stuck_inprogress_action="$(validate_action_leg STUCK_INPROGRESS_ACTION "$STUCK_I
 if [ "$stuck_inprogress_action" = "query_error" ]; then
   level='error'
 fi
+# The flaky-render-smoke window's legs (issue #1566's workflow half, the
+# #1400 shape on the sixth window): the patrol job measures a SIXTH
+# window - the masked-flaky streak the flaky-render-smoke alarm step
+# counts - and until these legs the record described only the first
+# five, so a detected flaky-render-smoke window that filed left the
+# run-level record reading status pass while its own filing sat in
+# the raw step log. Absent means the literal "unknown", never
+# "clean"/"0": the workflow half that binds
+# FLAKY_RENDER_SMOKE_STATUS/FLAKY_RENDER_SMOKE_STREAK lands with this
+# change, and an absent binding means the step was skipped, not
+# measured - the same absent-measurement rule the stuck,
+# unvalidated, event-caller and stuck-inprogress legs landed with. A
+# bound value outside the vocabulary is query_error, never pass - the
+# same arm the burst, stuck, unvalidated, event-caller and
+# stuck-inprogress statuses take above. detected is the measured
+# alarm state (info-level, exit 0: the alarm exit belongs to the
+# flaky-render-smoke step), clean is the measured quiet window,
+# query_error is the dead-query state.
+flaky_render_smoke_status="${FLAKY_RENDER_SMOKE_STATUS:-unknown}"
+case "$flaky_render_smoke_status" in
+  clean|detected) ;;
+  query_error) level='error' ;;
+  unknown) ;;
+  *) flaky_render_smoke_status='query_error'; level='error' ;;
+esac
+if [ "$flaky_render_smoke_status" = "query_error" ]; then
+  level='error'
+fi
+# The streak leg (the stuck-run-count shape: a count, so digit-only
+# is the natural extra guard - a streak that does not parse must not
+# read as a measured number). Absent means the literal "unknown",
+# never a clean zero.
+flaky_render_smoke_streak="${FLAKY_RENDER_SMOKE_STREAK:-unknown}"
+case "$flaky_render_smoke_streak" in
+  unknown) ;;
+  ''|*[!0-9]*)
+    flaky_render_smoke_streak='query_error'
+    level='error'
+    ;;
+esac
+# The flaky-render-smoke arm's action leg (issue #1566's spec, the
+# #1335 shape on the sixth window): the burst arm's PATROL_ACTION
+# cannot speak for the flaky-render-smoke arm either, so a run that
+# detected a masked-flaky streak and filed or commented on its
+# tracker needs its own leg or its filing is invisible in the one
+# grep-able outcome line. Unset or empty means the literal
+# "unknown" - never "none" - and a bound value outside the
+# vocabulary is query_error, the same refusal arm every action leg
+# carries (routed through FLAKY_RENDER_SMOKE_ACTION_VOCABULARY, the
+# fold-on-#1375 contract).
+flaky_render_smoke_action="$(validate_action_leg FLAKY_RENDER_SMOKE_ACTION "$FLAKY_RENDER_SMOKE_ACTION_VOCABULARY")"
+if [ "$flaky_render_smoke_action" = "query_error" ]; then
+  level='error'
+fi
 # The status/action pair coherence (issue #1335's option-A gate,
 # the mcp #1595 shape): a measured stuck_status pins what its
 # arm's action leg may say, because the workflow writes
@@ -223,7 +277,7 @@ action="$(validate_action_leg PATROL_ACTION "$PATROL_ACTION_VOCABULARY")"
 if [ "$action" = "query_error" ]; then
   level='error'
 fi
-printf 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"%s","status":"%s","run_count":"%s","stuck_status":"%s","stuck_run_count":"%s","stuck_action":"%s","unvalidated_status":"%s","unvalidated_run_count":"%s","unvalidated_action":"%s","event_caller_status":"%s","event_caller_run_count":"%s","event_caller_action":"%s","stuck_inprogress_status":"%s","stuck_inprogress_run_count":"%s","stuck_inprogress_action":"%s","lookback_hours":"%s","action":"%s","repository":"%s"}\n' \
+printf 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"%s","status":"%s","run_count":"%s","stuck_status":"%s","stuck_run_count":"%s","stuck_action":"%s","unvalidated_status":"%s","unvalidated_run_count":"%s","unvalidated_action":"%s","event_caller_status":"%s","event_caller_run_count":"%s","event_caller_action":"%s","stuck_inprogress_status":"%s","stuck_inprogress_run_count":"%s","stuck_inprogress_action":"%s","flaky_render_smoke_status":"%s","flaky_render_smoke_streak":"%s","flaky_render_smoke_action":"%s","lookback_hours":"%s","action":"%s","repository":"%s"}\n' \
   "$level" "$status" "$(json_escape "$RUN_COUNT")" \
   "$(json_escape "$stuck_status")" "$(json_escape "$stuck_run_count")" \
   "$(json_escape "$stuck_action")" \
@@ -233,6 +287,8 @@ printf 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"%s","status":"%s","run_count":
   "$(json_escape "$event_caller_action")" \
   "$(json_escape "$stuck_inprogress_status")" "$(json_escape "$stuck_inprogress_run_count")" \
   "$(json_escape "$stuck_inprogress_action")" \
+  "$(json_escape "$flaky_render_smoke_status")" "$(json_escape "$flaky_render_smoke_streak")" \
+  "$(json_escape "$flaky_render_smoke_action")" \
   "$(json_escape "$lookback_hours")" "$(json_escape "$action")" \
   "$(json_escape "$REPOSITORY")"
 summary_table="## Startup Failure Patrol
@@ -253,6 +309,9 @@ summary_table="## Startup Failure Patrol
 | Stuck-inprogress status | ${stuck_inprogress_status} |
 | Runs stuck in_progress | ${stuck_inprogress_run_count} |
 | Stuck-inprogress arm action | ${stuck_inprogress_action} |
+| Flaky-render-smoke status | ${flaky_render_smoke_status} |
+| Flaky streak | ${flaky_render_smoke_streak} |
+| Flaky-render-smoke arm action | ${flaky_render_smoke_action} |
 | Lookback (h) | ${lookback_hours} |
 | Action | ${action} |"
 write_step_summary "$summary_table"
@@ -346,6 +405,32 @@ if [ "$stuck_inprogress_status" = "query_error" ] && [ "$stuck_inprogress_action
   echo "startup_failure_patrol.sh: patrol-summary: a query_error STUCK_INPROGRESS_STATUS requires STUCK_INPROGRESS_ACTION unknown or query_error, never a measured action (got '${stuck_inprogress_action}')" >&2
   exit 1
 fi
+# The flaky-render-smoke arm's pair coherence (issue #1566's workflow
+# half, the same option-A gate the stuck, unvalidated, event-caller
+# and stuck-inprogress pairs carry): a measured
+# flaky_render_smoke_status pins what its arm's action leg may say,
+# because the workflow writes flaky_render_smoke_action on the exit
+# path its measurement selected - a clean window only reaches the
+# branch that filed nothing (none), and a detected window always
+# reaches a filing branch (never none: the arm that measured a
+# masked-flaky streak and did nothing about it is the
+# invisible-action shape this record exists to prevent). An unknown
+# status keeps any action (the unbound-measurement case the fallback
+# arms deliver), and a query_error status pairs with unknown or
+# query_error, never with a measured action: the dead query cannot
+# have filed.
+if [ "$flaky_render_smoke_status" = "clean" ] && [ "$flaky_render_smoke_action" != "unknown" ] && [ "$flaky_render_smoke_action" != "none" ]; then
+  echo "startup_failure_patrol.sh: patrol-summary: a clean FLAKY_RENDER_SMOKE_STATUS requires FLAKY_RENDER_SMOKE_ACTION none or unknown (got '${flaky_render_smoke_action}')" >&2
+  exit 1
+fi
+if [ "$flaky_render_smoke_status" = "detected" ] && [ "$flaky_render_smoke_action" = "none" ]; then
+  echo "startup_failure_patrol.sh: patrol-summary: a detected FLAKY_RENDER_SMOKE_STATUS requires a filing FLAKY_RENDER_SMOKE_ACTION, not none (got '${flaky_render_smoke_action}')" >&2
+  exit 1
+fi
+if [ "$flaky_render_smoke_status" = "query_error" ] && [ "$flaky_render_smoke_action" != "unknown" ] && [ "$flaky_render_smoke_action" != "query_error" ]; then
+  echo "startup_failure_patrol.sh: patrol-summary: a query_error FLAKY_RENDER_SMOKE_STATUS requires FLAKY_RENDER_SMOKE_ACTION unknown or query_error, never a measured action (got '${flaky_render_smoke_action}')" >&2
+  exit 1
+fi
 # The run-wide status/action pair coherence (the fold on #1375,
 # the kb #4238 class port, keyed on the burst arm's own step
 # gating the same way the stuck pairs above key on the stuck
@@ -398,6 +483,19 @@ if [ "$stuck_inprogress_status" = "query_error" ]; then
   exit 1
 fi
 if [ "$stuck_inprogress_action" = "query_error" ]; then
+  exit 1
+fi
+# The flaky-render-smoke legs' dead-query exits (issue #1566's
+# workflow half, the same polarity every status/action leg carries):
+# the record is already emitted above, so the refusal stays
+# grep-able.
+if [ "$flaky_render_smoke_status" = "query_error" ]; then
+  exit 1
+fi
+if [ "$flaky_render_smoke_streak" = "query_error" ]; then
+  exit 1
+fi
+if [ "$flaky_render_smoke_action" = "query_error" ]; then
   exit 1
 fi
 if [ "$action" = "query_error" ]; then

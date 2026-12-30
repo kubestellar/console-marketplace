@@ -113,9 +113,13 @@ test('the patrol workflow dedups through select-tracker at exactly nine sites', 
   // leg's alarm step (issue #1544's workflow half): the
   // finished-jobs residue class's tracker dedup rides the same
   // single-select mode so a multi-week residue comments one issue
+  // instead of filing one per day. The tenth site is the
+  // flaky-render-smoke leg's alarm step (issue #1566's workflow
+  // half): the masked-flaky class's tracker dedup rides the same
+  // single-select mode so a returning streak comments one issue
   // instead of filing one per day.
   const count = invocationSegments(patrol).length;
-  assert.equal(count, 9, `startup-failure-patrol.yml invokes select-tracker at ${count} sites; expected 9 (burst + liveness + clean-window + funnel + stuck-queued + merged-fork-unvalidated + event-caller alarm + event-caller all-clear + stuck-inprogress alarm)`);
+  assert.equal(count, 10, `startup-failure-patrol.yml invokes select-tracker at ${count} sites; expected 10 (burst + liveness + clean-window + funnel + stuck-queued + merged-fork-unvalidated + event-caller alarm + event-caller all-clear + stuck-inprogress alarm + flaky-render-smoke alarm)`);
 });
 
 test('the monitor workflow dedups through select-tracker at exactly two sites', () => {

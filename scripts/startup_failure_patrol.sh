@@ -733,6 +733,38 @@
 #                       STUCK_INPROGRESS_ACTION_VOCABULARY is
 #                       treated as "query_error", the same refusal
 #                       arm every action leg carries.
+#   FLAKY_RENDER_SMOKE_STATUS - patrol-summary only: the
+#                       flaky-render-smoke step's outcome ("clean",
+#                       "detected" - the alarm state, not a patrol
+#                       failure - or "query_error"); optional, and
+#                       absent means the record carries the literal
+#                       "unknown", never "clean" (issue #1566's
+#                       workflow half, the #1400 shape on the sixth
+#                       window): the masked-flaky window the patrol
+#                       job measures had no legs until these, so a
+#                       detected flaky-render-smoke window that
+#                       filed left the record reading status pass.
+#   FLAKY_RENDER_SMOKE_STREAK - patrol-summary only: the
+#                       flaky-render-smoke step's streak output;
+#                       optional, and absent means the literal
+#                       "unknown" so the record can never be read as
+#                       a clean zero. A non-numeric bound value is
+#                       treated as "query_error" (the streak is a
+#                       count, the stuck-run-count shape).
+#   FLAKY_RENDER_SMOKE_ACTION - patrol-summary only: what the
+#                       flaky-render-smoke arm did about ITS window
+#                       ("none" - measured clean, filed nothing;
+#                       "issue"/"comment" - the masked-flaky
+#                       tracker's two filings; "unknown" when unset,
+#                       never "none"): the burst arm's PATROL_ACTION
+#                       cannot speak for the flaky-render-smoke arm
+#                       either (issue #1566's workflow half, the
+#                       #1400 shape on the sixth window). Optional,
+#                       and absent means the literal "unknown". A
+#                       value outside
+#                       FLAKY_RENDER_SMOKE_ACTION_VOCABULARY is
+#                       treated as "query_error", the same refusal
+#                       arm every action leg carries.
 #   FLAKY_RUNS_TO_READ - flaky-render-smoke-count only: how many of
 #                       the most recent completed console-render-smoke
 #                       runs the masked-flaky streak walk reads

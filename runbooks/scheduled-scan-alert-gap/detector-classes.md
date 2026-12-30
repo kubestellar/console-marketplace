@@ -1569,8 +1569,8 @@ build must still bump PAST that commit for the fix to reach the
 render-smoke runs (the graduated pin `65f8421e` predates it, per the
 streak's-end note above).
 
-**Status:** the script half has landed;
-`scripts/startup_failure_patrol.sh flaky-render-smoke-count` walks
+**Status:** both halves have landed. The script half,
+`scripts/startup_failure_patrol.sh flaky-render-smoke-count`, walks
 the newest `FLAKY_RUNS_TO_READ` (default 26, the measured live
 streak; at most 100 - the Actions runs endpoint's `per_page` ceiling,
 which the endpoint clamps silently, so an over-100 bound is refused
@@ -1588,17 +1588,16 @@ would kill the class's only detector). A failed run-list, job or log
 query is fatal (exit 1), so a dead walk can never read as a clean
 streak. The mode exits 0 on both windows - a non-zero streak is the
 detected state, the alarm branch belongs to the caller. The workflow
-half - a `Check for masked-flaky green runs` step in the patrol job
-invoking the mode, deduping onto the stable
-title "Workflow failure: render-smoke flaky streak behind green runs"
-through the tested `select-tracker` mode, exiting 0 on a detected
-window, and binding the `FLAKY_RENDER_SMOKE_STATUS` /
+half landed with issue #1566: the patrol job's `Check for
+masked-flaky green runs` step invokes the mode, dedups onto the
+stable title "Workflow failure: render-smoke flaky streak behind
+green runs" through the tested `select-tracker` mode, exits 0 on a
+detected window, and binds the `FLAKY_RENDER_SMOKE_STATUS` /
 `FLAKY_RENDER_SMOKE_STREAK` / `FLAKY_RENDER_SMOKE_ACTION` legs in the
-outcome record with the #1317/#1335/#1400 polarity - needs a
-workflows-permission lane; the exact step text follows the
-stuck-inprogress step's shape verbatim with the mode, title and leg
-names above. Until it lands, the manual check below is the class's
-only detector.
+outcome record with the #1317/#1335/#1400 polarity, so every patrol
+run (the daily cron) measures the window and a returning streak files
+or comments on its tracker on its own. The manual check below remains
+the between-runs backstop.
 
 ### Detecting it manually
 
