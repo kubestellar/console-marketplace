@@ -595,6 +595,16 @@ def _network_available():
 def check_download_urls(base, results):
     """HTTP HEAD to each downloadUrl in registry.json (SSRF-hardened).
 
+    A `main`-tracking URL whose repo-relative path exists in the working
+    tree resolves against the tree file instead of the network HEAD: a
+    new entry's asset is not on `main` until its PR merges, so a plain
+    HEAD would 404 every preset-adding PR at its own gate (the
+    submission dwell window the dashboard installability arm already
+    resolves against the tree for the same reason, issue #1434). The
+    tree resolution proves the URL path is well-formed and the bytes
+    the next re-pin hashes exist; entries whose path is absent from the
+    tree keep the network verdict unchanged.
+
     Hardening layers, in order:
     1. Offline URL guard (:func:`_is_safe_download_url`) — scheme + IP-literal
        + metadata-host + string-prefix checks.
@@ -614,6 +624,15 @@ def check_download_urls(base, results):
     if err:
         return
 
+    # Lazy import (the same shape check_pinned_content's dwell-window arm
+    # and _check_dashboard_installability use): checks_schema imports this
+    # module for the downloadUrl path helpers, so a top-level import of the
+    # two path helpers would be circular.
+    from .checks_schema import (
+        registry_download_url_path,
+        safe_repo_relative_path,
+    )
+
     for item in get_registry_entries(data):
         url = item.get("downloadUrl", "")
         item_id = item.get("id", "?")
@@ -626,6 +645,23 @@ def check_download_urls(base, results):
             results.error("download-url",
                           f"'{item_id}' downloadUrl rejected: {reason}")
             continue
+
+        # Submission dwell window (#1569's gate gap): a `main`-tracking
+        # entry whose asset the PR itself adds would 404 against `main`
+        # before merge. The working-tree file is what `main` serves the
+        # moment the PR lands, so resolve against it; the byte-integrity
+        # half (check_pinned_content) and the schema half still hold.
+        m = _RAW_REF_RE.search(url)
+        sha_pinned = bool(m and _SHA40_RE.match(m.group("ref") or ""))
+        if not sha_pinned:
+            rel_path = registry_download_url_path(url)
+            tree_path = (safe_repo_relative_path(base, rel_path)
+                         if rel_path else None)
+            if tree_path is not None and os.path.isfile(tree_path):
+                results.ok("download-url",
+                           f"'{item_id}' resolves to the working-tree file "
+                           f"(submission dwell window: not on main yet)")
+                continue
 
         host = urlparse(url).hostname or ""
         ok, reason = _is_safe_resolved_host(host)
