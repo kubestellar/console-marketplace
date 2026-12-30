@@ -26,7 +26,7 @@ output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
   "$SCRIPT" patrol-summary 2>&1)
 code=$?
 assert_exit_code "patrol-summary pass exit" 0 "$code"
-assert_contains "patrol-summary pass record" 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"info","status":"pass","run_count":"0","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","unvalidated_status":"unknown","unvalidated_run_count":"unknown","unvalidated_action":"unknown","event_caller_status":"unknown","event_caller_run_count":"unknown","event_caller_action":"unknown","stuck_inprogress_status":"unknown","stuck_inprogress_run_count":"unknown","stuck_inprogress_action":"unknown","lookback_hours":"26","action":"clean_window","repository":"kubestellar/console-marketplace"}' "$output"
+assert_contains "patrol-summary pass record" 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"info","status":"pass","run_count":"0","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","unvalidated_status":"unknown","unvalidated_run_count":"unknown","unvalidated_action":"unknown","event_caller_status":"unknown","event_caller_run_count":"unknown","event_caller_action":"unknown","stuck_inprogress_status":"unknown","stuck_inprogress_run_count":"unknown","stuck_inprogress_action":"unknown","flaky_render_smoke_status":"unknown","flaky_render_smoke_streak":"unknown","flaky_render_smoke_action":"unknown","lookback_hours":"26","action":"clean_window","repository":"kubestellar/console-marketplace"}' "$output"
 assert_not_contains "patrol-summary pass table not on stdout" "## Startup Failure Patrol" "$output"
 assert_contains "patrol-summary table written to step summary" "## Startup Failure Patrol" "$(cat "$ps_summary_file")"
 assert_contains "patrol-summary table status row" "| Status | pass |" "$(cat "$ps_summary_file")"
@@ -187,7 +187,7 @@ assert_not_contains "patrol-summary absent stuck env never reads clean" '"stuck_
 output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
   RUN_COUNT="0" PATROL_ACTION="clean_window" "$SCRIPT" patrol-summary 2>&1)
 assert_contains "patrol-summary additive record keeps every previous field" \
-  'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"info","status":"pass","run_count":"0","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","unvalidated_status":"unknown","unvalidated_run_count":"unknown","unvalidated_action":"unknown","event_caller_status":"unknown","event_caller_run_count":"unknown","event_caller_action":"unknown","stuck_inprogress_status":"unknown","stuck_inprogress_run_count":"unknown","stuck_inprogress_action":"unknown","lookback_hours":"26","action":"clean_window","repository":"kubestellar/console-marketplace"}' "$output"
+  'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"info","status":"pass","run_count":"0","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","unvalidated_status":"unknown","unvalidated_run_count":"unknown","unvalidated_action":"unknown","event_caller_status":"unknown","event_caller_run_count":"unknown","event_caller_action":"unknown","stuck_inprogress_status":"unknown","stuck_inprogress_run_count":"unknown","stuck_inprogress_action":"unknown","flaky_render_smoke_status":"unknown","flaky_render_smoke_streak":"unknown","flaky_render_smoke_action":"unknown","lookback_hours":"26","action":"clean_window","repository":"kubestellar/console-marketplace"}' "$output"
 
 # A detected stuck window: status stuck is an info-level incident marker
 # that exits 0 - the alarm exit belongs to the stuck step that filed the
@@ -410,7 +410,7 @@ assert_not_contains "patrol-summary absent unvalidated env never reads clean" '"
 output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
   RUN_COUNT="0" PATROL_ACTION="clean_window" "$SCRIPT" patrol-summary 2>&1)
 assert_contains "patrol-summary additive record keeps every previous field" \
-  'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"info","status":"pass","run_count":"0","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","unvalidated_status":"unknown","unvalidated_run_count":"unknown","unvalidated_action":"unknown","event_caller_status":"unknown","event_caller_run_count":"unknown","event_caller_action":"unknown","stuck_inprogress_status":"unknown","stuck_inprogress_run_count":"unknown","stuck_inprogress_action":"unknown","lookback_hours":"26","action":"clean_window","repository":"kubestellar/console-marketplace"}' "$output"
+  'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"info","status":"pass","run_count":"0","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","unvalidated_status":"unknown","unvalidated_run_count":"unknown","unvalidated_action":"unknown","event_caller_status":"unknown","event_caller_run_count":"unknown","event_caller_action":"unknown","stuck_inprogress_status":"unknown","stuck_inprogress_run_count":"unknown","stuck_inprogress_action":"unknown","flaky_render_smoke_status":"unknown","flaky_render_smoke_streak":"unknown","flaky_render_smoke_action":"unknown","lookback_hours":"26","action":"clean_window","repository":"kubestellar/console-marketplace"}' "$output"
 
 # A detected unvalidated window: status detected is an info-level
 # incident marker that exits 0 - the alarm exit belongs to the
@@ -727,12 +727,101 @@ output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
 code=$?
 assert_exit_code "patrol-summary unknown stuck-inprogress status keeps any action exit" 0 "$code"
 
+# --- patrol-summary: the flaky-render-smoke window's legs (issue
+# #1566's workflow half, the #1400 shape on the sixth window): the
+# patrol job measures a SIXTH window - the masked-flaky streak class
+# - and the record must carry its status/streak/action legs with the
+# same vocabulary, absent-measurement and pair-coherence polarity the
+# stuck, unvalidated, event-caller and stuck-inprogress legs carry. ---
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" FLAKY_RENDER_SMOKE_STATUS="detected" FLAKY_RENDER_SMOKE_STREAK="7" \
+  FLAKY_RENDER_SMOKE_ACTION="issue" GITHUB_STEP_SUMMARY="$ps_summary_file" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary flaky-render-smoke detected exit" 0 "$code"
+assert_contains "patrol-summary flaky-render-smoke detected record" \
+  '"flaky_render_smoke_status":"detected","flaky_render_smoke_streak":"7","flaky_render_smoke_action":"issue"' "$output"
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" FLAKY_RENDER_SMOKE_STATUS="clean" FLAKY_RENDER_SMOKE_STREAK="0" \
+  FLAKY_RENDER_SMOKE_ACTION="none" "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary flaky-render-smoke clean exit" 0 "$code"
+assert_contains "patrol-summary flaky-render-smoke clean record" \
+  '"flaky_render_smoke_status":"clean","flaky_render_smoke_streak":"0","flaky_render_smoke_action":"none"' "$output"
+# An absent binding reads unknown on all three legs, never clean/0/none
+# (the absent-measurement polarity).
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" "$SCRIPT" patrol-summary 2>&1)
+assert_contains "patrol-summary flaky-render-smoke absent legs read unknown" \
+  '"flaky_render_smoke_status":"unknown","flaky_render_smoke_streak":"unknown","flaky_render_smoke_action":"unknown"' "$output"
+# An off-vocabulary status reads query_error.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" FLAKY_RENDER_SMOKE_STATUS="weird" FLAKY_RENDER_SMOKE_STREAK="2" \
+  "$SCRIPT" patrol-summary 2>&1)
+assert_contains "patrol-summary invalid flaky-render-smoke status reads as query_error" '"flaky_render_smoke_status":"query_error"' "$output"
+# A non-numeric streak reads query_error (the count shape).
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" FLAKY_RENDER_SMOKE_STATUS="detected" FLAKY_RENDER_SMOKE_STREAK="many" \
+  "$SCRIPT" patrol-summary 2>&1)
+assert_contains "patrol-summary non-numeric flaky-render-smoke streak reads as query_error" '"flaky_render_smoke_streak":"query_error"' "$output"
+# An off-vocabulary action reads query_error (the vocabulary guard).
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" FLAKY_RENDER_SMOKE_STATUS="detected" FLAKY_RENDER_SMOKE_STREAK="1" \
+  FLAKY_RENDER_SMOKE_ACTION="filed" "$SCRIPT" patrol-summary 2>&1)
+assert_contains "patrol-summary invalid flaky-render-smoke action reads as query_error" '"flaky_render_smoke_action":"query_error"' "$output"
+# The dead-query arm: status query_error, streak never a zero.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" FLAKY_RENDER_SMOKE_STATUS="query_error" FLAKY_RENDER_SMOKE_STREAK="unknown" \
+  FLAKY_RENDER_SMOKE_ACTION="unknown" "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary flaky-render-smoke query_error exit" 1 "$code"
+assert_contains "patrol-summary flaky-render-smoke query_error record" '"flaky_render_smoke_status":"query_error"' "$output"
+assert_contains "patrol-summary flaky-render-smoke query_error streak never a zero" '"flaky_render_smoke_streak":"unknown"' "$output"
+# flaky_render_smoke_status pins what its arm's action leg may say
+# (the pair-coherence refusals, one per arm shape).
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" FLAKY_RENDER_SMOKE_STATUS="clean" FLAKY_RENDER_SMOKE_STREAK="0" FLAKY_RENDER_SMOKE_ACTION="comment" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary clean flaky-render-smoke with filing action exit" 1 "$code"
+assert_contains "patrol-summary clean flaky-render-smoke coherence refusal" \
+  "a clean FLAKY_RENDER_SMOKE_STATUS requires FLAKY_RENDER_SMOKE_ACTION none or unknown (got 'comment')" "$output"
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" FLAKY_RENDER_SMOKE_STATUS="detected" FLAKY_RENDER_SMOKE_STREAK="2" FLAKY_RENDER_SMOKE_ACTION="none" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary detected flaky-render-smoke with none action exit" 1 "$code"
+assert_contains "patrol-summary detected flaky-render-smoke coherence refusal" \
+  "a detected FLAKY_RENDER_SMOKE_STATUS requires a filing FLAKY_RENDER_SMOKE_ACTION, not none (got 'none')" "$output"
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" FLAKY_RENDER_SMOKE_STATUS="query_error" FLAKY_RENDER_SMOKE_STREAK="unknown" FLAKY_RENDER_SMOKE_ACTION="comment" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary query_error flaky-render-smoke with measured action exit" 1 "$code"
+assert_contains "patrol-summary query_error flaky-render-smoke coherence refusal" \
+  "a query_error FLAKY_RENDER_SMOKE_STATUS requires FLAKY_RENDER_SMOKE_ACTION unknown or query_error, never a measured action (got 'comment')" "$output"
+# The coherent query_error/query_error pair does not fire the refusal.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" FLAKY_RENDER_SMOKE_STATUS="query_error" FLAKY_RENDER_SMOKE_STREAK="unknown" FLAKY_RENDER_SMOKE_ACTION="query_error" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary coherent flaky-render-smoke query_error/query_error exit" 1 "$code"
+assert_not_contains "patrol-summary coherent flaky-render-smoke query_error pair does not fire the coherence refusal" \
+  "never a measured action (got 'query_error')" "$output"
+# An unknown status keeps any action (the unbound-measurement case
+# the fallback arms deliver).
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" FLAKY_RENDER_SMOKE_STATUS="unknown" FLAKY_RENDER_SMOKE_ACTION="comment" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary unknown flaky-render-smoke status keeps any action exit" 0 "$code"
+
 # --- patrol-summary: the record line stays well-formed JSON under a
 # hostile repository string (the JSON half of the #1178 render-escape
 # class; see liveness-summary's hostile-repository section for the
 # rationale - the shared json_escape in patrol_lib.sh, this mode's
 # STARTUP_FAILURE_PATROL_SUMMARY record, the widest record surface: it
-# interpolates fourteen json_escape legs, so a dropped escape breaks the
+# interpolates seventeen json_escape legs, so a dropped escape breaks the
 # patrol job's own outcome record) ---
 ps_hostile_repo='ev"il [b](https://evil.example/x)&<i>'
 output=$(REPOSITORY="$ps_hostile_repo" PATROL_STATUS="pass" \
