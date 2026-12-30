@@ -1549,8 +1549,11 @@ exactly as it did on 2026-12-23. The streak reads zero today because
 the pin bump (and with it a different build: the #25883
 `UNIFIED_ENTRY_CONFIGS` split landed between the pins, changing
 chunk layout) shifted the timing, not because the race is gone; the
-mode remains the class's only detector and the workflow half below
-remains the unmet alarm arm. The next pin bump past `0e920dcf` is
+mode and the landed `Check for masked-flaky green runs` patrol step
+(issue #1566, the same wiring the Status paragraph below records)
+are the class's detector pair - the daily cron files or comments on
+the streak's tracker on its own, and the manual check below is the
+between-runs backstop. The next pin bump past `0e920dcf` is
 the change that retires the race itself.
 
 **Root cause (console-side, outside this repository's tree):** the

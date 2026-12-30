@@ -250,6 +250,21 @@ test('the wiring state cannot lie in the other direction either: no unwired cave
     /Until it lands, the manual check below is the class's only detector/,
     'startup-failure-patrol.yml now runs flaky-render-smoke-count, so the masked-flaky section must drop the not-yet-invoked caveat and describe the landed alarm step in the same change (the stuck-inprogress flip shape; issue #1555)',
   );
+  // The same flip must reach the streak's-end paragraph, not just the
+  // Status paragraph the sentinel above keys on: PR #1565 wrote that
+  // paragraph two days before PR #1567 landed the wiring, and its own
+  // "unmet alarm arm" clause survived the flip because no pin keyed
+  // on it (issue #1577) - the section then contradicted itself, the
+  // caveat-carrying paragraph telling a responder there was no alarm
+  // arm while the Status paragraph 31 lines below said both halves
+  // had landed. Keying on this section's own wording (the anchored
+  // #1263/#892 lesson) keeps the pin from ever failing a sibling
+  // entry's correct pending clause.
+  assert.doesNotMatch(
+    section.replace(/\s+/g, ' '),
+    /unmet alarm arm/,
+    'the streak\'s-end paragraph must not claim the workflow half is the unmet alarm arm once startup-failure-patrol.yml runs flaky-render-smoke-count (issue #1577): the paragraph carrying the timing-reprieve caveat is the one a returning-streak responder reads first, and a stale unwired claim there sends them to the manual check as the only detector while the daily cron already files on its own',
+  );
 });
 
 test('the wiring key ignores comment-only mentions of the mode', () => {
