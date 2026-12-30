@@ -138,7 +138,7 @@ The `registry.json` file is the source of truth for the marketplace UI. Each ent
 | `cardCount` | number | Number of cards (0 for themes) |
 | `type` | string | One of: `dashboard`, `card-preset`, `theme` |
 | `themeColors` | string[]? | Preview hex colors for theme items (drives the theme preview swatches) |
-| `status` | string? | `available` or `help-wanted` (75 of 86 entries); drives the help-wanted card styling and the Get-involved lane |
+| `status` | string? | `available` or `help-wanted` (75 of 86 entries); drives the help-wanted card styling and the Get-involved lane. Zero `help-wanted` since the fifth generation graduated 2026-12-30 (the count moves as generations seed and graduate) |
 | `cncfProject` | object? | `{ maturity, category, website? }` on `cncf-*` presets (74 of 86 entries); drives the CNCF maturity badge and the category filter chip |
 | `difficulty` | string? | `beginner`, `intermediate`, or `advanced` (44 of 86); drives the difficulty badge |
 | `skills` | string[]? | Skill names shown as pills (44 of 86) |
@@ -444,3 +444,4 @@ Questions, preset ideas, and bug reports are welcome in the KubeStellar communit
 ## License
 
 Apache-2.0 — see [LICENSE](LICENSE).
+

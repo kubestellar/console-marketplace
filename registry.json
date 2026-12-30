@@ -2151,12 +2151,11 @@
         "incubating",
         "backup",
         "disaster-recovery",
-        "monitoring",
-        "help-wanted"
+        "monitoring"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "cncfProject": {
         "maturity": "incubating",
         "category": "Backup & DR",
@@ -2169,7 +2168,7 @@
         "React",
         "Kubernetes API"
       ],
-      "sha256": "fe66669b9fb781ac93ba43c5d78131ced8668e189542464df61f34bcc8dcf0ee"
+      "sha256": "5913e7c04613eda1e4800db5277b0720d6b6da27dbe8ac13d98f6eefb78bd0a7"
     },
     {
       "id": "cncf-karpenter",
@@ -2183,12 +2182,11 @@
         "incubating",
         "autoscaling",
         "node-provisioning",
-        "monitoring",
-        "help-wanted"
+        "monitoring"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "cncfProject": {
         "maturity": "incubating",
         "category": "Autoscaling",
@@ -2201,7 +2199,7 @@
         "React",
         "Kubernetes API"
       ],
-      "sha256": "04abeab22fbf916439778612b7c11b5200a285a2f500fabb0b67bae91a1f850a"
+      "sha256": "cf200511405770a9db45bbbe2d21596f4cffa34de42cddb88ba89e8a3eec340e"
     },
     {
       "id": "cncf-victoriametrics",
@@ -2215,12 +2213,11 @@
         "incubating",
         "observability",
         "long-term-storage",
-        "monitoring",
-        "help-wanted"
+        "monitoring"
       ],
       "cardCount": 1,
       "type": "card-preset",
-      "status": "help-wanted",
+      "status": "available",
       "cncfProject": {
         "maturity": "incubating",
         "category": "Observability",
@@ -2233,7 +2230,7 @@
         "React",
         "Kubernetes API"
       ],
-      "sha256": "b3a663b722828cea7f9731dd57c914e9ddb9e13ddca1a641310d502f467b9b6d"
+      "sha256": "f423bad56039c4822688ac1cad54c4c756d1e9d5a0a7364026213fe005cce1f2"
     }
   ]
 }
