@@ -1,6 +1,6 @@
 {
   "version": "2.0.0",
-  "updatedAt": "2026-12-29T03:24:49Z",
+  "updatedAt": "2026-12-30T04:35:00Z",
   "items": [
     {
       "id": "sre-overview",
@@ -2138,6 +2138,102 @@
         "Kubernetes API"
       ],
       "sha256": "1484b4c35c0400961463808b8364c952825976dbc858681e9930b75d560472f8"
+    },
+    {
+      "id": "cncf-velero",
+      "name": "Velero",
+      "description": "Velero backup CR status, last-completed and failed backups, and BackupStorageLocation health.",
+      "author": "Community",
+      "version": "0.0.1",
+      "downloadUrl": "https://raw.githubusercontent.com/kubestellar/console-marketplace/main/presets/cncf-velero.json",
+      "tags": [
+        "cncf",
+        "incubating",
+        "backup",
+        "disaster-recovery",
+        "monitoring",
+        "help-wanted"
+      ],
+      "cardCount": 1,
+      "type": "card-preset",
+      "status": "help-wanted",
+      "cncfProject": {
+        "maturity": "incubating",
+        "category": "Backup & DR",
+        "website": "https://velero.io"
+      },
+      "issueUrl": "https://github.com/kubestellar/console/issues/26707",
+      "difficulty": "advanced",
+      "skills": [
+        "TypeScript",
+        "React",
+        "Kubernetes API"
+      ],
+      "sha256": "721fe58d0cbb6f0895b1910e1e44918eb221eacd1cf98df7eb14b32094198cb5"
+    },
+    {
+      "id": "cncf-karpenter",
+      "name": "Karpenter",
+      "description": "Karpenter node autoscaling: NodePool readiness, NodeClaim lifecycle phases, and disruption budget health.",
+      "author": "Community",
+      "version": "0.0.1",
+      "downloadUrl": "https://raw.githubusercontent.com/kubestellar/console-marketplace/main/presets/cncf-karpenter.json",
+      "tags": [
+        "cncf",
+        "incubating",
+        "autoscaling",
+        "node-provisioning",
+        "monitoring",
+        "help-wanted"
+      ],
+      "cardCount": 1,
+      "type": "card-preset",
+      "status": "help-wanted",
+      "cncfProject": {
+        "maturity": "incubating",
+        "category": "Autoscaling",
+        "website": "https://karpenter.sh"
+      },
+      "issueUrl": "https://github.com/kubestellar/console/issues/26707",
+      "difficulty": "advanced",
+      "skills": [
+        "TypeScript",
+        "React",
+        "Kubernetes API"
+      ],
+      "sha256": "04abeab22fbf916439778612b7c11b5200a285a2f500fabb0b67bae91a1f850a"
+    },
+    {
+      "id": "cncf-victoriametrics",
+      "name": "VictoriaMetrics",
+      "description": "VictoriaMetrics long-term storage: vmselect/vmstorage/vminsert component health, retention, and ingestion rate.",
+      "author": "Community",
+      "version": "0.0.1",
+      "downloadUrl": "https://raw.githubusercontent.com/kubestellar/console-marketplace/main/presets/cncf-victoriametrics.json",
+      "tags": [
+        "cncf",
+        "incubating",
+        "observability",
+        "long-term-storage",
+        "monitoring",
+        "help-wanted"
+      ],
+      "cardCount": 1,
+      "type": "card-preset",
+      "status": "help-wanted",
+      "cncfProject": {
+        "maturity": "incubating",
+        "category": "Observability",
+        "website": "https://victoriametrics.com"
+      },
+      "issueUrl": "https://github.com/kubestellar/console/issues/26707",
+      "difficulty": "advanced",
+      "skills": [
+        "TypeScript",
+        "React",
+        "Kubernetes API"
+      ],
+      "sha256": "b3a663b722828cea7f9731dd57c914e9ddb9e13ddca1a641310d502f467b9b6d"
     }
   ]
 }
