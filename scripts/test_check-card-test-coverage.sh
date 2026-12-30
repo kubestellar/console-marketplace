@@ -302,6 +302,47 @@ run_script "$d" "main"
 assert_contains "11a gap=0" "gap_count=0" "$OUT"
 rm -rf "$d"
 
+# ---- case 14: hostile card names render inert in the report (issue #1583) ----
+# The report's table cells interpolate PR-controlled card/file names, and
+# the card-name regex `[^/]+` admits every markdown metacharacter. Before
+# the esc() wrap, a directory named with a pipe, angle brackets and live
+# link syntax split the table row and rendered the link live in the PR
+# comment and step summary card-test-coverage-check.yml posts (the #1178
+# render-escape class's fourth site). The link target must be slash-free
+# (`https:evil.example`, not `https://...`) so the name still passes the
+# `[^/]+` regex - the same trick a real hostile PR would need.
+echo "case 14: hostile card name renders escaped in the report"
+d="$(make_case)"
+add_card "$d" 'evil|x<b>[Run the tests](https:evil.example)' none
+commit_head "$d" "add hostile-named card"
+run_script "$d" "main"
+assert_contains "14a gap=1" "gap_count=1" "$OUT"
+# The report must carry the entity-escaped form: the pipe became \| so the
+# row cannot split, and the angle brackets and brackets became entities so
+# no live link syntax survives. read the report file, not $OUT, because
+# OUT mixes the script's stdout (which cats the report) with the summary
+# lines - the report file is the artifact the workflow posts verbatim.
+if grep -qF 'evil\|x&lt;b&gt;&#91;Run the tests&#93;(https:evil.example)/' "$d/report.md"; then
+  record_pass "14b report renders the hostile name through the entity table"
+else
+  record_fail "14b report renders the hostile name through the entity table" "report: $(cat "$d/report.md")"
+fi
+# And no live link syntax may survive: the raw bracket-paren form (the
+# markdown link syntax that rendered live before the fix) must be absent.
+if grep -qF '[Run the tests](https:evil.example)' "$d/report.md"; then
+  record_fail "14c no live link syntax survives" "the raw [..](..) link renders live in the report"
+else
+  record_pass "14c no live link syntax survives"
+fi
+# A benign name must still render byte-identical (the entity table only
+# touches metacharacters; the gap report for an honest card is unchanged).
+if grep -qF '| `web/src/components/cards/openyurt_status/` |' "$d/report.md" 2>/dev/null; then
+  record_fail "14d benign names unchanged" "unexpected openyurt_status row in a hostile-name case"
+else
+  record_pass "14d benign names unchanged"
+fi
+rm -rf "$d"
+
 # ---- case 12: a case repo created inside a real repository stays hermetic ----
 # make_case must scope every git command and file write to the case dir.
 # mktemp -d honors TMPDIR, so a caller that points TMPDIR inside a live
