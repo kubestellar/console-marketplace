@@ -634,17 +634,32 @@ aspirational, already-healthy state:
   the detector during PR-heavy windows). Unlike SLO 32's preventive landing, this
   repository's instance is LIVE at the landing: the dashboard
   "nodes-overview" render test has failed its first attempt with the
-  identical React error #311 on 26 consecutive green runs
+  identical React error #311 on 28 consecutive green runs
   (2026-12-23 through 2026-12-29, run 51282757542 through
-  52448552310), every one `tests_flaky: 1`, the mode reading
-  `flaky_streak=13, status=detected` live (the two cancelled
+  52546184352, the end-state re-measure of 2026-12-30 - the
+  2026-12-29 filing could see only to 52448552310, then the newest
+  completed run), every one `tests_flaky: 1`, the mode reading
+  `flaky_streak=13, status=detected` live at the filing (the two
+  cancelled
   PR-leg runs of 2026-12-27 break the all-completed streak honestly).
+  The streak broke at the graduated pin `65f8421e` (2026-12-29
+  23:44Z, four consecutive clean runs, the mode reading
+  `flaky_streak=0, status=clean`) - but console's remount-key fix
+  landed AFTER that pin was cut (console PR #26691, merged
+  2026-12-30T01:11Z), so the pinned build still carries the race and
+  the clean window is a timing reprieve, not a repair; the mode stays
+  the class's only detector until the pin bumps past `0e920dcf`.
   The root cause is console-side (a Rules-of-Hooks race in the pinned
   build's `node_status` unified-card path: `makeUnifiedEntry` mounts
   `UnifiedCard` past `UnifiedCardAdapter`, the only consumer of the
   registry-version remount key, while `main.tsx` registers the
   resource hooks in a background dynamic import) and this
-  repository's half is detection only. The workflow half - the
+  repository's half is detection only; console's half of the fix
+  landed 2026-12-30T01:11Z (PR #26691: both `makeUnifiedEntry`
+  implementations now key the lazy card on
+  `useDataHookRegistryVersion()`), so the remaining console-side
+  action for this repository is the pin bump past `0e920dcf` at the
+  next graduation or drift-driven bump. The workflow half - the
   `Check for masked-flaky green runs` step invoking the mode on the
   patrol's cron with the stable title `Workflow failure: render-smoke
   flaky streak behind green runs` - needs a workflows-permission lane;
