@@ -28,16 +28,29 @@ drift pins (`tests/funnel-guard-wiring-drift.test.mjs`) hold this paragraph
 to the wired state in both directions, so the job cannot silently disappear
 without this paragraph flipping back.
 
-**Current state: the funnel was re-seeded on 2026-12-30 with a fifth
-help-wanted generation (#1569, the #1494 option-A ruling again: the
-catalog keeps growing through the funnel rather than retiring it) -
-three absent CNCF projects (`cncf-velero`, `cncf-karpenter`,
-`cncf-victoriametrics`), each an open console-side outreach tracker
-(kubestellar/console#26707, one issue carrying all three tutorials
+**Current state: the fifth help-wanted generation graduated on
+2026-12-30, hours after its cards landed (the #1332/#1345 lifecycle
+again, the second same-generation-cycle in a row): the 2026-12-30
+re-seed (#1569, the #1494 option-A ruling: the catalog keeps growing
+through the funnel rather than retiring it) brought `cncf-velero`,
+`cncf-karpenter` and `cncf-victoriametrics` in as three absent CNCF
+projects each pointing at the open console-side outreach tracker
+kubestellar/console#26707 (one issue carrying all three tutorials
 after the console duplicate guard folded the siblings onto their
-shared manifest anchor) and a registry entry flagged per the #1108
-placeholder pattern - so the window measures a live selection again
-(`checked_count=3`). The fourth generation graduated 2026-12-29, the
+shared manifest anchor); console PR
+[#26719](https://github.com/kubestellar/console/pull/26719)
+merged at 15:05:19Z registering the `velero_backup`,
+`karpenter_status`, and `victoriametrics_status` card types and
+closing the tracker COMPLETED, so the graduation followed: the
+console pin bumped past the merge, the three presets'
+`_placeholder`/`_help_wanted` blocks dropped (with the velero and
+victoriametrics presets' `card_type` re-pointed at the types console
+actually registered - `velero_backup` and `victoriametrics_status`),
+the three registry entries flipped to `available` with the
+`help-wanted` tag removed and their `issueUrl`s kept as documented
+history (the #1121 scope note), and the three presets joined the
+render-smoke sample - the window is empty again
+(`checked_count=0`). The fourth generation graduated 2026-12-29, the
 same day its cards landed: the 2026-12-29 re-seed (#1494) brought
 `cncf-kubeedge` #1551, `cncf-argo-rollouts` #1552, `cncf-argo-events`
 #1553 into the funnel; console PR
@@ -174,12 +187,15 @@ REPOSITORY=kubestellar/console-marketplace   GH=gh scripts/startup_failure_patro
 Stale entries print one line each (`- registry entry `id` points at <url>,
 which is **closed** - the Contribute button for this entry dead-ends at a
 closed tracker`), under a header naming the repository and detection
-timestamp; a clean window prints nothing. Since the 2026-12-30
-fifth-generation re-seed (#1569) the expected output on `main` is
-`checked_count=3` with no stale lines - the three fifth-generation
-entries (`cncf-velero`, `cncf-karpenter`,
-`cncf-victoriametrics`) point at the open console-side tracker
-kubestellar/console#26707; between the fourth generation's graduation
+timestamp; a clean window prints nothing. Since the fifth generation
+graduated on 2026-12-30 (console PR #26719 merged 15:05Z, the
+graduation landing the same day) the expected output on `main` is
+nothing - `checked_count=0`, the three fifth-generation entries
+(`cncf-velero`, `cncf-karpenter`, `cncf-victoriametrics`) having
+graduated to `available` when their console-side cards landed and
+closed kubestellar/console#26707; between the 2026-12-30 re-seed
+(#1569) and that graduation the expected output was
+`checked_count=3` with no stale lines; between the fourth generation's graduation
 (2026-12-29) and this re-seed the expected output was nothing -
 `checked_count=0`, the three fourth-generation entries
 (`cncf-kubeedge`/#1551, `cncf-argo-rollouts`/#1552,

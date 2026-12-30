@@ -489,5 +489,17 @@
   "namespace_overview": {
     "title": "Namespace Overview",
     "description": "Pod and workload counts per namespace"
+  },
+  "velero_backup": {
+    "title": "Velero",
+    "description": "Velero backup CR status, completion timestamps, and BackupStorageLocation health."
+  },
+  "karpenter_status": {
+    "title": "Karpenter",
+    "description": "Karpenter NodePool readiness and NodeClaim lifecycle phase health."
+  },
+  "victoriametrics_status": {
+    "title": "VictoriaMetrics",
+    "description": "VictoriaMetrics VMSingle/VMCluster/VMAlert component health."
   }
 }

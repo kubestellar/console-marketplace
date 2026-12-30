@@ -5,7 +5,7 @@ copy of `kubestellar/console`'s `web/src/components/cards/` directory at the
 commit pinned in `.github/actions/checkout-console-pin/action.yml`:
 
 ```
-65f8421e475f25c6e1c5e4fb7450431e44c09348
+766b1be9575acc7bba450dc46e8cf0b92eeda5d5
 ```
 
 `expected.json` records what `scripts/validate_marketplace_lib/ts_parsing.py`'s

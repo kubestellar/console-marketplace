@@ -1,8 +1,6 @@
 {
   "format": "kc-card-preset-v1",
-  "card_type": "victoria_metrics_status",
+  "card_type": "victoriametrics_status",
   "title": "VictoriaMetrics",
-  "config": {},
-  "_placeholder": true,
-  "_help_wanted": "This card preset is a placeholder. See the associated GitHub issue for implementation instructions."
+  "config": {}
 }
