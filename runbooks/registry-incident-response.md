@@ -101,12 +101,16 @@ A non-zero exit or `errors` in the output confirms a live problem, not just a wa
 
 ## Rolling Back
 
-Prefer a `git revert` of the exact offending merge commit (it preserves history and is
-unambiguous about what's being undone, which matters since `registry.json` is hand-edited JSON;
+Prefer a `git revert` of the exact offending merge commit — it preserves history and is
+unambiguous about what's being undone, which matters since `registry.json` is hand-edited JSON,
 not generated. The revert command depends on the merge shape identified in triage step 2:
 without `-m 1`, `git revert` is fatal on every two-parent merge commit (`error: commit ...
 is a merge but no -m option was given`), and those merges are the majority of merges to
 `main` in this repository.
+
+Run only the revert form matching the shape identified in triage step 2, then the push
+and PR lines — pasting the whole block runs the plain form too, which is the exact
+fatal error above on a two-parent merge.
 
 ```bash
 git checkout -b rollback/registry-<date>
