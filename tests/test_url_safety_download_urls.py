@@ -107,7 +107,8 @@ class TestSubmissionDwellWindow:
         check_download_urls(str(base), results)
         assert any("404" in msg for _, msg in results.errors)
 
-    def test_sha_pinned_entry_never_uses_the_tree_arm(self, tmp_path):
+    def test_sha_pinned_entry_never_uses_the_tree_arm(
+            self, tmp_path, monkeypatch):
         """The dwell window belongs to `main`-tracking entries only: a
         SHA-pinned URL always takes the network walk (the pinned bytes
         are the installable surface, not the tree's)."""
