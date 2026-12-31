@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -277,7 +278,15 @@ class TestStalenessIntegration:
         assert any("days old" in msg for _, msg in results.warnings)
 
     def test_recent_timestamp_ok_without_pin_info(self, tmp_path):
-        base = self._base(tmp_path, "2026-12-01T00:00:00Z")
+        # "Recent" must be computed from now, not a hard-coded calendar
+        # date: the founding fixture (2026-12-01) crossed the 30-day
+        # staleness threshold on 2026-12-31 and reddened the suite on a
+        # clean tree (a wall-clock time bomb, not a code change). Three
+        # days old is unambiguously inside the window for any runner
+        # clock skew.
+        recent = (datetime.now(timezone.utc)
+                  - timedelta(days=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        base = self._base(tmp_path, recent)
         results = Results()
         check_registry_staleness(base, results)
         assert not results.warnings
