@@ -35,21 +35,65 @@ case "$unvalidated_window_hours" in
     exit 1
     ;;
 esac
+# The fetch slack (issue #1592, the console-kb #4536/#4537 fix
+# shape): the class's `failure` conclusion only arrives at MERGE
+# time (the flip) while the server-side `created=` filter keys on
+# PUSH time, and GitHub's runs endpoint ignores a server-side
+# `updated=` filter (verified live in the kb investigation), so a
+# fork PR waiting more than the window between push and merge is
+# invisible to every patrol without a wider fetch: the patrols
+# that covered its creation ran before the flip (the runs were
+# not yet `failure`), and the patrols after the flip have already
+# scrolled its push out of the `created=` bound. The observed
+# worst gap is 71.1h (this repository's PR #1527); 96h sits above
+# it plus slack. Deliberately independent of
+# UNVALIDATED_WINDOW_HOURS: the fetch bound widens with observed
+# merge latency while the window itself stays the patrol cadence.
+# The REAL window is restored client-side on each row's
+# `updated_at` (the flip instant, merge time to the second for the
+# zero-job class) right after the fetch below, so the mode's
+# semantics stay "merged within the window".
+unvalidated_fetch_window_hours="${UNVALIDATED_FETCH_WINDOW_HOURS:-96}"
+case "$unvalidated_fetch_window_hours" in
+  ''|*[!0-9]*)
+    echo "startup_failure_patrol.sh: UNVALIDATED_FETCH_WINDOW_HOURS must be a positive integer (got '${unvalidated_fetch_window_hours}')" >&2
+    exit 1
+    ;;
+esac
+# The fetch bound: the real window pushed back by the fetch slack,
+# floored at the window itself (a window-hours override larger
+# than the slack needs no push-back at all, so the fetch never
+# sits inside the real window).
+if [ "$unvalidated_fetch_window_hours" -gt "$unvalidated_window_hours" ]; then
+  unvalidated_fetch_hours="$unvalidated_fetch_window_hours"
+else
+  unvalidated_fetch_hours="$unvalidated_window_hours"
+fi
+# The real window's lower bound in epoch seconds (the client-side
+# re-key's cutoff) and its upper bound (the mode's clock, pinned
+# by NOW when set so a test can pin the window exactly - the same
+# NOW anchoring the other window modes carry, so the fetch bound
+# and the client-side cutoff always read ONE clock).
+unvalidated_now_epoch="$(date -u -d "${NOW:-now}" '+%s')"
+unvalidated_cutoff_epoch=$((unvalidated_now_epoch - unvalidated_window_hours * 3600))
+unvalidated_fetch_since_epoch=$((unvalidated_now_epoch - unvalidated_fetch_hours * 3600))
 gh_bin="${GH:-gh}"
-unvalidated_since="$(date -u -d "${unvalidated_window_hours} hours ago" '+%Y-%m-%dT%H:%M:%SZ')"
+unvalidated_since="$(date -u -d "@${unvalidated_fetch_since_epoch}" '+%Y-%m-%dT%H:%M:%SZ')"
 # Stage 1: the candidates page - `pull_request` runs concluded
-# `failure` created inside the window, projected to
-# `id<TAB>head_branch<TAB>head_repo<TAB>head_sha` TSV lines (the
-# head columns are issue #1361's classifier inputs: the class is
-# defined on the runs at the PR's head, so each candidate row
-# must carry the sha it ran at and the head repository the fork
-# recovery needs). The window is bounded server-side
-# (`created=<since>..*`) so a young failure cannot enter it
-# client-side. A failed query is fatal: a dead query must never
-# read as a clean window. gh's stderr goes to a scratch file,
-# NOT into the captured rows, because gh can exit 0 while warning
-# on stderr and merging the streams would make the captured value
-# multi-line.
+# `failure` created inside the FETCH window (the real window pushed
+# back by the fetch slack, issue #1592), projected to
+# `id<TAB>head_branch<TAB>head_repo<TAB>head_sha<TAB>updated_at`
+# TSV lines (the head columns are issue #1361's classifier inputs:
+# the class is defined on the runs at the PR's head, so each
+# candidate row must carry the sha it ran at and the head
+# repository the fork recovery needs; `updated_at` is the flip
+# instant the client-side window re-key below reads). The fetch is
+# bounded server-side (`created=<since>..*`) so a young failure
+# cannot enter it client-side. A failed query is fatal: a dead
+# query must never read as a clean window. gh's stderr goes to a
+# scratch file, NOT into the captured rows, because gh can exit 0
+# while warning on stderr and merging the streams would make the
+# captured value multi-line.
 gh_stderr="$(mktemp)"
 trap 'rm -f "$gh_stderr"' EXIT
 candidate_rows=""
@@ -58,8 +102,8 @@ while [ "$page" -le 10 ]; do
   page_ids=""
   if ! page_ids="$("$gh_bin" api \
     "repos/${REPOSITORY}/actions/runs?status=failure&event=pull_request&created=${unvalidated_since}..*&per_page=100&page=${page}" \
-    --jq '.workflow_runs[] | [(.id | tostring), (.head_branch // ""), (.head_repository.full_name // ""), (.head_sha // "")] | @tsv' 2>"$gh_stderr")"; then
-    echo "startup_failure_patrol.sh: merged-fork-unvalidated-count: gh api failed for repo=${REPOSITORY} status=failure event=pull_request window=${unvalidated_since}..* (page ${page}): $(cat "$gh_stderr")" >&2
+    --jq '.workflow_runs[] | [(.id | tostring), (.head_branch // ""), (.head_repository.full_name // ""), (.head_sha // ""), (.updated_at // "")] | @tsv' 2>"$gh_stderr")"; then
+    echo "startup_failure_patrol.sh: merged-fork-unvalidated-count: gh api failed for repo=${REPOSITORY} status=failure event=pull_request fetch_window=${unvalidated_since}..* (page ${page}): $(cat "$gh_stderr")" >&2
     exit 1
   fi
   # gh warned but succeeded: keep the warning visible in the job log
@@ -80,11 +124,50 @@ while [ "$page" -le 10 ]; do
     break
   fi
   if [ "$page" -ge 10 ]; then
-    echo "startup_failure_patrol.sh: merged-fork-unvalidated-count: candidate page cap (10) exhausted for repo=${REPOSITORY} window=${unvalidated_since}..*; refusing to report a partial count" >&2
+    echo "startup_failure_patrol.sh: merged-fork-unvalidated-count: candidate page cap (10) exhausted for repo=${REPOSITORY} fetch_window=${unvalidated_since}..*; refusing to report a partial count" >&2
     exit 1
   fi
   page=$((page + 1))
 done
+# Stage 1.5 (issue #1592): restore the REAL window client-side on
+# each row's `updated_at` (the flip-to-`failure` instant, which for
+# the zero-job class is the merge time to the second). The
+# server-side `created=` bound is the FETCH bound, wider than the
+# real window only because the endpoint has no `updated=` filter,
+# so this client-side filter is what restores the mode's own
+# semantics - "merged within the window", not "pushed within the
+# window". A row whose `updated_at` is missing or unparsable is
+# KEPT, not dropped: a row the wider fetch surfaced with no
+# parseable flip time cannot be shown to be in or out of the
+# window, and a dropped row would read as a clean window (the same
+# polarity the class's unresolved-PR-resolution path carries: an
+# unknown never excludes).
+filtered_candidate_rows=""
+while IFS= read -r cand_row; do
+  [ -z "$cand_row" ] && continue
+  cand_updated_at="${cand_row##*$'\t'}"
+  if [ -z "$cand_updated_at" ] || [ "$cand_updated_at" = "$cand_row" ]; then
+    # No updated_at column at all (a malformed row): keep it, the
+    # unknown-never-excludes polarity.
+    filtered_candidate_rows="${filtered_candidate_rows}${cand_row}"$'\n'
+    continue
+  fi
+  if ! cand_updated_epoch="$(date -u -d "$cand_updated_at" '+%s' 2>/dev/null)"; then
+    # Unparsable flip time: keep it (an unknown never excludes).
+    filtered_candidate_rows="${filtered_candidate_rows}${cand_row}"$'\n'
+    continue
+  fi
+  if [ "$cand_updated_epoch" -lt "$unvalidated_cutoff_epoch" ] || [ "$cand_updated_epoch" -gt "$unvalidated_now_epoch" ]; then
+    # The flip sits outside the real window (before the cutoff or
+    # after the mode's clock): the wider fetch must not widen the
+    # count.
+    continue
+  fi
+  filtered_candidate_rows="${filtered_candidate_rows}${cand_row}"$'\n'
+done <<EOF8
+$candidate_rows
+EOF8
+candidate_rows="$filtered_candidate_rows"
 # Stage 2: classify each candidate by its jobs count - the zero-job
 # signature. One jobs query per candidate (per_page=1,
 # total_count projection): the candidate page is bounded by the
@@ -121,7 +204,12 @@ done
 # the whole window; here it could only hide one exclusion, and
 # the class's detection polarity is to count).
 unvalidated_count=0
-while IFS=$'\t' read -r run_id run_head_branch run_head_repo run_head_sha; do
+# shellcheck disable=SC2034  # run_updated_at is consumed positionally:
+# the stage-1.5 window re-key already read each row's flip instant
+# (issue #1592), so the stage-2/3 walk no longer uses the column -
+# but the read must still name it or the TSV's fifth field would
+# shift into run_head_sha's slot.
+while IFS=$'\t' read -r run_id run_head_branch run_head_repo run_head_sha run_updated_at; do
   [ -z "$run_id" ] && continue
   jobs_count=""
   if ! jobs_count="$("$gh_bin" api \
