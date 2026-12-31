@@ -39,9 +39,13 @@ action="$(validate_action_leg LIVENESS_ACTION "$LIVENESS_ACTION_VOCABULARY")"
 if [ "$action" = "query_error" ]; then
   level='error'
 fi
+# One batched escape for the whole record (issue #1588): the three
+# escaped legs paid a python3 fork each; the order is the printf's
+# field order, level/status excepted as before.
+mapfile -t esc < <(json_escape_batch "$LATE_COUNT" "$action" "$REPOSITORY")
 printf 'SCHEDULED_LIVENESS_SUMMARY: {"level":"%s","status":"%s","late_count":"%s","action":"%s","repository":"%s"}\n' \
-  "$level" "$status" "$(json_escape "$LATE_COUNT")" \
-  "$(json_escape "$action")" "$(json_escape "$REPOSITORY")"
+  "$level" "$status" "${esc[0]}" \
+  "${esc[1]}" "${esc[2]}"
 summary_table="## Scheduled Workflow Liveness
 
 | Metric | Value |

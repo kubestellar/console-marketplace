@@ -78,10 +78,14 @@ action="$(validate_action_leg FUNNEL_ACTION "$FUNNEL_ACTION_VOCABULARY")"
 if [ "$action" = "query_error" ]; then
   level='error'
 fi
+# One batched escape for the whole record (issue #1588): the four
+# escaped legs paid a python3 fork each; the order is the printf's
+# field order, level/status excepted as before.
+mapfile -t esc < <(json_escape_batch "$STALE_COUNT" "$checked_count" "$action" "$REPOSITORY")
 printf 'FUNNEL_SUMMARY: {"level":"%s","status":"%s","stale_count":"%s","checked_count":"%s","action":"%s","repository":"%s"}\n' \
-  "$level" "$status" "$(json_escape "$STALE_COUNT")" \
-  "$(json_escape "$checked_count")" \
-  "$(json_escape "$action")" "$(json_escape "$REPOSITORY")"
+  "$level" "${status}" "${esc[0]}" \
+  "${esc[1]}" \
+  "${esc[2]}" "${esc[3]}"
 summary_table="## Marketplace Contribute Funnel
 
 | Metric | Value |

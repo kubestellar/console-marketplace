@@ -484,6 +484,24 @@ json_escape() {
   printf '%s' "$1" | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read())[1:-1])'
 }
 
+# json_escape_batch <string>... - render every argument as a JSON string
+# literal body, one per line on stdout (issue #1588): the summary records
+# interpolate 2-13 escaped legs per printf, and a python3 fork per leg
+# made the record's cost linear in interpreter startups, not in escaping
+# work - 1731 spawns across the regression suite, 62% of its runtime,
+# the same one-fork-per-element class issue #1481 fixed for the row
+# loops. One process escapes the whole record's legs here. Output is
+# line-split at the call site (mapfile), which is safe for every input
+# json_escape accepts: json.dumps maps a raw newline to the two
+# characters \n, so an escaped body never contains a newline. Callers
+# read the lines back with `mapfile -t legs < <(json_escape_batch ...)`
+# and interpolate "${legs[i]}"; an argument count mismatch (the shell
+# died mid-print, say) leaves the array short, and the printf then
+# renders an empty field rather than an unescaped one.
+json_escape_batch() {
+  python3 -c 'import json,sys; print("\n".join(json.dumps(a)[1:-1] for a in sys.argv[1:]))' "$@"
+}
+
 # md_escape_field <string> - render <string> as inert markdown table-cell
 # content (the rule homebrew-tap#836 established after the same patrol
 # there was found to interpolate unescaped fields). The patrol body

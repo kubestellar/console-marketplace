@@ -277,20 +277,36 @@ action="$(validate_action_leg PATROL_ACTION "$PATROL_ACTION_VOCABULARY")"
 if [ "$action" = "query_error" ]; then
   level='error'
 fi
+# One batched escape for the whole record (issue #1588): the record's
+# thirteen escaped legs paid a python3 fork each, and every suite
+# invocation of this mode spent ~1.2s on interpreter startups for
+# ~0.1s of escaping work. Order here is the printf's field order
+# below, level/status excepted (they come from the vocabularies and
+# never pass through json_escape - the pre-batch shape kept them raw
+# and the record lines are pinned byte-for-byte, so this preserves
+# exactly that).
+mapfile -t esc < <(json_escape_batch \
+  "$RUN_COUNT" \
+  "$stuck_status" "$stuck_run_count" "$stuck_action" \
+  "$unvalidated_status" "$unvalidated_run_count" "$unvalidated_action" \
+  "$event_caller_status" "$event_caller_run_count" "$event_caller_action" \
+  "$stuck_inprogress_status" "$stuck_inprogress_run_count" "$stuck_inprogress_action" \
+  "$flaky_render_smoke_status" "$flaky_render_smoke_streak" "$flaky_render_smoke_action" \
+  "$lookback_hours" "$action" "$REPOSITORY")
 printf 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"%s","status":"%s","run_count":"%s","stuck_status":"%s","stuck_run_count":"%s","stuck_action":"%s","unvalidated_status":"%s","unvalidated_run_count":"%s","unvalidated_action":"%s","event_caller_status":"%s","event_caller_run_count":"%s","event_caller_action":"%s","stuck_inprogress_status":"%s","stuck_inprogress_run_count":"%s","stuck_inprogress_action":"%s","flaky_render_smoke_status":"%s","flaky_render_smoke_streak":"%s","flaky_render_smoke_action":"%s","lookback_hours":"%s","action":"%s","repository":"%s"}\n' \
-  "$level" "$status" "$(json_escape "$RUN_COUNT")" \
-  "$(json_escape "$stuck_status")" "$(json_escape "$stuck_run_count")" \
-  "$(json_escape "$stuck_action")" \
-  "$(json_escape "$unvalidated_status")" "$(json_escape "$unvalidated_run_count")" \
-  "$(json_escape "$unvalidated_action")" \
-  "$(json_escape "$event_caller_status")" "$(json_escape "$event_caller_run_count")" \
-  "$(json_escape "$event_caller_action")" \
-  "$(json_escape "$stuck_inprogress_status")" "$(json_escape "$stuck_inprogress_run_count")" \
-  "$(json_escape "$stuck_inprogress_action")" \
-  "$(json_escape "$flaky_render_smoke_status")" "$(json_escape "$flaky_render_smoke_streak")" \
-  "$(json_escape "$flaky_render_smoke_action")" \
-  "$(json_escape "$lookback_hours")" "$(json_escape "$action")" \
-  "$(json_escape "$REPOSITORY")"
+  "$level" "$status" "${esc[0]}" \
+  "${esc[1]}" "${esc[2]}" \
+  "${esc[3]}" \
+  "${esc[4]}" "${esc[5]}" \
+  "${esc[6]}" \
+  "${esc[7]}" "${esc[8]}" \
+  "${esc[9]}" \
+  "${esc[10]}" "${esc[11]}" \
+  "${esc[12]}" \
+  "${esc[13]}" "${esc[14]}" \
+  "${esc[15]}" \
+  "${esc[16]}" "${esc[17]}" \
+  "${esc[18]}"
 summary_table="## Startup Failure Patrol
 
 | Metric | Value |
