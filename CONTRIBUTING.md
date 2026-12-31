@@ -228,8 +228,8 @@ pin = "$SHA"
 for section in ('items', 'presets'):
     for entry in registry.get(section, []):
         entry['downloadUrl'] = re.sub(
-            r'(raw\\.githubusercontent\\.com/kubestellar/console-marketplace/)[^/]+',
-            r'\\g<1>' + pin, entry['downloadUrl'])
+            r'(raw\.githubusercontent\.com/kubestellar/console-marketplace/)[^/]+',
+            r'\g<1>' + pin, entry['downloadUrl'])
         path = entry['downloadUrl'].split('/console-marketplace/')[1].split('/', 1)[1]
         import hashlib
         entry['sha256'] = hashlib.sha256(open(path, 'rb').read()).hexdigest()
@@ -239,6 +239,17 @@ json.dump(registry, open('registry.json', 'w'), indent=2)
 PY
 git add registry.json && git commit -m "chore: re-pin registry downloadUrls"
 ```
+
+The heredoc is **unquoted** (`<<PY`, not `<<'PY'`) so the shell expands
+`$SHA` into the Python source; that same expansion passes single-quoted
+Python string literals through byte-for-byte, so the regex and its
+replacement carry single backslashes. The double-backslash form
+(`raw\\.githubusercontent\\.com`, `\\g<1>`) is a different, silent bug: it
+matches a literal backslash that no `downloadUrl` contains, so the loop
+rewrites zero entries and the step commits a `registry.json` whose only
+change is the `updatedAt` timestamp (issue #1597). `tests/contributing-repin-snippet-drift.test.mjs`
+runs the snippet's rewrite against a fixture entry so the escaping cannot
+regress.
 
 The single-SHA invariant (`tests/test_registry_single_sha_invariant.py`) requires all SHA-pinned entries to share one SHA, so re-pin every entry in the same commit, never a subset. The snippet above also refreshes every entry's `sha256` alongside the pin, because the integrity gate (`check_registry_sha256`) fails when a content edit lands without its hash — run the re-pin after every content change, not only URL changes.
 
