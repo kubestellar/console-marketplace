@@ -204,6 +204,11 @@ candidate_rows="$filtered_candidate_rows"
 # the whole window; here it could only hide one exclusion, and
 # the class's detection polarity is to count).
 unvalidated_count=0
+# shellcheck disable=SC2034  # run_updated_at is consumed positionally:
+# the stage-1.5 window re-key already read each row's flip instant
+# (issue #1592), so the stage-2/3 walk no longer uses the column -
+# but the read must still name it or the TSV's fifth field would
+# shift into run_head_sha's slot.
 while IFS=$'\t' read -r run_id run_head_branch run_head_repo run_head_sha run_updated_at; do
   [ -z "$run_id" ] && continue
   jobs_count=""
