@@ -30,22 +30,27 @@ instead of shipping a help-wanted banner over a working card.
 from __future__ import annotations
 
 import json
-import os
 
-from tests.repo_paths import CARD_PRESETS, PRESETS, REPO_ROOT, load_registry
-
-_SNAPSHOT_DIR = os.path.join(
-    os.path.dirname(__file__), "fixtures", "console_registry_snapshot"
+from tests.repo_paths import (
+    CARD_PRESETS,
+    PRESETS,
+    load_registry,
+    snapshot_console_types,
 )
 
 
 def _snapshot_console_types() -> set[str]:
-    """Union of the three registry sources in the golden snapshot."""
-    with open(os.path.join(_SNAPSHOT_DIR, "expected.json")) as f:
-        expected = json.load(f)
-    return set(expected["parse_card_registry"]) \
-        | set(expected["parse_card_descriptors"]) \
-        | set(expected["parse_sub_registry_categories"])
+    """Console's registered card types at the pin, gate-shaped.
+
+    Delegates to :func:`tests.repo_paths.snapshot_console_types`: the
+    manifest-first union the quality gate itself classifies against.
+    The regex union this used to compute classified the 19
+    ``makeUnifiedEntry``-registered types (``node_status``,
+    ``replicaset_status``...) as console-unregistered, so a preset for
+    one of them could keep a ``_placeholder: true`` banner or a
+    ``help-wanted`` registry status while the gate rendered its card.
+    """
+    return snapshot_console_types()
 
 
 def _preset_files() -> list:

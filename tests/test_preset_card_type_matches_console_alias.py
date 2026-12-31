@@ -34,22 +34,19 @@ the card_type fix below makes fire for both presets.
 from __future__ import annotations
 
 import json
-import os
 
-from tests.repo_paths import REPO_ROOT, load_registry
-
-_SNAPSHOT_DIR = os.path.join(
-    os.path.dirname(__file__), "fixtures", "console_registry_snapshot"
-)
+from tests.repo_paths import REPO_ROOT, load_registry, snapshot_console_types
 
 
 def _snapshot_console_types() -> set[str]:
-    """Union of the three registry sources in the golden snapshot."""
-    with open(os.path.join(_SNAPSHOT_DIR, "expected.json")) as f:
-        expected = json.load(f)
-    return set(expected["parse_card_registry"]) \
-        | set(expected["parse_card_descriptors"]) \
-        | set(expected["parse_sub_registry_categories"])
+    """Console's registered card types at the pin, gate-shaped.
+
+    Delegates to :func:`tests.repo_paths.snapshot_console_types`: the
+    manifest-first union the quality gate itself classifies against, so
+    an aliased preset's console-registered id resolves here exactly when
+    the gate's ``check_card_type_existence`` resolves it.
+    """
+    return snapshot_console_types()
 
 
 # registry id -> (preset path, card_type console registers, locale title)

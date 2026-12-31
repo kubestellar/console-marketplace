@@ -430,10 +430,12 @@ console card/hook/locale contract:
    to that SHA.
 3. Regenerate the golden snapshot so `tests/test_ts_parsing_golden.py` keeps
    pinning `ts_parsing.py` against the source CI actually checks out: copy
-   console's `web/src/components/cards/cardRegistry*.ts` and
-   `cardDescriptors.registry.ts` over
+   console's `web/src/components/cards/cardRegistry*.ts`,
+   `cardDescriptors.registry.ts`, and `card-registry-manifest.json` over
    `tests/fixtures/console_registry_snapshot/web/src/components/cards/`, rerun
-   the parser to rewrite `expected.json`, and update the SHA in the snapshot
+   the parser to rewrite `expected.json` (its `manifest_card_types` key records
+   the manifest the classification tests prefer, the same contract the quality
+   gate reads first), and update the SHA in the snapshot
    README's code block. The exact commands are in
    `tests/fixtures/console_registry_snapshot/README.md` § Regenerating.
 4. Regenerate the tsconfig snapshot so

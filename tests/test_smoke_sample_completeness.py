@@ -50,7 +50,6 @@ shape the card-preset arms landed with.
 from __future__ import annotations
 
 import json
-import os
 
 from tests.repo_paths import (
     CARD_PRESETS,
@@ -59,11 +58,9 @@ from tests.repo_paths import (
     REPO_ROOT,
     THEMES,
     load_registry,
+    snapshot_console_types,
 )
 
-_SNAPSHOT_DIR = os.path.join(
-    os.path.dirname(__file__), "fixtures", "console_registry_snapshot"
-)
 _SAMPLE_PATH = REPO_ROOT / "e2e" / "console-render-smoke" / "smoke-sample.json"
 
 # The two files every failure message names (homebrew-tap#816 error
@@ -154,12 +151,16 @@ BASELINE_SAMPLED_IDS = frozenset({
 
 
 def _snapshot_console_types() -> set[str]:
-    """Union of the three registry sources in the golden snapshot."""
-    with open(os.path.join(_SNAPSHOT_DIR, "expected.json")) as f:
-        expected = json.load(f)
-    return set(expected["parse_card_registry"]) \
-        | set(expected["parse_card_descriptors"]) \
-        | set(expected["parse_sub_registry_categories"])
+    """Console's registered card types at the pin, gate-shaped.
+
+    Delegates to :func:`tests.repo_paths.snapshot_console_types`: the
+    manifest-first union the quality gate itself classifies against, so
+    this ratchet's renderable set cannot disagree with the gate's
+    verdict on a preset (the regex union alone classified the 19
+    ``makeUnifiedEntry``-registered types, ``node_status`` among them,
+    as console-unregistered while the gate rendered them).
+    """
+    return snapshot_console_types()
 
 
 def _sampled_card_preset_ids() -> set[str]:
