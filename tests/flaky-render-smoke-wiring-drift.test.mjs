@@ -484,3 +484,109 @@ test('the walk bound cannot exceed the per_page ceiling silently', () => {
     'the walk must keep its over-100 FLAKY_RUNS_TO_READ refusal: the Actions runs endpoint clamps per_page at 100, and a larger bound silently walks only the newest 100 runs - an under-walk that reads as a shorter (or clean) streak',
   );
 });
+
+// ── The pin-truth arm (issue #1598): the pinned-build claim must
+// match the tree's actual console pin ──
+// The graduation commit fd36285 bumped the console pin past the
+// console-side fix (0e920dcf) while updating the funnel section of
+// the same runbook file, and every surface documenting the
+// masked-flaky class kept stating the pinned build still carried
+// the race - so the Recovery section's close discipline ("close
+// only on a clean reading from a pin that carries the fix") was
+// unusable as written: the doc's own claim contradicted the tree,
+// and a responder following it would treat a repaired build as
+// still-lucky timing. The wiring pins above key on caveat
+// sentences, not on the pin's relation to the named fix commit, so
+// none of them could catch the flip.
+//
+// The truth source is TREE-DERIVED, not doc-sourced: the golden
+// snapshot at tests/fixtures/console_registry_snapshot/ is a
+// verbatim copy of console's web/src/components/cards/ at the pin
+// (its README records the same SHA the composite action's ref:
+// carries, and tests/test_console_pin_consistency.py binds the two
+// together), so whether the PINNED BUILD carries the remount-key
+// fix is answerable offline by reading the snapshot for the fix's
+// marker (useDataHookRegistryVersion, the hook
+// makeUnifiedEntry must subscribe to per the root-cause paragraph).
+// While the snapshot carries the fix marker, no masked-flaky
+// surface may claim the pinned build still carries the race or
+// that a future pin bump is what retires it; the day a deliberate
+// rollback pins a pre-fix console commit again, the snapshot loses
+// the marker, this arm goes quiet, and the surfaces are free to
+// re-state the caveat - the both-directions shape this family's
+// pins always carry.
+const pinAction = readFileSync(
+  new URL('../.github/actions/checkout-console-pin/action.yml', import.meta.url),
+  'utf8',
+);
+const pinMatch = pinAction.match(/ref:\s*([0-9a-f]{40})/);
+assert.ok(
+  pinMatch,
+  'the checkout-console-pin composite action must carry a 40-hex ref: to derive the live console pin from',
+);
+const currentPin = pinMatch[1];
+
+const pinnedCardRegistry = readFileSync(
+  new URL('../tests/fixtures/console_registry_snapshot/web/src/components/cards/cardRegistry.core.ts', import.meta.url),
+  'utf8',
+);
+const pinnedBuildCarriesFix = /useDataHookRegistryVersion/.test(pinnedCardRegistry);
+
+test('the masked-flaky surfaces agree with the pinned build the tree actually carries', () => {
+  const section = maskedFlakySection();
+  assert.ok(section, 'the masked-flaky section must exist');
+  if (pinnedBuildCarriesFix) {
+    // The pinned build carries the remount-key fix: no surface may
+    // still claim the pinned build carries the race.
+    assert.doesNotMatch(
+      section.replace(/\s+/g, ' '),
+      /pinned build still carries the race/,
+      'the golden snapshot at the current console pin carries the remount-key fix (useDataHookRegistryVersion in cardRegistry.core.ts), so the masked-flaky section must not claim the pinned build still carries the race: a responder applying the close discipline reads this claim as the tree\'s state and treats a repaired build as timing (issue #1598)',
+    );
+    assert.doesNotMatch(
+      section.replace(/\s+/g, ' '),
+      /a returning streak is expected until the pin moves past/,
+      'while the pinned build carries the fix, the section must not say a returning streak is expected until the pin moves past the fix commit: the expectation it names can no longer occur on the current pin',
+    );
+    const sloNote = slo
+      .split('## Reviewing These SLOs', 2)[0]
+      .split('- **SLO 33', 2)[1];
+    assert.ok(sloNote, 'the SLO 33 status note must exist');
+    assert.doesNotMatch(
+      sloNote.replace(/\s+/g, ' '),
+      /pinned build still carries the race/,
+      'the SLO 33 note must not claim the pinned build still carries the race while the golden snapshot at the pin carries the fix (issue #1598)',
+    );
+    assert.doesNotMatch(
+      sloNote.replace(/\s+/g, ' '),
+      /until the pin bumps past `0e920dcf`/,
+      'the SLO 33 note must not say the mode stays the only detector until the pin bumps past the fix commit while the pinned build already carries the fix',
+    );
+    const readmeRow = readme
+      .split('\n')
+      .find((line) => line.startsWith('| A green `console-render-smoke.yml` run keeps passing'));
+    assert.ok(readmeRow, 'the README masked-flaky row must exist');
+    assert.doesNotMatch(
+      readmeRow,
+      /pinned build still carries the race/,
+      'the README row must not claim the pinned build still carries the race while the golden snapshot at the pin carries the fix (issue #1598)',
+    );
+  }
+});
+
+test('the reprieve-ended paragraph names the pin the tree actually carries', () => {
+  // The truth anchor: whatever SHA the reprieve-ended paragraph
+  // names as the current pin must be the SHA in the composite
+  // action's ref:, so a future pin bump that leaves the paragraph
+  // behind fails here (the #1598 class one bump later).
+  const section = maskedFlakySection();
+  assert.ok(section, 'the masked-flaky section must exist');
+  const namedPin = section.match(/pin is now `([0-9a-f]{7,40})`|`([0-9a-f]{40})`, 33 commits past/);
+  const cited = (namedPin && (namedPin[1] || namedPin[2])) || null;
+  if (cited) {
+    assert.ok(
+      currentPin.startsWith(cited.slice(0, Math.min(cited.length, 40))),
+      `the masked-flaky section cites pin ${cited} but the composite action\'s ref: is ${currentPin}: flip the paragraph with the next pin bump (the #1598 class, one bump later)`,
+    );
+  }
+});

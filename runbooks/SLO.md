@@ -646,11 +646,18 @@ aspirational, already-healthy state:
   PR-leg runs of 2026-12-27 break the all-completed streak honestly).
   The streak broke at the graduated pin `65f8421e` (2026-12-29
   23:44Z, four consecutive clean runs, the mode reading
-  `flaky_streak=0, status=clean`) - but console's remount-key fix
+  `flaky_streak=0, status=clean`) - and that clean window was a
+  timing reprieve, not a repair: console's remount-key fix
   landed AFTER that pin was cut (console PR #26691, merged
-  2026-12-30T01:11Z), so the pinned build still carries the race and
-  the clean window is a timing reprieve, not a repair; the mode stays
-  the class's only detector until the pin bumps past `0e920dcf`.
+  2026-12-30T01:11Z), so the `65f8421e` build still carried the
+  race. The reprieve ended at the next bump: the pin is now
+  `766b1be9` (fd36285, 2026-12-30, 33 commits past `0e920dcf`),
+  and the pinned build carries the fix, so a clean reading today
+  is repair, not timing, and a returning streak on the current
+  pin is a new defect in a fixed build (issue #1598's correction;
+  the pin-truth drift arm in
+  `tests/flaky-render-smoke-wiring-drift.test.mjs` holds this
+  note to the tree's actual `ref:`).
   The root cause is console-side (a Rules-of-Hooks race in the pinned
   build's `node_status` unified-card path: `makeUnifiedEntry` mounts
   `UnifiedCard` past `UnifiedCardAdapter`, the only consumer of the
@@ -659,9 +666,9 @@ aspirational, already-healthy state:
   repository's half is detection only; console's half of the fix
   landed 2026-12-30T01:11Z (PR #26691: both `makeUnifiedEntry`
   implementations now key the lazy card on
-  `useDataHookRegistryVersion()`), so the remaining console-side
-  action for this repository is the pin bump past `0e920dcf` at the
-  next graduation or drift-driven bump. The workflow half landed
+  `useDataHookRegistryVersion()`), and the pin bump past
+  `0e920dcf` landed with it, so no console-side action remains
+  for the recorded instance. The workflow half landed
   with issue #1566: the `Check for masked-flaky green runs` step
   invokes the mode on the patrol's cron with the stable title
   `Workflow failure: render-smoke flaky streak behind green runs`,

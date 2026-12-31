@@ -1559,27 +1559,45 @@ determinism before any repository change. The first four runs of the
 graduated pin `65f8421e` (PR #1563, 2026-12-29T23:44Z: three PR-leg
 runs 18:17Z/22:29Z/22:46Z and the merge push) all read
 `tests_flaky: 0`, and the mode reads `flaky_streak=0, status=clean`
-as of 2026-12-30. **The clean window is a timing reprieve, not a
-fix, and this is the load-bearing caveat:** console's
+as of 2026-12-30. **That clean window WAS a timing reprieve, not a
+fix - the load-bearing caveat of its day:** console's
 registry-version remount-key fix (console PR
 [#26691](https://github.com/kubestellar/console/pull/26691), merged
 2026-12-30T01:11Z as `0e920dcf`) landed AFTER the graduated pin was
-cut (11:04Z Dec 29), so the pinned `65f8421e` build still mounts
+cut (11:04Z Dec 29), so the pinned `65f8421e` build still mounted
 `LazyUnifiedCard` directly from `makeUnifiedEntry` (verified by
 reading `cardRegistry.core.ts` at that SHA) and the hook-order race
-is still live in every render-smoke run this repository makes - the
+was still live in every render-smoke run this repository made - the
 same chunk-load timing that produced 28 consecutive first-attempt
-failures can reproduce them without any repository-side change,
-exactly as it did on 2026-12-23. The streak reads zero today because
-the pin bump (and with it a different build: the #25883
+failures could reproduce them without any repository-side change,
+exactly as it did on 2026-12-23. The streak read zero on that pin
+because the bump (and with it a different build: the #25883
 `UNIFIED_ENTRY_CONFIGS` split landed between the pins, changing
-chunk layout) shifted the timing, not because the race is gone; the
-mode and the landed `Check for masked-flaky green runs` patrol step
-(issue #1566, the same wiring the Status paragraph below records)
-are the class's detector pair - the daily cron files or comments on
-the streak's tracker on its own, and the manual check below is the
-between-runs backstop. The next pin bump past `0e920dcf` is
-the change that retires the race itself.
+chunk layout) shifted the timing, not because the race was gone.
+
+**The reprieve ended when the pin passed the fix (issue #1598's
+correction):** the pin now sits PAST `0e920dcf` - the fifth
+help-wanted graduation (fd36285, 2026-12-30 12:08 EST) bumped
+`.github/actions/checkout-console-pin/action.yml` `65f8421e` ->
+`766b1be9`, which `gh api repos/kubestellar/console/compare/0e920dcf...766b1be9`
+resolves as `ahead_by=33, behind_by=0`, and `cardRegistry.core.ts`
+at `766b1be9` carries the fix (`useDataHookRegistryVersion`
+imported; `makeUnifiedEntry` keys the lazy card on
+`unified-${cardType}-rv${registryVersion}`; zero occurrences at
+`65f8421e`). The pinned build no longer carries the race, so a
+clean reading today is repair, not timing, and a RETURNING streak on
+the current pin is a new defect in a fixed build - triage it as a
+fresh root cause (the recorded instance's chunk-load mechanism
+cannot recur through `makeUnifiedEntry` anymore), not as this
+recorded instance coming back. The mode and the landed `Check for
+masked-flaky green runs` patrol step (issue #1566, the same wiring
+the Status paragraph below records) remain the class's detector
+pair - the daily cron files or comments on the streak's tracker on
+its own, and the manual check below is the between-runs backstop.
+The pin-truth drift arm in
+`tests/flaky-render-smoke-wiring-drift.test.mjs` holds this
+paragraph to the tree's actual `ref:`, so the next pin bump cannot
+leave a stale pre-fix claim here again.
 
 **Root cause (console-side, outside this repository's tree):** the
 `node_status` card type is rendered by the pinned console's
@@ -1605,9 +1623,9 @@ implementations, core and compliance, now subscribe to
 regression suite that mounts a card with the registry unpopulated and
 registers a hook mid-instance); nothing in this repository can fix
 it, only detect it - which is what the mode below does. The pinned
-build must still bump PAST that commit for the fix to reach the
-render-smoke runs (the graduated pin `65f8421e` predates it, per the
-streak's-end note above).
+build HAS bumped PAST that commit, so the fix reaches the
+render-smoke runs (the pin is `766b1be9`, 33 commits past
+`0e920dcf`, per the reprieve-ended note above).
 
 **Status:** both halves have landed. The script half,
 `scripts/startup_failure_patrol.sh flaky-render-smoke-count`, walks
@@ -1686,9 +1704,12 @@ gh api "repos/kubestellar/console-marketplace/actions/runs/<run_id>/jobs" \
 Fix the underlying first-attempt failure (there is no
 marketplace-side recovery for a console-side hook-order race beyond
 bumping the console pin past the console fix - which for the recorded
-instance means bumping past console `0e920dcf`, per the root-cause
-note above; the graduated pin predates the fix, so a zero streak
-today is timing, not repair). The streak clears on
+instance HAS happened: the pin is `766b1be9`, past console
+`0e920dcf`, per the reprieve-ended note above, so a zero streak today
+IS repair, not timing). A streak that returns on a pin past
+`0e920dcf` is a new defect wearing green, not the recorded instance
+recurring: triage it from its own first-attempt error text, and do
+not close it on the strength of the old instance's history. The streak clears on
 the first run whose record reads `tests_flaky: 0`; the tracker's
 close follows the all-clear contract - a patrol run's record reading
 `flaky_render_smoke_status: clean` (or the mode by hand reading
