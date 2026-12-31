@@ -531,13 +531,30 @@
 #                       window computation must not read as a clean
 #                       window.
 #   UNVALIDATED_WINDOW_HOURS - merged-fork-unvalidated-count only: the
-#                       lookback window the candidate query bounds
-#                       server-side (default 26, the same slightly-more-
-#                       than-a-day window list-runs uses so a daily
-#                       patrol never misses a merge that straddles two
-#                       patrol runs). A non-numeric value fails loudly
-#                       exactly like a malformed STUCK_THRESHOLD_HOURS,
-#                       for the same false-all-clear reason.
+#                       REAL lookback window the mode's semantics read -
+#                       "merged within the window", keyed client-side on
+#                       each candidate row's updated_at (the flip-to-
+#                       failure instant, merge time to the second; issue
+#                       #1592). Default 26, the same slightly-more-than-
+#                       a-day window list-runs uses so a daily patrol
+#                       never misses a merge that straddles two patrol
+#                       runs. A non-numeric value fails loudly exactly
+#                       like a malformed STUCK_THRESHOLD_HOURS, for the
+#                       same false-all-clear reason.
+#   UNVALIDATED_FETCH_WINDOW_HOURS - merged-fork-unvalidated-count
+#                       only: the fetch slack (issue #1592, the
+#                       console-kb #4536 fix shape) - how far back of
+#                       the real window the server-side created= bound
+#                       sits, because the class's failure conclusion
+#                       only arrives at merge time while created= keys
+#                       on push time and the endpoint has no updated=
+#                       filter (default 96, above the longest observed
+#                       push-to-merge gap on a never-approved fork PR:
+#                       71.1h, PR #1527). The real window is restored
+#                       client-side on each row's updated_at, so the
+#                       fetch bound never widens the count. A
+#                       non-numeric value fails loudly exactly like a
+#                       malformed UNVALIDATED_WINDOW_HOURS.
 #   BADGE_RATCHET_BASELINE - badge-ratchet only: the committed red-run
 #                       census of the retired Unit Tests workflow the
 #                       ratchet carries (default 1, the 2026-05-30

@@ -852,10 +852,19 @@ exact outcome the class's triage steps prescribe.
 **Script half (landed).** `scripts/startup_failure_patrol.sh
 merged-fork-unvalidated-count` (the fold on #1109, the port of
 kubestellar/docs#7929 and kubestellar/console-kb#4199, with the
-#1361 head comparison): a three-stage query - a candidates page
+#1361 head comparison and the #1592 flip-keyed window): a
+three-stage query - a candidates page
 (`status=failure&event=pull_request`, server-side
-`created=<since>..*` window, `UNVALIDATED_WINDOW_HOURS` default 26h,
-walked to a partial page with a 10-page cap that fails loudly rather
+`created=<fetch-since>..*` whose fetch bound is the real
+`UNVALIDATED_WINDOW_HOURS` window (default 26h) pushed back 96h
+(`UNVALIDATED_FETCH_WINDOW_HOURS`, because the class's `failure`
+conclusion only arrives at MERGE time while `created=` keys on
+push time and the endpoint ignores a server-side `updated=`
+filter - issue #1592's 71.1h push-to-merge blind spot, PR #1527;
+the real window is then restored client-side on each row's
+`updated_at`, the flip instant, so the mode's semantics stay
+"merged within the window"), walked to a partial page with a
+10-page cap that fails loudly rather
 than report a partial count), then one
 `repos/<repo>/actions/runs/<id>/jobs` `total_count` per candidate
 (`per_page=1`, the ceiling bypass), then - for each zero-job run -

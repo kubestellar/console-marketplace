@@ -664,3 +664,161 @@ assert_contains "merged-fork-unvalidated dead-first-query stderr survives the re
   "gh: commits-association query died" "$output"
 assert_contains "merged-fork-unvalidated dead-recovery stderr also present" \
   "gh: pulls-by-head query died too" "$output"
+
+# --- The flip-keyed window (issue #1592, the console-kb #4536/#4537
+# fix shape): the fetch bound widens to 96h while the real window
+# stays 26h, and the client-side filter restores the real window on
+# each row's `updated_at` (the flip instant) ---
+#
+# u18: a run pushed (created) 71.1h before the clock whose flip
+# (updated_at) sits inside the window COUNTS - the exact PR #1527
+# blind spot (71.1h push-to-merge, 8 zero-job runs, the patrol read
+# clean at every instant). The candidates projection now carries
+# updated_at as a fifth TSV column.
+stub_unval_flipin="$work_dir/stub_unval_flipin"
+mkdir -p "$stub_unval_flipin"
+cat > "$stub_unval_flipin/gh" <<'STUB'
+#!/usr/bin/env bash
+stub_dir="$(cd "$(dirname "$0")" && pwd)"
+printf '%s\n' "$*" > "$stub_dir/gh.argv.$(ls "$stub_dir" | grep -c '^gh\.argv\.' | xargs -I{} expr {} + 1)"
+if [ "$1" != "api" ]; then
+  echo "unexpected gh invocation: $*" >&2
+  exit 99
+fi
+for arg in "$@"; do
+  case "$arg" in
+    repos/*/actions/runs?status=failure*)
+      printf '51977725720\tfix/summary-drift\trajatkolhapure/console-marketplace\t64b0dafe\t2026-12-30T20:00:00Z\n'
+      exit 0 ;;
+    repos/*/actions/runs/51977725720/jobs*)
+      printf '0'
+      exit 0 ;;
+    repos/*/commits/64b0dafe/pulls*)
+      printf '1527\t64b0dafe\t2026-12-30T20:00:00Z\n'
+      exit 0 ;;
+  esac
+done
+echo "unexpected gh api target: $*" >&2
+exit 99
+STUB
+chmod +x "$stub_unval_flipin/gh"
+output=$(GH="$stub_unval_flipin/gh" REPOSITORY="kubestellar/console-marketplace" \
+  NOW="2026-12-31T08:00:00Z" "$SCRIPT" merged-fork-unvalidated-count 2>&1)
+code=$?
+assert_exit_code "merged-fork-unvalidated flip-inside exit" 0 "$code"
+assert_contains "merged-fork-unvalidated flip-inside counts (issue #1592)" "run_count=1" "$output"
+assert_contains "merged-fork-unvalidated flip-inside detected" "status=detected" "$output"
+# The fetch bound the query actually used is the 96h one: 96h before
+# the pinned clock (2026-12-31T08:00:00Z), NOT the 26h real window.
+flipin_argv="$(cat "$stub_unval_flipin/gh.argv.1")"
+assert_contains "merged-fork-unvalidated fetch bound is the 96h one (issue #1592)" \
+  "created=2026-12-27T08:00:00Z..*" "$flipin_argv"
+
+# u19: a run whose flip time sits OUTSIDE the window does not count -
+# the wider fetch must not widen the count. Same pushed-outside shape,
+# but the flip (merge) is 5 days before the clock: the fetch surfaces
+# the row and the client-side filter drops it.
+stub_unval_flipout="$work_dir/stub_unval_flipout"
+mkdir -p "$stub_unval_flipout"
+cat > "$stub_unval_flipout/gh" <<'STUB'
+#!/usr/bin/env bash
+if [ "$1" != "api" ]; then
+  echo "unexpected gh invocation: $*" >&2
+  exit 99
+fi
+for arg in "$@"; do
+  case "$arg" in
+    repos/*/actions/runs?status=failure*)
+      printf '51977725720\tfix/summary-drift\trajatkolhapure/console-marketplace\t64b0dafe\t2026-12-26T08:00:00Z\n'
+      exit 0 ;;
+  esac
+done
+echo "unexpected gh api target: $*" >&2
+exit 99
+STUB
+chmod +x "$stub_unval_flipout/gh"
+output=$(GH="$stub_unval_flipout/gh" REPOSITORY="kubestellar/console-marketplace" \
+  NOW="2026-12-31T08:00:00Z" "$SCRIPT" merged-fork-unvalidated-count 2>&1)
+code=$?
+assert_exit_code "merged-fork-unvalidated flip-outside exit" 0 "$code"
+assert_contains "merged-fork-unvalidated flip-outside does not count" "run_count=0" "$output"
+assert_contains "merged-fork-unvalidated flip-outside clean" "status=clean" "$output"
+
+# u20: a run whose updated_at is MISSING still counts (an unknown
+# never excludes): a row the wider fetch surfaced with no parseable
+# flip time cannot be shown to be outside the window, and a dropped
+# row would read as a clean window - the exact false all-clear the
+# mode's exit-1 contract exists to prevent.
+stub_unval_flipunknown="$work_dir/stub_unval_flipunknown"
+mkdir -p "$stub_unval_flipunknown"
+cat > "$stub_unval_flipunknown/gh" <<'STUB'
+#!/usr/bin/env bash
+if [ "$1" != "api" ]; then
+  echo "unexpected gh invocation: $*" >&2
+  exit 99
+fi
+for arg in "$@"; do
+  case "$arg" in
+    repos/*/actions/runs?status=failure*)
+      printf '51977725721\tfix/summary-drift\trajatkolhapure/console-marketplace\t64b0daf1\t\n'
+      exit 0 ;;
+    repos/*/actions/runs/51977725721/jobs*)
+      printf '0'
+      exit 0 ;;
+    repos/*/commits/64b0daf1/pulls*)
+      printf '1527\t64b0daf1\t2026-12-30T20:00:00Z\n'
+      exit 0 ;;
+  esac
+done
+echo "unexpected gh api target: $*" >&2
+exit 99
+STUB
+chmod +x "$stub_unval_flipunknown/gh"
+output=$(GH="$stub_unval_flipunknown/gh" REPOSITORY="kubestellar/console-marketplace" \
+  NOW="2026-12-31T08:00:00Z" "$SCRIPT" merged-fork-unvalidated-count 2>&1)
+code=$?
+assert_exit_code "merged-fork-unvalidated flip-unknown exit" 0 "$code"
+assert_contains "merged-fork-unvalidated missing updated_at still counts" "run_count=1" "$output"
+assert_contains "merged-fork-unvalidated flip-unknown detected" "status=detected" "$output"
+
+# u21: a UNVALIDATED_WINDOW_HOURS override wider than the fetch slack
+# moves the fetch bound with the window (the fetch never sits inside
+# the real window). 200h before the pinned clock.
+stub_unval_widewin="$work_dir/stub_unval_widewin"
+mkdir -p "$stub_unval_widewin"
+cat > "$stub_unval_widewin/gh" <<'STUB'
+#!/usr/bin/env bash
+stub_dir="$(cd "$(dirname "$0")" && pwd)"
+printf '%s\n' "$*" > "$stub_dir/gh.argv.1"
+if [ "$1" != "api" ]; then
+  echo "unexpected gh invocation: $*" >&2
+  exit 99
+fi
+for arg in "$@"; do
+  case "$arg" in
+    repos/*/actions/runs?status=failure*)
+      exit 0 ;;
+  esac
+done
+echo "unexpected gh api target: $*" >&2
+exit 99
+STUB
+chmod +x "$stub_unval_widewin/gh"
+output=$(GH="$stub_unval_widewin/gh" REPOSITORY="kubestellar/console-marketplace" \
+  NOW="2026-12-31T08:00:00Z" UNVALIDATED_WINDOW_HOURS=200 \
+  "$SCRIPT" merged-fork-unvalidated-count 2>&1)
+code=$?
+assert_exit_code "merged-fork-unvalidated wide-window-override exit" 0 "$code"
+assert_contains "merged-fork-unvalidated window wider than the slack moves the fetch bound with it" \
+  "created=2026-12-23T00:00:00Z..*" "$(cat "$stub_unval_widewin/gh.argv.1")"
+
+# u22: a non-numeric UNVALIDATED_FETCH_WINDOW_HOURS refuses loudly
+# instead of letting `date -u -d` fail into a false all-clear (the
+# same refusal contract UNVALIDATED_WINDOW_HOURS carries).
+output=$(GH="$stub_unval/gh" REPOSITORY="kubestellar/console-marketplace" \
+  UNVALIDATED_FETCH_WINDOW_HOURS="six" "$SCRIPT" merged-fork-unvalidated-count 2>&1)
+code=$?
+assert_exit_code "merged-fork-unvalidated non-numeric-fetch-window exit" 1 "$code"
+assert_contains "merged-fork-unvalidated non-numeric-fetch-window message" \
+  "UNVALIDATED_FETCH_WINDOW_HOURS must be a positive integer" "$output"
+assert_not_contains "merged-fork-unvalidated non-numeric-fetch-window prints no count line" "run_count=" "$output"
