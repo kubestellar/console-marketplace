@@ -27,7 +27,12 @@ from __future__ import annotations
 import json
 import os
 
-from tests.repo_paths import CARD_PRESETS, PRESETS, REPO_ROOT
+from tests.repo_paths import (
+    CARD_PRESETS,
+    PRESETS,
+    REPO_ROOT,
+    snapshot_console_types,
+)
 
 _SNAPSHOT_DIR = os.path.join(
     os.path.dirname(__file__), "fixtures", "console_registry_snapshot"
@@ -35,12 +40,15 @@ _SNAPSHOT_DIR = os.path.join(
 
 
 def _snapshot_console_types() -> set[str]:
-    """Union of the three registry sources in the golden snapshot."""
-    with open(os.path.join(_SNAPSHOT_DIR, "expected.json")) as f:
-        expected = json.load(f)
-    return set(expected["parse_card_registry"]) \
-        | set(expected["parse_card_descriptors"]) \
-        | set(expected["parse_sub_registry_categories"])
+    """Console's registered card types at the pin, gate-shaped.
+
+    Delegates to :func:`tests.repo_paths.snapshot_console_types`: the
+    manifest-first union the quality gate itself classifies against, so
+    a preset for one of the 19 ``makeUnifiedEntry``-registered types
+    (``node_status`` among them) self-classifies as registered here the
+    same way the gate's ``check_card_type_existence`` classifies it.
+    """
+    return snapshot_console_types()
 
 
 def test_every_preset_card_type_self_classifies():
