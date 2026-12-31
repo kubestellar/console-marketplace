@@ -76,7 +76,13 @@ git clone --depth 1 https://github.com/kubestellar/console ../console
 python3 scripts/validate_marketplace.py --mode full --console-path ../console
 ```
 
-A non-zero exit or `errors` in the output confirms a live problem, not just a warning.
+The validator's exit code is a three-state enum, not a boolean: `1` for any errors,
+`2` for warnings only, `0` for clean. **Exit code 1** (or any `errors` in the output)
+confirms a live problem. **Exit code 2 is warnings-only and non-blocking** (the repo's
+own CI runs a "Warn on warnings" step for it and stays green), so treat it as triage
+input, not a confirmed incident; the standing full-mode baseline includes unpinned
+downloadUrl warnings on the re-seeded CNCF entries (see CONTRIBUTING, "Re-pinning
+the registry", for the fold-at-next-re-pin rule).
 
 ---
 
