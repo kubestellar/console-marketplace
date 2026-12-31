@@ -228,8 +228,8 @@ pin = "$SHA"
 for section in ('items', 'presets'):
     for entry in registry.get(section, []):
         entry['downloadUrl'] = re.sub(
-            r'(raw\\.githubusercontent\\.com/kubestellar/console-marketplace/)[^/]+',
-            r'\\g<1>' + pin, entry['downloadUrl'])
+            r'(raw\.githubusercontent\.com/kubestellar/console-marketplace/)[^/]+',
+            r'\g<1>' + pin, entry['downloadUrl'])
         path = entry['downloadUrl'].split('/console-marketplace/')[1].split('/', 1)[1]
         import hashlib
         entry['sha256'] = hashlib.sha256(open(path, 'rb').read()).hexdigest()
