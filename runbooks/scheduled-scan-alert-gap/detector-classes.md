@@ -1559,27 +1559,32 @@ determinism before any repository change. The first four runs of the
 graduated pin `65f8421e` (PR #1563, 2026-12-29T23:44Z: three PR-leg
 runs 18:17Z/22:29Z/22:46Z and the merge push) all read
 `tests_flaky: 0`, and the mode reads `flaky_streak=0, status=clean`
-as of 2026-12-30. **The clean window is a timing reprieve, not a
-fix, and this is the load-bearing caveat:** console's
-registry-version remount-key fix (console PR
-[#26691](https://github.com/kubestellar/console/pull/26691), merged
-2026-12-30T01:11Z as `0e920dcf`) landed AFTER the graduated pin was
-cut (11:04Z Dec 29), so the pinned `65f8421e` build still mounts
-`LazyUnifiedCard` directly from `makeUnifiedEntry` (verified by
-reading `cardRegistry.core.ts` at that SHA) and the hook-order race
-is still live in every render-smoke run this repository makes - the
-same chunk-load timing that produced 28 consecutive first-attempt
-failures can reproduce them without any repository-side change,
-exactly as it did on 2026-12-23. The streak reads zero today because
-the pin bump (and with it a different build: the #25883
-`UNIFIED_ENTRY_CONFIGS` split landed between the pins, changing
-chunk layout) shifted the timing, not because the race is gone; the
-mode and the landed `Check for masked-flaky green runs` patrol step
-(issue #1566, the same wiring the Status paragraph below records)
-are the class's detector pair - the daily cron files or comments on
-the streak's tracker on its own, and the manual check below is the
-between-runs backstop. The next pin bump past `0e920dcf` is
-the change that retires the race itself.
+as of 2026-12-30. **The clean window began as a timing reprieve on
+the graduated pin, and the pin has since moved past the fix:** the
+first four runs of `65f8421e` (cut 11:04Z Dec 29, before console's
+registry-version remount-key fix, console PR
+[#26691](https://github.com/kubestellar/console/pull/26691) merged
+2026-12-30T01:11Z as `0e920dcf`) were clean on a build that still
+mounted `LazyUnifiedCard` directly from `makeUnifiedEntry` (verified
+by reading `cardRegistry.core.ts` at that SHA) - timing, not repair.
+The fifth graduation (commit `fd36285`, 2026-12-30) bumped the pin
+`65f8421e` -> `766b1be9`, which sits 33 commits PAST `0e920dcf`
+(`ahead_by=33, behind_by=0` on the compare, re-verified live), and
+`cardRegistry.core.ts` at `766b1be9` imports
+`useDataHookRegistryVersion` and keys the lazy card on it - the
+remount-key fix IS in the pinned build, so the hook-order race is
+retired for every render-smoke run this repository makes now. A
+returning streak on the current pin would be a NEW defect (a
+different race or a regression of #26691), not the recorded instance
+recurring, and the clean window since the bump is consistent with a
+repaired build rather than a timing reprieve. The mode and the
+landed `Check for masked-flaky green runs` patrol step (issue #1566,
+the same wiring the Status paragraph below records) remain the
+class's detector pair - the daily cron files or comments on the
+streak's tracker on its own, and the manual check below is the
+between-runs backstop - because a future console-side regression of
+the remount key would land here exactly as the original instance
+did.
 
 **Root cause (console-side, outside this repository's tree):** the
 `node_status` card type is rendered by the pinned console's
@@ -1604,10 +1609,11 @@ implementations, core and compliance, now subscribe to
 `useDataHookRegistryVersion()` and key the lazy card on it, with a
 regression suite that mounts a card with the registry unpopulated and
 registers a hook mid-instance); nothing in this repository can fix
-it, only detect it - which is what the mode below does. The pinned
-build must still bump PAST that commit for the fix to reach the
-render-smoke runs (the graduated pin `65f8421e` predates it, per the
-streak's-end note above).
+it, only detect it - which is what the mode below does. The pin HAS
+since moved past that commit (`65f8421e` -> `766b1be9`, the fifth
+graduation's bump, 33 commits past `0e920dcf`), so the fix reaches
+the render-smoke runs on the current pin; the streak's-end note
+above records both the pre-fix reprieve window and the landed bump.
 
 **Status:** both halves have landed. The script half,
 `scripts/startup_failure_patrol.sh flaky-render-smoke-count`, walks
@@ -1686,16 +1692,21 @@ gh api "repos/kubestellar/console-marketplace/actions/runs/<run_id>/jobs" \
 Fix the underlying first-attempt failure (there is no
 marketplace-side recovery for a console-side hook-order race beyond
 bumping the console pin past the console fix - which for the recorded
-instance means bumping past console `0e920dcf`, per the root-cause
-note above; the graduated pin predates the fix, so a zero streak
-today is timing, not repair). The streak clears on
+instance HAS happened: the pin `766b1be9` sits past console
+`0e920dcf`, per the root-cause note above, so a clean reading today
+is legitimate close evidence, not a timing reprieve). The streak clears on
 the first run whose record reads `tests_flaky: 0`; the tracker's
 close follows the all-clear contract - a patrol run's record reading
 `flaky_render_smoke_status: clean` (or the mode by hand reading
 `flaky_streak=0, status=clean`) is the evidence a maintainer closes
 on, with one discipline the recorded instance teaches: close only on
-a clean reading from a pin that carries the fix, because the
-2026-12-29 re-seed and graduation window produced clean readings on
-pins whose builds still carried the race (the 14:35Z old-pin PR-leg
-run and the graduated pin's first four runs, all pre-`0e920dcf`
-builds).
+a clean reading from a pin that carries the fix - a discipline that
+is now actionable, because verifying it is one compare away
+(`gh api repos/kubestellar/console/compare/0e920dcf...<pin>` reading
+`ahead_by > 0`); the 2026-12-29 re-seed and graduation window
+produced clean readings on pins whose builds still carried the race
+(the 14:35Z old-pin PR-leg run and the graduated pin's first four
+runs, all pre-`0e920dcf` builds), which is why the check exists -
+but a returning streak on a pin past `0e920dcf` is a new defect to
+diagnose, not the recorded instance recurring, and must not be
+closed as a reprieve.
