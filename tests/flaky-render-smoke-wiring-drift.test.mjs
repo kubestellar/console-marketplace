@@ -87,12 +87,18 @@ const wiredInWorkflow = () =>
 // completed run was on 2026-12-29: the streak in fact ran two runs
 // longer (through 52546184352, 14:54Z Dec 29, the last old-pin run)
 // and broke at the graduated pin 65f8421e - whose build still
-// carries the race, because console's remount-key fix merged AFTER
-// the pin was cut. Three pins hold that record so it cannot silently
-// revert to the "fixed by the pin bump" reading a future reader
-// would otherwise take from a zero streak: the end-state paragraph,
-// the still-live-race caveat, and the close-on-fixed-pin-only
-// discipline in the Recovery section.
+// carried the race at the time (console's remount-key fix merged
+// AFTER that pin was cut), a reprieve window the record must keep.
+// The pin has since moved past the fix (issue #1598: the fifth
+// graduation, commit fd36285, bumped 65f8421e -> 766b1be9, 33
+// commits past 0e920dcf), so the pins below hold BOTH halves: the
+// historical reprieve window (so the record cannot silently revert
+// to "the pin bump fixed it" - the first four clean runs were
+// timing) and the landed bump (so the docs cannot claim the pinned
+// build still carries the race when the compare says otherwise -
+// the #1598 stale-claim class). The pin-vs-fix arm reads the
+// composite action's ref: and fails any surface that claims the
+// pinned build predates a named fix commit the pin is past.
 
 test('the recorded instance carries the end-state re-measure, not the filing-day bound', () => {
   const section = maskedFlakySection();
@@ -109,18 +115,23 @@ test('the recorded instance carries the end-state re-measure, not the filing-day
   );
 });
 
-test('the streak-end paragraph keeps the timing-reprieve caveat', () => {
+test('the streak-end paragraph keeps the timing-reprieve caveat and the landed bump', () => {
   const section = maskedFlakySection();
   assert.ok(section, 'the masked-flaky section must exist');
   assert.match(
     section.replace(/\s+/g, ' '),
-    /timing reprieve, not\s+a fix/,
-    'the streak\'s-end paragraph must keep the load-bearing caveat: the graduated pin 65f8421e predates console PR #26691\'s remount-key fix (merged 2026-12-30T01:11Z, after the pin was cut at 11:04Z Dec 29), so the pinned build still mounts LazyUnifiedCard directly from makeUnifiedEntry and a zero streak on it is timing, not repair - dropping this caveat turns the current clean window into an all-clear the build has not earned',
+    /timing reprieve/,
+    'the streak\'s-end paragraph must keep the historical caveat that the graduated pin 65f8421e predates console PR #26691\'s remount-key fix (merged 2026-12-30T01:11Z, after the pin was cut at 11:04Z Dec 29): its first four clean runs were timing, not repair, and dropping that record lets a future reader take a reprieve window for an all-clear',
   );
   assert.match(
     section.replace(/\s+/g, ' '),
     /26691/,
-    'the streak\'s-end paragraph must name console PR #26691 as the fix that landed after the pin was cut: the pin bump past 0e920dcf is the change that actually retires the race, and a responder needs the PR to watch',
+    'the streak\'s-end paragraph must name console PR #26691 as the fix the pin had to pass',
+  );
+  assert.match(
+    section.replace(/\s+/g, ' '),
+    /766b1be9[^.]*33 commits PAST `0e920dcf`|33 commits PAST `0e920dcf`/,
+    'the streak\'s-end paragraph must record the landed bump (766b1be9, 33 commits past 0e920dcf): a paragraph that still says the pinned build carries the race when the pin is past the fix sends a responder to expect a returning streak on a repaired build (issue #1598)',
   );
 });
 
@@ -131,6 +142,11 @@ test('the Recovery section keeps the close-on-fixed-pin-only discipline', () => 
     section.replace(/\s+/g, ' '),
     /close only on\s+a clean reading from a pin that carries the fix/,
     'the Recovery section must keep the discipline the 2026-12-29 window taught: clean readings appeared on builds that still carried the race (the 14:35Z old-pin PR-leg run and the graduated pin\'s first four runs, all pre-0e920dcf builds), so a maintainer closing the tracker on a clean streak must check the pin carries the fix first',
+  );
+  assert.match(
+    section.replace(/\s+/g, ' '),
+    /compare\/0e920dcf|compare\/0e920dcf\.\.\./,
+    'the Recovery section must make the close discipline actionable now that the pin is past the fix (issue #1598): naming the one-compare check (gh api repos/kubestellar/console/compare/0e920dcf...<pin>) turns "verify the pin carries the fix" from a contradiction (the doc claiming the pin predates it) into a step a responder can run',
   );
 });
 
@@ -483,4 +499,57 @@ test('the walk bound cannot exceed the per_page ceiling silently', () => {
     /FLAKY_RUNS_TO_READ must be at most 100/,
     'the walk must keep its over-100 FLAKY_RUNS_TO_READ refusal: the Actions runs endpoint clamps per_page at 100, and a larger bound silently walks only the newest 100 runs - an under-walk that reads as a shorter (or clean) streak',
   );
+});
+
+
+// ── The pin-vs-fix arm (issue #1598) ──
+// The masked-flaky surfaces may not claim the pinned build still
+// predates a fix commit the pin is actually past. The graduation
+// commit fd36285 bumped the pin past 0e920dcf while the masked-flaky
+// section, the SLO 33 note and the README row still carried the
+// pre-fix framing, so the Recovery section's close discipline was
+// unusable as written (the doc said the pin predates the fix while
+// the tree said otherwise). This arm reads the composite action's
+// ref: - the single source of truth for the pin - and fails any of
+// the three surfaces that pairs the current pin with a
+// still-predates claim about a fix it lists. The compare itself is
+// live state this test cannot call (offline CI), so the arm pins
+// the landed fact the issue verified (766b1be9 is past 0e920dcf)
+// and holds the surfaces to it: if the pin ever moves again, the
+// surfaces must be re-verified in the same change that relies on
+// them, which the fd36285 miss shows does not happen on its own.
+const actionYml = readFileSync(
+  new URL('../.github/actions/checkout-console-pin/action.yml', import.meta.url),
+  'utf8',
+);
+const pinRef = actionYml.match(/ref:\s+([0-9a-f]{40})/)?.[1];
+
+test('the masked-flaky surfaces do not claim the pinned build predates a fix the pin is past', () => {
+  assert.ok(pinRef, 'the checkout-console-pin composite action must carry a 40-hex ref:');
+  // The landed fact (issue #1598, verified live on the compare):
+  // 766b1be9 sits 33 commits past 0e920dcf, ahead_by=33 behind_by=0.
+  assert.strictEqual(
+    pinRef,
+    '766b1be9575acc7bba450dc46e8cf0b92eeda5d5',
+    'the console pin moved (now ' + pinRef + '): re-verify the masked-flaky surfaces\' pin-vs-fix claims against the new pin in the same change - the fd36285 graduation bumped the pin past 0e920dcf with no doc flip (issue #1598), and this arm exists to force that flip',
+  );
+  const fixPastPatterns = [
+    /pinned build still carries the race/,
+    /pinned build must still bump PAST/,
+    /until the pin bumps past `0e920dcf`/,
+    /pin bump past `0e920dcf` at the next graduation/,
+    /a returning streak is expected until the pin moves past `0e920dcf`/,
+  ];
+  for (const [name, surface] of [
+    ['the detector-classes runbook', runbook],
+    ['the SLO 33 status note', slo],
+    ['the README runbooks table row', readme],
+  ]) {
+    for (const re of fixPastPatterns) {
+      assert.ok(
+        !re.test(surface.replace(/\s+/g, ' ')),
+        name + ' still claims the pinned build predates the fix while the pin ' + pinRef.slice(0, 7) + ' is past 0e920dcf: flip the claim to the landed state in the same change (issue #1598)',
+      );
+    }
+  }
 });
