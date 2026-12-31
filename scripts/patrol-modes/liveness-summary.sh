@@ -39,9 +39,9 @@ action="$(validate_action_leg LIVENESS_ACTION "$LIVENESS_ACTION_VOCABULARY")"
 if [ "$action" = "query_error" ]; then
   level='error'
 fi
+mapfile -t ls_legs < <(json_escape_batch "$LATE_COUNT" "$action" "$REPOSITORY")
 printf 'SCHEDULED_LIVENESS_SUMMARY: {"level":"%s","status":"%s","late_count":"%s","action":"%s","repository":"%s"}\n' \
-  "$level" "$status" "$(json_escape "$LATE_COUNT")" \
-  "$(json_escape "$action")" "$(json_escape "$REPOSITORY")"
+  "$level" "$status" "${ls_legs[0]}" "${ls_legs[1]}" "${ls_legs[2]}"
 summary_table="## Scheduled Workflow Liveness
 
 | Metric | Value |

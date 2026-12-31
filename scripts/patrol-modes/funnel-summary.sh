@@ -78,10 +78,9 @@ action="$(validate_action_leg FUNNEL_ACTION "$FUNNEL_ACTION_VOCABULARY")"
 if [ "$action" = "query_error" ]; then
   level='error'
 fi
+mapfile -t fs_legs < <(json_escape_batch "$STALE_COUNT" "$checked_count" "$action" "$REPOSITORY")
 printf 'FUNNEL_SUMMARY: {"level":"%s","status":"%s","stale_count":"%s","checked_count":"%s","action":"%s","repository":"%s"}\n' \
-  "$level" "$status" "$(json_escape "$STALE_COUNT")" \
-  "$(json_escape "$checked_count")" \
-  "$(json_escape "$action")" "$(json_escape "$REPOSITORY")"
+  "$level" "$status" "${fs_legs[0]}" "${fs_legs[1]}" "${fs_legs[2]}" "${fs_legs[3]}"
 summary_table="## Marketplace Contribute Funnel
 
 | Metric | Value |
