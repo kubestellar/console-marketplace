@@ -68,6 +68,10 @@ case "$red_runs" in
     ;;
 esac
 printf 'red_runs=%s\n' "$red_runs"
+# The record's escaped legs are built with ONE python3 process
+# (json_escape_batch, issue #1588), computed once before the decision
+# branches so every branch shape reuses it.
+mapfile -t br_legs < <(json_escape_batch "$BADGE_RATCHET_WORKFLOW_FILE" "$REPOSITORY" "$badge_warning_only")
 # The ratchet decision, split from the I/O so it is assertable on
 # its own: at-or-below is the recorded state (the debt the
 # baseline carries), an increase is a new failing run of a
@@ -75,15 +79,15 @@ printf 'red_runs=%s\n' "$red_runs"
 if [ "$red_runs" -gt "$badge_baseline" ]; then
   if [ "$badge_warning_only" = "true" ]; then
     printf 'BADGE_RATCHET_SUMMARY: {"level":"warning","red_runs":"%s","baseline":"%s","workflow":"%s","repository":"%s","warning_only":"true"}\n' \
-      "$red_runs" "$badge_baseline" "$(json_escape "$BADGE_RATCHET_WORKFLOW_FILE")" "$(json_escape "$REPOSITORY")"
+      "$red_runs" "$badge_baseline" "${br_legs[0]}" "${br_legs[1]}"
     echo "::warning::badge-ratchet: the retired Unit Tests workflow's red-run count increased: ${red_runs} > baseline ${badge_baseline} (a new failing run of a retired workflow; issue #1334's ratchet, warning-only for one release per the ruling). A maintainer dispatch (gh workflow run ${BADGE_RATCHET_WORKFLOW_FILE} --repo ${REPOSITORY}) records a passing run and clears the badge, then lower BADGE_RATCHET_BASELINE in the same change."
   else
     printf 'BADGE_RATCHET_SUMMARY: {"level":"error","red_runs":"%s","baseline":"%s","workflow":"%s","repository":"%s","warning_only":"false"}\n' \
-      "$red_runs" "$badge_baseline" "$(json_escape "$BADGE_RATCHET_WORKFLOW_FILE")" "$(json_escape "$REPOSITORY")"
+      "$red_runs" "$badge_baseline" "${br_legs[0]}" "${br_legs[1]}"
     echo "startup_failure_patrol.sh: badge-ratchet: the retired Unit Tests workflow's red-run count increased: ${red_runs} > baseline ${badge_baseline} (a new failing run of a retired workflow; issue #1334's ratchet). A maintainer dispatch (gh workflow run ${BADGE_RATCHET_WORKFLOW_FILE} --repo ${REPOSITORY}) records a passing run and clears the badge, then lower BADGE_RATCHET_BASELINE in the same change." >&2
     exit 1
   fi
 else
   printf 'BADGE_RATCHET_SUMMARY: {"level":"info","red_runs":"%s","baseline":"%s","workflow":"%s","repository":"%s","warning_only":"%s"}\n' \
-    "$red_runs" "$badge_baseline" "$(json_escape "$BADGE_RATCHET_WORKFLOW_FILE")" "$(json_escape "$REPOSITORY")" "$(json_escape "$badge_warning_only")"
+    "$red_runs" "$badge_baseline" "${br_legs[0]}" "${br_legs[1]}" "${br_legs[2]}"
 fi

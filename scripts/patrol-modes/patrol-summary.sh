@@ -277,20 +277,26 @@ action="$(validate_action_leg PATROL_ACTION "$PATROL_ACTION_VOCABULARY")"
 if [ "$action" = "query_error" ]; then
   level='error'
 fi
+# The record's escaped legs are built with ONE python3 process
+# (json_escape_batch, issue #1588): thirteen legs at one fork per leg
+# were the patrol-summary invocation's dominant cost, and every new
+# record leg multiplied it.
+mapfile -t ps_legs < <(json_escape_batch \
+  "$RUN_COUNT" \
+  "$stuck_status" "$stuck_run_count" "$stuck_action" \
+  "$unvalidated_status" "$unvalidated_run_count" "$unvalidated_action" \
+  "$event_caller_status" "$event_caller_run_count" "$event_caller_action" \
+  "$stuck_inprogress_status" "$stuck_inprogress_run_count" "$stuck_inprogress_action" \
+  "$flaky_render_smoke_status" "$flaky_render_smoke_streak" "$flaky_render_smoke_action" \
+  "$lookback_hours" "$action" "$REPOSITORY")
 printf 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"%s","status":"%s","run_count":"%s","stuck_status":"%s","stuck_run_count":"%s","stuck_action":"%s","unvalidated_status":"%s","unvalidated_run_count":"%s","unvalidated_action":"%s","event_caller_status":"%s","event_caller_run_count":"%s","event_caller_action":"%s","stuck_inprogress_status":"%s","stuck_inprogress_run_count":"%s","stuck_inprogress_action":"%s","flaky_render_smoke_status":"%s","flaky_render_smoke_streak":"%s","flaky_render_smoke_action":"%s","lookback_hours":"%s","action":"%s","repository":"%s"}\n' \
-  "$level" "$status" "$(json_escape "$RUN_COUNT")" \
-  "$(json_escape "$stuck_status")" "$(json_escape "$stuck_run_count")" \
-  "$(json_escape "$stuck_action")" \
-  "$(json_escape "$unvalidated_status")" "$(json_escape "$unvalidated_run_count")" \
-  "$(json_escape "$unvalidated_action")" \
-  "$(json_escape "$event_caller_status")" "$(json_escape "$event_caller_run_count")" \
-  "$(json_escape "$event_caller_action")" \
-  "$(json_escape "$stuck_inprogress_status")" "$(json_escape "$stuck_inprogress_run_count")" \
-  "$(json_escape "$stuck_inprogress_action")" \
-  "$(json_escape "$flaky_render_smoke_status")" "$(json_escape "$flaky_render_smoke_streak")" \
-  "$(json_escape "$flaky_render_smoke_action")" \
-  "$(json_escape "$lookback_hours")" "$(json_escape "$action")" \
-  "$(json_escape "$REPOSITORY")"
+  "$level" "$status" "${ps_legs[0]}" \
+  "${ps_legs[1]}" "${ps_legs[2]}" "${ps_legs[3]}" \
+  "${ps_legs[4]}" "${ps_legs[5]}" "${ps_legs[6]}" \
+  "${ps_legs[7]}" "${ps_legs[8]}" "${ps_legs[9]}" \
+  "${ps_legs[10]}" "${ps_legs[11]}" "${ps_legs[12]}" \
+  "${ps_legs[13]}" "${ps_legs[14]}" "${ps_legs[15]}" \
+  "${ps_legs[16]}" "${ps_legs[17]}" "${ps_legs[18]}"
 summary_table="## Startup Failure Patrol
 
 | Metric | Value |

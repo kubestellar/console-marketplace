@@ -484,6 +484,26 @@ json_escape() {
   printf '%s' "$1" | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read())[1:-1])'
 }
 
+# json_escape_batch <value>... - render N values as JSON string literal
+# bodies with ONE python3 process (issue #1588, the #1481 row-loop class
+# at its next site: one fork per record leg). Each argument's escaped
+# body prints on its own output line; read the result with
+# `mapfile -t escaped < <(json_escape_batch "$a" "$b" ...)`.
+#
+# Line-safety: json.dumps maps a raw newline in the input to the two
+# characters \n, so every escaped body is newline-free and a
+# line-oriented mapfile split round-trips the batch exactly. A value
+# containing any other byte round-trips too (the escape is total), so
+# the batch accepts every input json_escape accepts, byte-identically:
+# the python one-liner is the same json.dumps()[1:-1] body, applied to
+# argv instead of stdin. The hostile-repository record arms in the
+# patrol suite (patrol-summary/funnel/liveness "hostile record parses
+# as JSON") pin the escape's correctness at every call site switched
+# to the batch.
+json_escape_batch() {
+  python3 -c 'import json,sys; print("\n".join(json.dumps(a)[1:-1] for a in sys.argv[1:]))' "$@"
+}
+
 # md_escape_field <string> - render <string> as inert markdown table-cell
 # content (the rule homebrew-tap#836 established after the same patrol
 # there was found to interpolate unescaped fields). The patrol body
