@@ -284,7 +284,7 @@ FLAKY_RENDER_SMOKE_ACTION_VOCABULARY='none comment issue unknown query_error'
 #          keys on API names, the same split the burst class's
 #          server-side event filter established; `?workflow_id=`
 #          would need one call per watched workflow).
-# Why these seven and not the pure pull_request_target caller
+# Why these (now eight, with the #1604 widening) and not the pure pull_request_target caller
 # (copilot-automation) or the scheduled callers (stale, scorecard):
 # a pull_request_target-ONLY trigger puts the workflow entirely
 # inside the patrol's burst projection (every run it can ever
@@ -303,7 +303,7 @@ FLAKY_RENDER_SMOKE_ACTION_VOCABULARY='none comment issue unknown query_error'
 # greetings' five `issues`-event runs (#355, 28.6 hours
 # undetected), so excluding the workflow that produced the incident
 # from the incident class's detector would be the gap re-opened one
-# file over. These seven fire on `issues`, `issue_comment` and/or
+# file over. These fire on `issues`, `issue_comment` and/or
 # `pull_request` events, so the burst projection drops at least one
 # of their event types and the liveness table has no cadence to read
 # them against - the exact blindness the fold on #1426 files. Pinned
@@ -311,10 +311,20 @@ FLAKY_RENDER_SMOKE_ACTION_VOCABULARY='none comment issue unknown query_error'
 # tests/event-caller-watch-table-drift.test.mjs: an entry whose file
 # or name no longer matches the workflow tree fails, and an eighth
 # event-triggered infra-delegating caller that no other detector
-# covers lands un-enumerated.
+# covers lands un-enumerated. The copilot-automation.yml entry is the
+# #1604 widening (the homebrew-tap #1294 / PR #1295 port): a
+# pull_request_target + workflow_dispatch caller whose DISPATCHED
+# runs are dropped by the burst projection's event-scoped select and
+# by every other detector, so its entry covers the dispatch arm the
+# burst arm cannot (its pull_request_target runs stay with
+# list-runs, which keys on the event, not the name - no double
+# count; zero dispatched copilot-automation runs exist on record
+# today, the preventive posture every widening before its first
+# instance lands in).
 EVENT_CALLER_WATCH_TABLE="add-help-wanted.yml|Add Help Wanted Label
 ai-fix.yml|AI Fix with Copilot
 assignment-helper.yml|Assignment Helper
+copilot-automation.yml|Copilot PR Automation
 copilot-dco.yml|Copilot DCO
 feedback.yml|Feedback Wanted
 greetings.yml|Greetings
@@ -325,6 +335,59 @@ label-helper.yml|Label Helper"
 # membership set cannot drift from the table the drift suite pins.
 # The mode inlines this literal into its --jq projection.
 EVENT_CALLER_WATCH_NAMES_JQ="$(printf '%s\n' "$EVENT_CALLER_WATCH_TABLE" | awk -F'|' '{printf "%s\"%s\"", (NR>1 ? "," : ""), $2}' | sed 's/^/[/; s/$/]/')"
+
+# The default window for push-dispatch-failure-count (issue #1604's
+# script half, the homebrew-tap #1294 / PR #1295 port), in hours.
+# 26h mirrors LOOKBACK_HOURS's slightly-more-than-a-day shape so a
+# daily patrol never misses a straddling window, and is deliberately
+# a SEPARATE value from LOOKBACK_HOURS, STUCK_THRESHOLD_HOURS,
+# EVENT_CALLER_WINDOW_HOURS and the other windows: this class's
+# lookback bounds its own question (which push/dispatch runs never
+# started), and coupling it to another window would widen or narrow
+# one by moving another. Overridable via PUSH_DISPATCH_WINDOW_HOURS
+# (validated by the same malformed-value-fails-loudly contract the
+# other windows carry: non-numeric, zero and leading-zero values all
+# refuse).
+PUSH_DISPATCH_DEFAULT_WINDOW_HOURS=26
+
+# The page-walk bound for push-dispatch-failure-count: how many
+# pages of 100 raw startup_failure runs the walk may fetch before
+# the cap exhaustion is fatal. The worst startup_failure day this
+# repository has recorded (the 2026-12-09 tail of the burst class)
+# served well under 1000 runs, so 10 pages x 100 runs covers any
+# real window with the same headroom EVENT_CALLER_MAX_PAGES gives
+# its walk; beyond it the mode fails loudly (never reports a
+# truncated window as a clean one - the #1248/#1515 contract). A
+# separate constant so the walks' bounds can move independently.
+# Deliberately a DEFAULT, not an assignment: the mode reads it via
+# ${PUSH_DISPATCH_MAX_PAGES:-$PUSH_DISPATCH_MAX_PAGES_DEFAULT} so a
+# caller's env override survives the library prelude (the
+# EVENT_CALLER_MAX_PAGES shape, whose default the mode inlines the
+# same way).
+PUSH_DISPATCH_MAX_PAGES_DEFAULT=10
+
+# push_dispatch_jq - renders the full push-dispatch-failure-count
+# projection: the `# page_runs <n>` raw-count marker (BEFORE the
+# event filter, because pagination keys on it - during a
+# push-window incident the page is full of OTHER events'
+# startup_failure runs too, so an event-filtered count compared
+# against per_page would read any full mixed page as partial and
+# stop pagination early, the exact early-stop truncation the
+# RUNS_JQ contract forbids for the burst class) plus one run id per
+# push-or-dispatch run. Deliberately NO `# window_total` marker
+# (unlike list-runs): the response's server-computed total_count is
+# the repository-wide startup_failure total for the window, ALL
+# events - emitting it would invite reading the wrong number as the
+# mode's count. The event filter selects `push` and
+# `workflow_dispatch` and drops `pull_request_target` (list-runs
+# owns that arm - the two arms partition the startup_failure space
+# instead of double-counting it).
+push_dispatch_jq() {
+  printf '%s' '(.workflow_runs
+  | (. | length | "# page_runs " + tostring),
+    (map(select(.event == "push" or .event == "workflow_dispatch"))
+    | .[] | (.id | tostring)))'
+}
 # Fallback burst cutoff (ISO-8601, whole seconds UTC), used only when
 # neither the repository's Actions policy API nor POLICY_CUTOFF yields
 # an instant: the earliest activation instant recorded for the fleet's
