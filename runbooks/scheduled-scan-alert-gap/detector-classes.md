@@ -1819,15 +1819,28 @@ the dispatch's three lockstep sites, and
 `tests/event-caller-watch-table-drift.test.mjs` holds the widened
 table in both directions.
 
-**Workflow half (not yet landed; needs a workflows-capable lane).**
-No executed line of `startup-failure-patrol.yml` invokes the mode
-yet: the `Check for push/dispatch startup failures` step (and the
-`PUSH_DISPATCH_STATUS`/`PUSH_DISPATCH_RUN_COUNT`/`PUSH_DISPATCH_ACTION`
-record legs in the `Write patrol outcome record` step, the
-#1317/#1335/#1400 polarity every measurement arm carries) lives in
-a workflow file, which this lane's token cannot push. Until that
-step lands, the by-hand invocation below is the class's only
-detector and this section's wiring state stays honest about it.
+**Workflow half (landed).** The patrol job's
+`Check for push/dispatch startup failures` step (issue #1604's
+wiring half, landed by the workflows-capable scanner lane) invokes
+the mode on the patrol's daily cron with the guard shape every
+measurement step carries (`if: always() && steps.list.outcome ==
+'success'`, so a burst-step failure above it cannot skip the
+measurement and a dead list query still skips it honestly), reads
+the mode's two-line output with the anchored line read, publishes
+`count`/`status` to `$GITHUB_OUTPUT` before the alarm branch (the
+#1317 write-ahead rule), dedups onto the stable title
+`Workflow failure: push or dispatched run that never started`
+through the tested `select-tracker` mode, exits 0 on a detected
+window (the #1471 contract - the tracker this step files is the
+alert, so a red run means only "the patrol is broken"), and binds
+the `PUSH_DISPATCH_STATUS`/`PUSH_DISPATCH_RUN_COUNT`/
+`PUSH_DISPATCH_ACTION` record legs in the `Write patrol outcome
+record` step with the #1317/#1335/#1400 polarity every measurement
+arm carries. The `PUSH_DISPATCH_ACTION_VOCABULARY` guard and the
+three pair-coherence refusals in `patrol-summary` hold the legs to
+the same fail-fast contract the six windows before them carry. The
+by-hand invocation below remains the between-runs backstop the
+manual-fallback block documents.
 
 ### Detecting it manually
 

@@ -250,6 +250,50 @@ flaky_render_smoke_action="$(validate_action_leg FLAKY_RENDER_SMOKE_ACTION "$FLA
 if [ "$flaky_render_smoke_action" = "query_error" ]; then
   level='error'
 fi
+# The push-dispatch window's legs (issue #1604's workflow half, the
+# #1400 shape on the seventh window): the patrol job measures a
+# SEVENTH window - the push/dispatch-event startup_failure runs the
+# push-dispatch alarm step counts - and until these legs the record
+# described only the first six, so a detected push/dispatch window
+# that filed left the run-level record reading status pass while
+# its own filing sat in the raw step log. Absent means the literal
+# "unknown", never "clean"/"0": the workflow half that binds
+# PUSH_DISPATCH_STATUS/PUSH_DISPATCH_RUN_COUNT lands with this
+# change, and an absent binding means the step was skipped, not
+# measured - the same absent-measurement rule the stuck,
+# unvalidated, event-caller, stuck-inprogress and flaky-render-smoke
+# legs landed with. A bound value outside the vocabulary is
+# query_error, never pass - the same arm the burst, stuck,
+# unvalidated, event-caller, stuck-inprogress and
+# flaky-render-smoke statuses take above. detected is the measured
+# alarm state (info-level, exit 0: the alarm exit belongs to the
+# push-dispatch step), clean is the measured quiet window,
+# query_error is the dead-query state.
+push_dispatch_status="${PUSH_DISPATCH_STATUS:-unknown}"
+case "$push_dispatch_status" in
+  clean|detected) ;;
+  query_error) level='error' ;;
+  unknown) ;;
+  *) push_dispatch_status='query_error'; level='error' ;;
+esac
+if [ "$push_dispatch_status" = "query_error" ]; then
+  level='error'
+fi
+push_dispatch_run_count="${PUSH_DISPATCH_RUN_COUNT:-unknown}"
+# The push-dispatch arm's action leg (issue #1604's workflow half,
+# the #1335 shape on the seventh window): the burst arm's
+# PATROL_ACTION cannot speak for the push-dispatch arm either, so a
+# run that detected a push/dispatch window and filed or commented
+# on its tracker needs its own leg or its filing is invisible in
+# the one grep-able outcome line. Unset or empty means the literal
+# "unknown" - never "none" - and a bound value outside the
+# vocabulary is query_error, the same refusal arm every action leg
+# carries (routed through PUSH_DISPATCH_ACTION_VOCABULARY, the
+# fold-on-#1375 contract).
+push_dispatch_action="$(validate_action_leg PUSH_DISPATCH_ACTION "$PUSH_DISPATCH_ACTION_VOCABULARY")"
+if [ "$push_dispatch_action" = "query_error" ]; then
+  level='error'
+fi
 # The status/action pair coherence (issue #1335's option-A gate,
 # the mcp #1595 shape): a measured stuck_status pins what its
 # arm's action leg may say, because the workflow writes
@@ -288,15 +332,17 @@ mapfile -t ps_legs < <(json_escape_batch \
   "$event_caller_status" "$event_caller_run_count" "$event_caller_action" \
   "$stuck_inprogress_status" "$stuck_inprogress_run_count" "$stuck_inprogress_action" \
   "$flaky_render_smoke_status" "$flaky_render_smoke_streak" "$flaky_render_smoke_action" \
+  "$push_dispatch_status" "$push_dispatch_run_count" "$push_dispatch_action" \
   "$lookback_hours" "$action" "$REPOSITORY")
-printf 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"%s","status":"%s","run_count":"%s","stuck_status":"%s","stuck_run_count":"%s","stuck_action":"%s","unvalidated_status":"%s","unvalidated_run_count":"%s","unvalidated_action":"%s","event_caller_status":"%s","event_caller_run_count":"%s","event_caller_action":"%s","stuck_inprogress_status":"%s","stuck_inprogress_run_count":"%s","stuck_inprogress_action":"%s","flaky_render_smoke_status":"%s","flaky_render_smoke_streak":"%s","flaky_render_smoke_action":"%s","lookback_hours":"%s","action":"%s","repository":"%s"}\n' \
+printf 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"%s","status":"%s","run_count":"%s","stuck_status":"%s","stuck_run_count":"%s","stuck_action":"%s","unvalidated_status":"%s","unvalidated_run_count":"%s","unvalidated_action":"%s","event_caller_status":"%s","event_caller_run_count":"%s","event_caller_action":"%s","stuck_inprogress_status":"%s","stuck_inprogress_run_count":"%s","stuck_inprogress_action":"%s","flaky_render_smoke_status":"%s","flaky_render_smoke_streak":"%s","flaky_render_smoke_action":"%s","push_dispatch_status":"%s","push_dispatch_run_count":"%s","push_dispatch_action":"%s","lookback_hours":"%s","action":"%s","repository":"%s"}\n' \
   "$level" "$status" "${ps_legs[0]}" \
   "${ps_legs[1]}" "${ps_legs[2]}" "${ps_legs[3]}" \
   "${ps_legs[4]}" "${ps_legs[5]}" "${ps_legs[6]}" \
   "${ps_legs[7]}" "${ps_legs[8]}" "${ps_legs[9]}" \
   "${ps_legs[10]}" "${ps_legs[11]}" "${ps_legs[12]}" \
   "${ps_legs[13]}" "${ps_legs[14]}" "${ps_legs[15]}" \
-  "${ps_legs[16]}" "${ps_legs[17]}" "${ps_legs[18]}"
+  "${ps_legs[16]}" "${ps_legs[17]}" "${ps_legs[18]}" \
+  "${ps_legs[19]}" "${ps_legs[20]}" "${ps_legs[21]}"
 summary_table="## Startup Failure Patrol
 
 | Metric | Value |
@@ -318,6 +364,9 @@ summary_table="## Startup Failure Patrol
 | Flaky-render-smoke status | ${flaky_render_smoke_status} |
 | Flaky streak | ${flaky_render_smoke_streak} |
 | Flaky-render-smoke arm action | ${flaky_render_smoke_action} |
+| Push-dispatch status | ${push_dispatch_status} |
+| Runs failing at startup (push/dispatch) | ${push_dispatch_run_count} |
+| Push-dispatch arm action | ${push_dispatch_action} |
 | Lookback (h) | ${lookback_hours} |
 | Action | ${action} |"
 write_step_summary "$summary_table"
@@ -437,6 +486,32 @@ if [ "$flaky_render_smoke_status" = "query_error" ] && [ "$flaky_render_smoke_ac
   echo "startup_failure_patrol.sh: patrol-summary: a query_error FLAKY_RENDER_SMOKE_STATUS requires FLAKY_RENDER_SMOKE_ACTION unknown or query_error, never a measured action (got '${flaky_render_smoke_action}')" >&2
   exit 1
 fi
+# The push-dispatch arm's pair coherence (issue #1604's workflow
+# half, the same option-A gate the stuck, unvalidated,
+# event-caller, stuck-inprogress and flaky-render-smoke pairs
+# carry): a measured push_dispatch_status pins what its arm's
+# action leg may say, because the workflow writes
+# push_dispatch_action on the exit path its measurement selected -
+# a clean window only reaches the branch that filed nothing
+# (none), and a detected window always reaches a filing branch
+# (never none: the arm that measured a push/dispatch window and
+# did nothing about it is the invisible-action shape this record
+# exists to prevent). An unknown status keeps any action (the
+# unbound-measurement case the fallback arms deliver), and a
+# query_error status pairs with unknown or query_error, never
+# with a measured action: the dead query cannot have filed.
+if [ "$push_dispatch_status" = "clean" ] && [ "$push_dispatch_action" != "unknown" ] && [ "$push_dispatch_action" != "none" ]; then
+  echo "startup_failure_patrol.sh: patrol-summary: a clean PUSH_DISPATCH_STATUS requires PUSH_DISPATCH_ACTION none or unknown (got '${push_dispatch_action}')" >&2
+  exit 1
+fi
+if [ "$push_dispatch_status" = "detected" ] && [ "$push_dispatch_action" = "none" ]; then
+  echo "startup_failure_patrol.sh: patrol-summary: a detected PUSH_DISPATCH_STATUS requires a filing PUSH_DISPATCH_ACTION, not none (got '${push_dispatch_action}')" >&2
+  exit 1
+fi
+if [ "$push_dispatch_status" = "query_error" ] && [ "$push_dispatch_action" != "unknown" ] && [ "$push_dispatch_action" != "query_error" ]; then
+  echo "startup_failure_patrol.sh: patrol-summary: a query_error PUSH_DISPATCH_STATUS requires PUSH_DISPATCH_ACTION unknown or query_error, never a measured action (got '${push_dispatch_action}')" >&2
+  exit 1
+fi
 # The run-wide status/action pair coherence (the fold on #1375,
 # the kb #4238 class port, keyed on the burst arm's own step
 # gating the same way the stuck pairs above key on the stuck
@@ -502,6 +577,16 @@ if [ "$flaky_render_smoke_streak" = "query_error" ]; then
   exit 1
 fi
 if [ "$flaky_render_smoke_action" = "query_error" ]; then
+  exit 1
+fi
+# The push-dispatch legs' dead-query exits (issue #1604's workflow
+# half, the same polarity every status/action leg carries): the
+# record is already emitted above, so the refusal stays
+# grep-able.
+if [ "$push_dispatch_status" = "query_error" ]; then
+  exit 1
+fi
+if [ "$push_dispatch_action" = "query_error" ]; then
   exit 1
 fi
 if [ "$action" = "query_error" ]; then

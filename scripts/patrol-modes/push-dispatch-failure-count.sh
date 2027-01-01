@@ -67,12 +67,13 @@
 # the caller), exit 1 on a failed or unparsable query, a
 # non-numeric PUSH_DISPATCH_WINDOW_HOURS or PUSH_DISPATCH_MAX_PAGES,
 # or a page-cap-exhausted walk, with NO count line, so a dead query
-# can never read as a clean window. The workflow half (a `Check for
-# push/dispatch startup failures` step in startup-failure-patrol.yml
-# plus the PUSH_DISPATCH_* record legs) needs a workflows-capable
-# lane or a maintainer - this lane's token cannot push workflow
-# files - and issue #1604 tracks it; until it lands the mode is the
-# documented by-hand backstop the runbook section carries.
+# can never read as a clean window. The workflow half landed with
+# issue #1604's wiring (the scanner lane, workflows-capable): the
+# patrol job's `Check for push/dispatch startup failures` step
+# invokes this mode on the daily cron and binds the PUSH_DISPATCH_*
+# record legs, so the mode is the wired detector the runbook
+# section documents, with the by-hand invocation as the
+# between-runs backstop.
 # shellcheck shell=bash
 # shellcheck disable=SC2154  # now/REPOSITORY, the
 # PUSH_DISPATCH_DEFAULT_WINDOW_HOURS/PUSH_DISPATCH_MAX_PAGES constants

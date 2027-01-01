@@ -828,6 +828,34 @@
 #                       loudly exactly like EVENT_CALLER_MAX_PAGES. A
 #                       cap-exhausted walk is fatal with no count
 #                       line, never a truncated clean.
+#   PUSH_DISPATCH_STATUS - patrol-summary only: the push-dispatch
+#                       step's outcome ("clean", "detected" - the
+#                       alarm state, not a patrol failure - or
+#                       "query_error"); optional, and absent means
+#                       the record carries the literal "unknown",
+#                       never "clean" (issue #1604's workflow half,
+#                       the #1400 shape on the seventh window): the
+#                       push/dispatch window the patrol job measures
+#                       had no legs until these, so a detected
+#                       push/dispatch window that filed left the
+#                       record reading status pass.
+#   PUSH_DISPATCH_RUN_COUNT - patrol-summary only: the
+#                       push-dispatch step's count output; optional,
+#                       and absent means the literal "unknown" so the
+#                       record can never be read as a clean zero.
+#   PUSH_DISPATCH_ACTION - patrol-summary only: what the
+#                       push-dispatch arm did about ITS window
+#                       ("none" - measured clean, filed nothing;
+#                       "issue"/"comment" - the push/dispatch
+#                       tracker's two filings; "unknown" when unset,
+#                       never "none"): the burst arm's PATROL_ACTION
+#                       cannot speak for the push-dispatch arm either
+#                       (issue #1604's workflow half, the #1400
+#                       shape on the seventh window). Optional, and
+#                       absent means the literal "unknown". A value
+#                       outside PUSH_DISPATCH_ACTION_VOCABULARY is
+#                       treated as "query_error", the same refusal
+#                       arm every action leg carries.
 #   LIVENESS_STATUS   - liveness-summary only: "pass" (the check
 #                       succeeded, zero late workflows), "late" (the
 #                       check succeeded, one or more workflows late -

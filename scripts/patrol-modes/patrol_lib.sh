@@ -239,6 +239,14 @@ AUDIT_BASELINE_VIOLATIONS_DEFAULT=2
 #     `unknown` is the by-hand run's absent binding, which the
 #     vocabulary and the coherence rule both accept - the honest
 #     absent-measurement reading, never a refusal.
+#   PUSH_DISPATCH_ACTION: none|comment|issue|unknown - the
+#     push-dispatch arm's action leg (issue #1604's workflow half,
+#     the #1400 shape on the seventh window): the push/dispatch
+#     alarm step's two filing branches plus `none` for the
+#     measured-clean branch; `unknown` is the by-hand run's absent
+#     binding, which the vocabulary and the coherence rule both
+#     accept - the honest absent-measurement reading, never a
+#     refusal.
 PATROL_ACTION_VOCABULARY='none comment issue clean_window unknown query_error'
 LIVENESS_ACTION_VOCABULARY='none comment issue unknown query_error'
 FUNNEL_ACTION_VOCABULARY='none comment issue unknown query_error'
@@ -270,6 +278,15 @@ STUCK_INPROGRESS_ACTION_VOCABULARY='none comment issue unknown query_error'
 # the honest absent-measurement reading, never a refusal (the same
 # polarity every action leg carries).
 FLAKY_RENDER_SMOKE_ACTION_VOCABULARY='none comment issue unknown query_error'
+# The push-dispatch arm's action vocabulary (issue #1604's workflow
+# half, the #1400 shape on the seventh window): the
+# flaky-render-smoke arm's closed set one window over - the two
+# filing branches the push-dispatch alarm step writes plus `none`
+# for the measured-clean branch. `unknown` is the by-hand run's
+# absent binding, which the vocabulary and the coherence rule both
+# accept - the honest absent-measurement reading, never a refusal
+# (the same polarity every action leg carries).
+PUSH_DISPATCH_ACTION_VOCABULARY='none comment issue unknown query_error'
 # The watch table for the event-caller-failure-count mode (the fold
 # on #1426, the kb #4311 / console #26039 / mcp #1712 sibling class):
 # the five event-triggered workflows that delegate their entire job
