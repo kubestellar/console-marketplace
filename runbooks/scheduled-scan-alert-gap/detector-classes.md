@@ -1330,9 +1330,15 @@ merged kubestellar-mcp #1714 / console-kb #4312 /
 console #26050 siblings): counts the window's `startup_failure`
 runs whose workflow name is in the script's
 `EVENT_CALLER_WATCH_TABLE` (scripts/patrol-modes/patrol_lib.sh; the
-seven `file|name` rows - the five pure event callers plus the two
+eight `file|name` rows - the five pure event callers, the two
 dual-trigger callers whose `issues`-event runs the burst
-projection's event-scoped select drops; name column keyed on the
+projection's event-scoped select drops, and, since the #1604
+widening, the pull_request_target + workflow_dispatch caller
+copilot-automation whose DISPATCHED runs that same select drops the
+same way (the homebrew-tap #1294 / PR #1295 port; a dispatch run's
+event is `workflow_dispatch`, never `pull_request_target`; its
+dispatched runs are also the push-dispatch arm's preventive sibling
+member); name column keyed on the
 Actions API's reported workflow name), over `EVENT_CALLER_WINDOW_HOURS` (default
 26, the one-daily-slot-plus-slack shape) with BOTH window ends
 bounded server-side (`created=<since>..<until>` - an open-ended
@@ -1353,7 +1359,7 @@ caller) and exits 1 on a failed or unparsable query, a malformed
 page-cap-exhausted walk - a dead query can never read as a clean
 window. The watch table is pinned in both directions by
 `tests/event-caller-watch-table-drift.test.mjs`: an entry whose file
-or name no longer matches the workflow tree fails, an eighth
+or name no longer matches the workflow tree fails, a ninth
 event-triggered infra-delegating caller that no other detector
 covers lands un-enumerated, and the two dual-trigger members are
 held in the table by their own pin (a re-application of the
@@ -1442,7 +1448,7 @@ reads:
 
 ```bash
 gh api "repos/kubestellar/console-marketplace/actions/runs?status=startup_failure&created=<since>..<until>&per_page=100" \
-  --jq '.workflow_runs[] | select(.name as $n | ["Add Help Wanted Label","AI Fix with Copilot","Assignment Helper","Copilot DCO","Feedback Wanted","Greetings","Label Helper"] | index($n)) | [.id, .name, .created_at, .html_url] | @tsv'
+  --jq '.workflow_runs[] | select(.name as $n | ["Add Help Wanted Label","AI Fix with Copilot","Assignment Helper","Copilot PR Automation","Copilot DCO","Feedback Wanted","Greetings","Label Helper"] | index($n)) | [.id, .name, .created_at, .html_url] | @tsv'
 ```
 
 ### Triage
@@ -1710,3 +1716,161 @@ runs, all pre-`0e920dcf` builds), which is why the check exists -
 but a returning streak on a pin past `0e920dcf` is a new defect to
 diagnose, not the recorded instance recurring, and must not be
 closed as a reprieve.
+
+## A push or dispatched run failing at startup (push-dispatch class)
+
+A run that concludes `startup_failure` from a **`push` event on
+`main`** (or from a `workflow_dispatch`) is invisible to every
+startup-failure detector this repository runs, four layers deep:
+the burst projection (`list-runs`) selects
+`.event == "pull_request_target"` inside its `--jq` projection, so a
+push run is dropped by construction; the event-caller watch table
+keys on seven workflow names and `OpenSSF Scorecard` is not a member;
+`check-liveness` keys on `schedule:`-bearing files only and its
+freshness arm reads the newest run of ANY event - a push run that
+startup-fails **refreshes** the freshness signal, so the arm reads
+`verdict=fresh` on a workflow failing every push; and
+`workflow-failure-issue.yml`'s `workflow_run` gate reads
+`conclusion == 'failure'` and cannot observe a `startup_failure`
+source at all (GitHub never starts the downstream run - the
+console-kb #3980 constraint). The stuck-queued and stuck-inprogress
+windows scope to `status=queued`/`status=in_progress` (a
+`startup_failure` run is `completed`), and
+`merged-fork-unvalidated-count` reads `pull_request` runs concluded
+plain `failure`.
+
+The class is proven live in this repository's own run record: **8
+OpenSSF Scorecard `push`-event `startup_failure` runs on `main`**,
+every one verified `total_count: 0` on its jobs endpoint, in two
+windows - 3 runs on 2026-06-25 (28192960015, 28193766505,
+28198357848, opened by the #320 permissions reshape at commit
+`e4f29220`) and 5 on 2026-07-09/10 (29047782407 through
+29068534607, opened by the token-permissions reshapes at `84ff93db`
+through `9b395548`). Nothing filed and nothing commented on either
+window; only the last two runs were ever caught, by the chance audit
+that filed issue #414 on 2026-07-11 - after the window had already
+ended. The trigger is exactly the burst class's own cause set
+arriving on `push` instead of `pull_request_target` (a permissions
+reshape that stops the reusable `kubestellar/infra` callee from
+starting), and it re-fires on **every push to `main`** until fixed,
+which during an active window is every merge. Both recorded windows
+were permissions reshapes of `scorecard.yml`, whose current shape is
+one such reshape away from the third window.
+
+The narrower sibling member (preventive): `copilot-automation.yml`
+carries `workflow_dispatch` beside `pull_request_target` and
+delegates its whole job body to a `kubestellar/infra` reusable at
+pinned SHA `220beeeb`. A dispatched run that startup-fails is
+dropped by the burst projection (event filter), is not in the watch
+table (before the #1604 widening), and matches no other detector.
+Zero dispatched `copilot-automation` runs exist on record today, so
+this member is preventive - the same posture the event-caller
+detector landed in (issue #8062's own words: "which is when the
+detector should land, before the next instance").
+
+This is the homebrew-tap #1294 class, whose detector landed there
+as PR #1295; the docs sibling filed the same finding as
+kubestellar/docs#8319, and issue #1604 is this repository's tracker
+for both halves.
+
+**Script half (landed).** `scripts/startup_failure_patrol.sh
+push-dispatch-failure-count` (issue #1604's script half, the port of
+the landed homebrew-tap PR #1295 reference implementation, the
+event-keyed complement of `event-caller-failure-count`): counts runs
+concluded `startup_failure` whose event is `push` or
+`workflow_dispatch` in the `PUSH_DISPATCH_WINDOW_HOURS` window
+(default 26, a separate constant from every other window - this
+class's lookback bounds its own question), over a both-ends-bounded
+server-side `created=<since>..<until>` window with the event filter
+riding the `--jq` projection (the runs endpoint exposes no
+server-side event filter usable with `status=`), the raw-count
+`# page_runs <n>` marker for pagination (pagination keys on the
+count BEFORE the filter - during a push-window incident the page is
+full of other events' startup_failure runs too, so an
+event-filtered count compared against `per_page` would read any
+full mixed page as partial and stop pagination early), and a
+cap-exhausted walk fatal with both numbers (the #1248/#1515
+contract, never a truncated clean). Prints one `run_count=<N>` line
+plus one `status=clean|detected` line, exits 0 whether the count is
+zero or non-zero (a non-zero count is the detected state - the
+alarm branch belongs to the caller) and exits 1 on a failed or
+unparsable query, an unparsable run id, a malformed
+`PUSH_DISPATCH_WINDOW_HOURS`/`PUSH_DISPATCH_MAX_PAGES` (zero and
+octal-shaped window values refused: a zero-width window measures
+nothing and bash reads `08` as an octal literal), or a
+page-cap-exhausted walk - a dead query can never read as a clean
+window. The mode's arms partition the startup_failure space the
+patrol walks instead of double-counting it: `list-runs` covers
+`pull_request_target` (the burst class),
+`event-caller-failure-count` covers the watch table's names
+whatever their event, and this mode covers the remaining events.
+The same change widens the event-caller watch table with the
+`copilot-automation.yml|Copilot PR Automation` row (the dispatch
+arm's name-keyed cover; its `pull_request_target` runs stay with
+`list-runs`, which keys on the event, not the name) and corrects
+the drift suite's prt-only boundary rule: a `workflow_dispatch`
+trigger breaks prt-only the same way a class event does (a dispatch
+run's event is `workflow_dispatch`, never `pull_request_target`),
+so a pull_request_target + workflow_dispatch caller lands
+enumerated rather than excluded. The regression section is
+`scripts/patrol-suite/push-dispatch-failure-count.test.sh` (pd1-pd11,
+sourced by the flat suite), the mode-registry derivation gate holds
+the dispatch's three lockstep sites, and
+`tests/event-caller-watch-table-drift.test.mjs` holds the widened
+table in both directions.
+
+**Workflow half (landed).** The patrol job's
+`Check for push/dispatch startup failures` step (issue #1604's
+wiring half, landed by the workflows-capable scanner lane) invokes
+the mode on the patrol's daily cron with the guard shape every
+measurement step carries (`if: always() && steps.list.outcome ==
+'success'`, so a burst-step failure above it cannot skip the
+measurement and a dead list query still skips it honestly), reads
+the mode's two-line output with the anchored line read, publishes
+`count`/`status` to `$GITHUB_OUTPUT` before the alarm branch (the
+#1317 write-ahead rule), dedups onto the stable title
+`Workflow failure: push or dispatched run that never started`
+through the tested `select-tracker` mode, exits 0 on a detected
+window (the #1471 contract - the tracker this step files is the
+alert, so a red run means only "the patrol is broken"), and binds
+the `PUSH_DISPATCH_STATUS`/`PUSH_DISPATCH_RUN_COUNT`/
+`PUSH_DISPATCH_ACTION` record legs in the `Write patrol outcome
+record` step with the #1317/#1335/#1400 polarity every measurement
+arm carries. The `PUSH_DISPATCH_ACTION_VOCABULARY` guard and the
+three pair-coherence refusals in `patrol-summary` hold the legs to
+the same fail-fast contract the six windows before them carry. The
+by-hand invocation below remains the between-runs backstop the
+manual-fallback block documents.
+
+### Detecting it manually
+
+```bash
+REPOSITORY=kubestellar/console-marketplace \
+  GH=gh scripts/startup_failure_patrol.sh push-dispatch-failure-count
+```
+
+A non-zero count is the alarm. To eyeball the raw data the mode
+reads:
+
+```bash
+gh api "repos/kubestellar/console-marketplace/actions/runs?status=startup_failure&created=<since>..<until>&per_page=100" \
+  --jq '.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch") | [.id, .name, .event, .created_at, .html_url] | @tsv'
+```
+
+### Triage
+
+1. A `startup_failure` run has no jobs and no logs, so there is
+   nothing to read in the run itself: the evidence is the conclusion
+   plus the workflow's `permissions:` block against the reusable
+   callee's needs. Both recorded windows were permissions reshapes
+   of `scorecard.yml` that stopped the
+   `reusable-scorecard.yml` callee (which needs
+   `security-events: write` and `id-token: write`) from starting.
+2. Fix the caller (restore the permissions the callee needs), then
+   re-read the mode: a clean window is `run_count=0, status=clean`.
+   The historical June and July windows are settled history - the
+   26h window reads them as zero by design, the same discipline the
+   burst cutoff carries.
+3. The dispatched copilot-automation member is preventive: zero
+   dispatched runs exist on record, so any non-zero count on it is
+   a first instance, not a recurrence.

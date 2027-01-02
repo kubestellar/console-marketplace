@@ -81,7 +81,7 @@ test('the select-tracker mode carries the reduce-to-one selection', () => {
   );
 });
 
-test('the patrol workflow dedups through select-tracker at exactly nine sites', () => {
+test('the patrol workflow dedups through select-tracker at exactly eleven sites', () => {
   // The third site is the clean-window resolution step (the #1238
   // folded finding, the console-kb spec 8 port): a clean window needs
   // the same single-select dedup to find the open tracker before
@@ -117,9 +117,13 @@ test('the patrol workflow dedups through select-tracker at exactly nine sites', 
   // flaky-render-smoke leg's alarm step (issue #1566's workflow
   // half): the masked-flaky class's tracker dedup rides the same
   // single-select mode so a returning streak comments one issue
+  // instead of filing one per day. The eleventh site is the
+  // push-dispatch leg's alarm step (issue #1604's workflow half): the
+  // push/dispatch startup_failure class's tracker dedup rides the same
+  // single-select mode so a multi-day push window comments one issue
   // instead of filing one per day.
   const count = invocationSegments(patrol).length;
-  assert.equal(count, 10, `startup-failure-patrol.yml invokes select-tracker at ${count} sites; expected 10 (burst + liveness + clean-window + funnel + stuck-queued + merged-fork-unvalidated + event-caller alarm + event-caller all-clear + stuck-inprogress alarm + flaky-render-smoke alarm)`);
+  assert.equal(count, 11, `startup-failure-patrol.yml invokes select-tracker at ${count} sites; expected 11 (burst + liveness + clean-window + funnel + stuck-queued + merged-fork-unvalidated + event-caller alarm + event-caller all-clear + stuck-inprogress alarm + flaky-render-smoke alarm + push-dispatch alarm)`);
 });
 
 test('the monitor workflow dedups through select-tracker at exactly two sites', () => {

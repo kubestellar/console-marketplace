@@ -119,7 +119,7 @@ function usesInfraReusable(text) {
   return text.includes('uses: kubestellar/infra/');
 }
 
-test('the watch table constant exists and carries the seven recorded class members', () => {
+test('the watch table constant exists and carries the eight recorded class members', () => {
   const table = readWatchTable();
   assert.ok(
     table,
@@ -129,22 +129,28 @@ test('the watch table constant exists and carries the seven recorded class membe
     table.length >= 3,
     `implausibly few watch-table entries (${table.length}) - the extraction is likely broken`,
   );
-  // The class this mode covers has seven members: the five pure event
+  // The class this mode covers has eight members: the five pure event
   // callers (add-help-wanted, assignment-helper, copilot-dco, feedback,
-  // label-helper) plus the two dual-trigger callers (greetings, ai-fix)
+  // label-helper), the two dual-trigger callers (greetings, ai-fix)
   // whose issues-event runs the burst projection's event filter drops
-  // even though their pull_request_target runs it keeps. A change to
-  // that set is a class change - update the runbook's event-caller
-  // section and this pin in the same PR.
+  // even though their pull_request_target runs it keeps, and - since
+  // the #1604 widening (the homebrew-tap #1294 / PR #1295 port) - the
+  // pull_request_target + workflow_dispatch caller copilot-automation,
+  // whose DISPATCHED runs the burst projection's event filter drops
+  // the same way (a dispatch run's event is workflow_dispatch, never
+  // pull_request_target) and which push-dispatch-failure-count also
+  // covers by event. A change to that set is a class change - update
+  // the runbook's event-caller section and this pin in the same PR.
   assert.strictEqual(
     table.length,
-    7,
-    `the watch table carries ${table.length} entries, expected the seven recorded class members (add-help-wanted, ai-fix, assignment-helper, copilot-dco, feedback, greetings, label-helper)`,
+    8,
+    `the watch table carries ${table.length} entries, expected the eight recorded class members (add-help-wanted, ai-fix, assignment-helper, copilot-automation, copilot-dco, feedback, greetings, label-helper)`,
   );
   for (const expected of [
     'add-help-wanted.yml',
     'ai-fix.yml',
     'assignment-helper.yml',
+    'copilot-automation.yml',
     'copilot-dco.yml',
     'feedback.yml',
     'greetings.yml',
@@ -227,13 +233,24 @@ test('every unlisted event-triggered infra-delegating workflow is in the table',
     // "pull_request_target"` inside its --jq projection, so the
     // class-trigger runs of a multi-trigger workflow stay invisible
     // to it. The file is excluded ONLY when pull_request_target is
-    // its sole event trigger (copilot-automation's shape) - a
-    // workflow with BOTH a class trigger and a pull_request_target
-    // trigger needs the table (greetings' and ai-fix's shape, the
-    // recorded instance being greetings' issues-event runs).
+    // its sole event trigger - a workflow with BOTH a class trigger
+    // and a pull_request_target trigger needs the table (greetings'
+    // and ai-fix's shape, the recorded instance being greetings'
+    // issues-event runs), and since the #1604 widening (the
+    // homebrew-tap #1294 / PR #1295 port) a workflow_dispatch
+    // trigger breaks prt-only the same way a class event does: a
+    // dispatch run's event is `workflow_dispatch`, never
+    // `pull_request_target`, so a pull_request_target +
+    // workflow_dispatch caller (copilot-automation's shape) has
+    // dispatched runs the burst projection drops and MUST land
+    // enumerated (its entry covers the dispatch arm; the
+    // push-dispatch-failure-count mode covers the event class-wide,
+    // and the two arms partition rather than double-count - the
+    // burst arm keys on the event, the watch-table arm on the name).
     const triggers = [...text.matchAll(/^  ([a-z_]+):/gm)].map((m) => m[1]);
     const prTargetOnly = triggers.includes('pull_request_target') &&
-      !triggers.some((t) => t === 'issues' || t === 'issue_comment' || t === 'pull_request');
+      !triggers.some((t) => t === 'issues' || t === 'issue_comment' ||
+        t === 'pull_request' || t === 'workflow_dispatch');
     if (prTargetOnly) continue;
     if (hasSchedule(text)) continue;
     if (!tableFiles.has(file)) unlisted.push(file);
@@ -254,13 +271,19 @@ test("no watch-table entry sits inside another startup-failure detector's class"
     if (!existsSync(path)) continue;
     const text = readFileSync(path, 'utf8');
     // A pull_request_target trigger is a duplicate ONLY when the file
-    // carries no class trigger: the burst projection's event-scoped
-    // select covers pull_request_target runs and drops
+    // carries no class trigger AND no workflow_dispatch trigger: the
+    // burst projection's event-scoped select covers
+    // pull_request_target runs and drops
     // issues/issue_comment/pull_request runs, so a dual-trigger entry
     // (greetings, ai-fix) is covered for one event type and blind for
-    // the other - in class, not duplicate. A schedule: trigger is
+    // the other - in class, not duplicate - and since the #1604
+    // widening a workflow_dispatch trigger keeps the entry in class
+    // for its dispatched runs the same way (a dispatch run's event is
+    // workflow_dispatch, never pull_request_target; the homebrew-tap
+    // #1294 / PR #1295 boundary correction). A schedule: trigger is
     // always a duplicate (the liveness staleness set is file-scoped).
-    if (hasPrTargetTrigger(text) && !hasClassTrigger(text)) {
+    if (hasPrTargetTrigger(text) && !hasClassTrigger(text) &&
+        !/^  workflow_dispatch:/m.test(text)) {
       duplicateClass.push(`${entry.file}(pull_request_target)`);
     }
     if (hasSchedule(text)) duplicateClass.push(`${entry.file}(schedule)`);

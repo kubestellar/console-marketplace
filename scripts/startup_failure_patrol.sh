@@ -804,6 +804,58 @@
 #                       false-all-clear reason: a walk whose bound
 #                       does not parse (or exceeds what one page can
 #                       serve) must not read as a clean streak.
+#   PUSH_DISPATCH_WINDOW_HOURS - push-dispatch-failure-count only:
+#                       the lookback window over the repository's
+#                       push- and workflow_dispatch-event
+#                       startup_failure runs (default 26, the same
+#                       one-daily-slot-plus-slack shape the other
+#                       window constants use, so a daily patrol never
+#                       misses a window that straddles two patrol
+#                       runs; a separate constant from LOOKBACK_HOURS,
+#                       EVENT_CALLER_WINDOW_HOURS and the stuck and
+#                       unvalidated windows so either can move without
+#                       dragging this one - the homebrew-tap #1294 /
+#                       PR #1295 port, issue #1604). A non-numeric,
+#                       zero or octal-shaped value (bash reads '08'
+#                       as an octal literal) fails loudly exactly
+#                       like a malformed EVENT_CALLER_WINDOW_HOURS,
+#                       for the same false-all-clear reason: a broken
+#                       window computation must not read as a clean
+#                       window.
+#   PUSH_DISPATCH_MAX_PAGES - push-dispatch-failure-count only: the
+#                       page-walk bound (default 10 pages at
+#                       per_page=100). A non-numeric value fails
+#                       loudly exactly like EVENT_CALLER_MAX_PAGES. A
+#                       cap-exhausted walk is fatal with no count
+#                       line, never a truncated clean.
+#   PUSH_DISPATCH_STATUS - patrol-summary only: the push-dispatch
+#                       step's outcome ("clean", "detected" - the
+#                       alarm state, not a patrol failure - or
+#                       "query_error"); optional, and absent means
+#                       the record carries the literal "unknown",
+#                       never "clean" (issue #1604's workflow half,
+#                       the #1400 shape on the seventh window): the
+#                       push/dispatch window the patrol job measures
+#                       had no legs until these, so a detected
+#                       push/dispatch window that filed left the
+#                       record reading status pass.
+#   PUSH_DISPATCH_RUN_COUNT - patrol-summary only: the
+#                       push-dispatch step's count output; optional,
+#                       and absent means the literal "unknown" so the
+#                       record can never be read as a clean zero.
+#   PUSH_DISPATCH_ACTION - patrol-summary only: what the
+#                       push-dispatch arm did about ITS window
+#                       ("none" - measured clean, filed nothing;
+#                       "issue"/"comment" - the push/dispatch
+#                       tracker's two filings; "unknown" when unset,
+#                       never "none"): the burst arm's PATROL_ACTION
+#                       cannot speak for the push-dispatch arm either
+#                       (issue #1604's workflow half, the #1400
+#                       shape on the seventh window). Optional, and
+#                       absent means the literal "unknown". A value
+#                       outside PUSH_DISPATCH_ACTION_VOCABULARY is
+#                       treated as "query_error", the same refusal
+#                       arm every action leg carries.
 #   LIVENESS_STATUS   - liveness-summary only: "pass" (the check
 #                       succeeded, zero late workflows), "late" (the
 #                       check succeeded, one or more workflows late -
@@ -1023,6 +1075,9 @@ case "$mode" in
   merged-fork-unvalidated-count)
     . "${MODES_DIR}/merged-fork-unvalidated-count.sh"
     ;;
+  push-dispatch-failure-count)
+    . "${MODES_DIR}/push-dispatch-failure-count.sh"
+    ;;
   event-caller-failure-count)
     . "${MODES_DIR}/event-caller-failure-count.sh"
     ;;
@@ -1030,7 +1085,7 @@ case "$mode" in
     . "${MODES_DIR}/event-caller-clean-window-body.sh"
     ;;
   *)
-    echo "startup_failure_patrol.sh: unknown mode '$mode' (expected list-runs|patrol-body|check-liveness|check-issue-urls|select-tracker|clean-window-body|patrol-summary|liveness-summary|funnel-summary|audit-tracker-closes|stuck-queued-count|stuck-inprogress-count|flaky-render-smoke-count|badge-ratchet|merged-fork-unvalidated-count|event-caller-failure-count|event-caller-clean-window-body)" >&2
+    echo "startup_failure_patrol.sh: unknown mode '$mode' (expected list-runs|patrol-body|check-liveness|check-issue-urls|select-tracker|clean-window-body|patrol-summary|liveness-summary|funnel-summary|audit-tracker-closes|stuck-queued-count|stuck-inprogress-count|flaky-render-smoke-count|badge-ratchet|merged-fork-unvalidated-count|push-dispatch-failure-count|event-caller-failure-count|event-caller-clean-window-body)" >&2
     exit 1
     ;;
 esac

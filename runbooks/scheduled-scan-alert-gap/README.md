@@ -21,7 +21,7 @@ former `runbooks/scheduled-scan-alert-gap.md` was removed in the same change.
 |---|---|
 | [`runbook.md`](./runbook.md) | The runbook core: Scope Note, Current Status, When to Use This Runbook, Detecting a Failure Today, Triage, Recovery, Verifying Recovery, Stale Issues Workflow |
 | [`incident-class.md`](./incident-class.md) | Daily cross-repo checks (`console-render-smoke` and `console-registry-drift`), and the Incident class: correlated `startup_failure` bursts across all `pull_request_target` workflows — the full 2026-12-04 through 2026-12-10 burst record, response ladder, and the tracker's close condition |
-| [`detector-classes.md`](./detector-classes.md) | The patrol-detected classes: Marketplace Contribute funnel (stale tracker links, help-wanted class), Scheduled workflow liveness (never-started class), a run that starts but never leaves `queued` (stuck-queued class), a run whose jobs finished but which never leaves `in_progress` (stuck-inprogress class), a merge no check ever ran for (merged-without-validation class), an event-triggered workflow failing at startup (event-caller class), and a green run whose first-attempt failure the retry erased (masked-flaky class) |
+| [`detector-classes.md`](./detector-classes.md) | The patrol-detected classes: Marketplace Contribute funnel (stale tracker links, help-wanted class), Scheduled workflow liveness (never-started class), a run that starts but never leaves `queued` (stuck-queued class), a run whose jobs finished but which never leaves `in_progress` (stuck-inprogress class), a merge no check ever ran for (merged-without-validation class), an event-triggered workflow failing at startup (event-caller class), a green run whose first-attempt failure the retry erased (masked-flaky class), and a push or dispatched run failing at startup (push-dispatch class) |
 | [`maintenance.md`](./maintenance.md) | Keeping the three lists honest: the drift gate (issue #1200), Keeping the infra pin landscape derived: the pin-landscape gate (issue #1457), and Recording the Incident |
 
 ## Section index
@@ -57,6 +57,7 @@ Every heading anchor from the former single file, with its new home:
 - [A merge no check ever ran for (merged-without-validation class)](detector-classes.md#a-merge-no-check-ever-ran-for-merged-without-validation-class)
 - [An event-triggered workflow failing at startup (event-caller class)](detector-classes.md#an-event-triggered-workflow-failing-at-startup-event-caller-class)
 - [A green run whose first-attempt failure the retry erased (masked-flaky class)](detector-classes.md#a-green-run-whose-first-attempt-failure-the-retry-erased-masked-flaky-class)
+- [A push or dispatched run failing at startup (push-dispatch class)](detector-classes.md#a-push-or-dispatched-run-failing-at-startup-push-dispatch-class)
 - [The registry pin that names no branch commit (squash-merge orphan class)](detector-classes.md#the-registry-pin-that-names-no-branch-commit-squash-merge-orphan-class)
 - [Keeping the three lists honest: the drift gate (issue #1200)](maintenance.md#keeping-the-three-lists-honest-the-drift-gate-issue-1200)
 - [Keeping the infra pin landscape derived: the pin-landscape gate (issue #1457)](maintenance.md#keeping-the-infra-pin-landscape-derived-the-pin-landscape-gate-issue-1457)

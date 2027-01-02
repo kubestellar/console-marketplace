@@ -1,7 +1,7 @@
 # event-caller-failure-count section of the startup-failure patrol
 # regression suite, added with the mode itself (the fold on #1426,
 # the console-kb #4311 / console #26039 / kubestellar-mcp #1712
-# sibling class: the seven event-triggered reusable-caller workflows
+# sibling class: the eight event-triggered reusable-caller workflows
 # no startup-failure detector this repository runs can see - the five
 # pure event callers plus greetings and ai-fix, whose issues-event
 # runs the burst projection's event-scoped select drops even though
@@ -40,7 +40,7 @@ assert_contains "event-caller argv window is closed at both ends (lower bound)" 
 assert_contains "event-caller argv page size" "per_page=100" "$ec_argv"
 assert_contains "event-caller argv name filter rides the projection" "--jq" "$ec_argv"
 assert_contains "event-caller projection carries the watch names as a JSON array" \
-  '["Add Help Wanted Label","AI Fix with Copilot","Assignment Helper","Copilot DCO","Feedback Wanted","Greetings","Label Helper"]' "$ec_argv"
+  '["Add Help Wanted Label","AI Fix with Copilot","Assignment Helper","Copilot PR Automation","Copilot DCO","Feedback Wanted","Greetings","Label Helper"]' "$ec_argv"
 assert_not_contains "event-caller argv never the open-ended window" "..*" "$ec_argv"
 assert_not_contains "event-caller argv no per-file workflow_id fan-out" "workflow_id" "$ec_argv"
 ec_line_count="$(printf '%s\n' "$output" | grep -c . || true)"

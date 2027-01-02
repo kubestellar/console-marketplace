@@ -11,10 +11,12 @@
 # console-kb #4311 / kubestellar/console #26039 /
 # kubestellar/kubestellar-mcp #1712 sibling class, this repository's
 # instance): counts the window's `startup_failure` runs whose workflow
-# name is in EVENT_CALLER_WATCH_TABLE (patrol_lib.sh) - the seven
-# workflows (add-help-wanted, ai-fix, assignment-helper, copilot-dco,
+# name is in EVENT_CALLER_WATCH_TABLE (patrol_lib.sh) - the eight
+# workflows (add-help-wanted, ai-fix, assignment-helper,
+# copilot-automation, copilot-dco,
 # feedback, greetings, label-helper) that fire on `issues`,
-# `issue_comment` and/or `pull_request` events and delegate their
+# `issue_comment`, `pull_request` and/or `workflow_dispatch` events
+# and delegate their
 # entire job bodies to kubestellar/infra reusables at pinned SHA
 # 220beeeb, so no startup-failure detector this repository runs could
 # see them fail at startup, four layers deep: the patrol's burst

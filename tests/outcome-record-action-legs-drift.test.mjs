@@ -76,7 +76,7 @@ const recordJobs = Object.keys(jobBlocks).filter((job) =>
 // (the step moved above the summary step in the same change), so the
 // static every-filing-job-binds rule covers it like every other arm.
 const MODE_ACTION_ENV = {
-  'patrol-summary': ['PATROL_ACTION', 'STUCK_ACTION', 'UNVALIDATED_ACTION', 'EVENT_CALLER_ACTION', 'STUCK_INPROGRESS_ACTION', 'FLAKY_RENDER_SMOKE_ACTION'],
+  'patrol-summary': ['PATROL_ACTION', 'STUCK_ACTION', 'UNVALIDATED_ACTION', 'EVENT_CALLER_ACTION', 'STUCK_INPROGRESS_ACTION', 'FLAKY_RENDER_SMOKE_ACTION', 'PUSH_DISPATCH_ACTION'],
   'liveness-summary': ['LIVENESS_ACTION'],
   'funnel-summary': ['FUNNEL_ACTION'],
 };
@@ -224,8 +224,8 @@ test('the record carries the stuck action leg beside its measurement legs', () =
   // action shape after it, before lookback_hours.
   assert.match(
     script,
-    /"stuck_status":"%s","stuck_run_count":"%s","stuck_action":"%s","unvalidated_status":"%s","unvalidated_run_count":"%s","unvalidated_action":"%s","event_caller_status":"%s","event_caller_run_count":"%s","event_caller_action":"%s","stuck_inprogress_status":"%s","stuck_inprogress_run_count":"%s","stuck_inprogress_action":"%s","flaky_render_smoke_status":"%s","flaky_render_smoke_streak":"%s","flaky_render_smoke_action":"%s","lookback_hours":"%s","action":"%s"/,
-    'the patrol-summary record must keep its stuck, unvalidated, event-caller, stuck-inprogress and flaky-render-smoke blocks in the status, count, action order with the burst action leg after lookback_hours',
+    /"stuck_status":"%s","stuck_run_count":"%s","stuck_action":"%s","unvalidated_status":"%s","unvalidated_run_count":"%s","unvalidated_action":"%s","event_caller_status":"%s","event_caller_run_count":"%s","event_caller_action":"%s","stuck_inprogress_status":"%s","stuck_inprogress_run_count":"%s","stuck_inprogress_action":"%s","flaky_render_smoke_status":"%s","flaky_render_smoke_streak":"%s","flaky_render_smoke_action":"%s","push_dispatch_status":"%s","push_dispatch_run_count":"%s","push_dispatch_action":"%s","lookback_hours":"%s","action":"%s"/,
+    'the patrol-summary record must keep its stuck, unvalidated, event-caller, stuck-inprogress, flaky-render-smoke and push-dispatch blocks in the status, count, action order with the burst action leg after lookback_hours',
   );
 });
 
@@ -393,6 +393,104 @@ test('the workflow writes the event-caller action on every exit path its measure
     patrolBlock,
     /EVENT_CALLER_RUN_COUNT: \$\{\{ steps\.event-caller\.outputs\.count \|\|/,
     'the patrol job\'s summary step must bind EVENT_CALLER_RUN_COUNT from the event-caller step\'s output: without the binding a measured count reads unknown on every run',
+  );
+});
+
+// ── The push-dispatch arm's legs (issue #1604's workflow half, the
+// #1400 shape on the seventh window): the push/dispatch window the
+// patrol job measures got its record legs after the
+// flaky-render-smoke window's, and its workflow-side env bindings
+// landed with the same change (the scanner lane's wiring, the
+// workflows-capable lane the issue named). Held here the way the
+// event-caller legs are held above.
+test('the record carries the push-dispatch legs the script documents', () => {
+  // The three legs in the summary printf, not merely a comment
+  // mentioning them (the family's standard keying).
+  assert.match(
+    script,
+    /"push_dispatch_status":"%s","push_dispatch_run_count":"%s","push_dispatch_action":"%s"/,
+    'the patrol-summary record must carry push_dispatch_status/push_dispatch_run_count/push_dispatch_action (issue #1604): the seventh window the patrol job measures had no legs, so a detected push/dispatch window that filed left the record reading status pass',
+  );
+  // The vocabulary constant exists and the leg routes through the
+  // shared guard (the fold-on-#1375 contract).
+  assert.match(
+    script,
+    /PUSH_DISPATCH_ACTION_VOCABULARY='none comment issue unknown query_error'/,
+    'the push-dispatch action leg needs its vocabulary constant (the two filing branches plus none for the measured-clean branch, unknown and the query_error refusal word)',
+  );
+  assert.match(
+    script,
+    /validate_action_leg PUSH_DISPATCH_ACTION "\$PUSH_DISPATCH_ACTION_VOCABULARY"/,
+    'patrol-summary must route the push-dispatch action leg through the vocabulary guard: a bare read emits a typo\'d binding verbatim at exit 0 (the fold on #1375 finding class)',
+  );
+  // The absent-measurement defaults: unknown, never clean/0/none.
+  assert.match(
+    script,
+    /push_dispatch_status="\$\{PUSH_DISPATCH_STATUS:-unknown\}"/,
+    'the push-dispatch status leg must default to the literal unknown so an absent binding can never read as a measured clean window',
+  );
+  assert.match(
+    script,
+    /push_dispatch_run_count="\$\{PUSH_DISPATCH_RUN_COUNT:-unknown\}"/,
+    'the push-dispatch count leg must default to the literal unknown so an absent binding can never read as a clean zero',
+  );
+});
+
+test('the push-dispatch pair-coherence arms stay in patrol-summary', () => {
+  // The three refusal messages the shell regression suite exercises;
+  // each names its pair so a wording change fails here loudly rather
+  // than silently dropping an arm.
+  assert.match(
+    script,
+    /a clean PUSH_DISPATCH_STATUS requires PUSH_DISPATCH_ACTION none or unknown/,
+    'patrol-summary must keep its push-dispatch clean-window coherence arm: a clean measurement paired with a filing action is a broken hand-off between the push-dispatch step\'s branches',
+  );
+  assert.match(
+    script,
+    /a detected PUSH_DISPATCH_STATUS requires a filing PUSH_DISPATCH_ACTION, not none/,
+    'patrol-summary must keep its push-dispatch detected-window coherence arm: the arm that measured a push/dispatch window always files, so a detected window recorded as none is the invisible-action shape this record exists to prevent',
+  );
+  assert.match(
+    script,
+    /a query_error PUSH_DISPATCH_STATUS requires PUSH_DISPATCH_ACTION unknown or query_error, never a measured action/,
+    'patrol-summary must keep its push-dispatch dead-query coherence arm: the dead query cannot have filed',
+  );
+});
+
+test('the workflow writes the push-dispatch action on every exit path its measurement selects', () => {
+  // The push-dispatch step's three action writes (none/comment/issue)
+  // each precede the exit on their branch, and the summary step
+  // binds PUSH_DISPATCH_ACTION from the step output with the outcome
+  // mapping. Keyed on the workflow's real text, both directions: the
+  // writes and the binding must move together.
+  const patrolBlock = jobBlocks.patrol.join('\n');
+  // Slice to the push-dispatch step's own run block (the step sits
+  // between the flaky-render-smoke step and the summary step).
+  const pdInvoke = patrolBlock.indexOf('startup_failure_patrol.sh push-dispatch-failure-count');
+  assert.ok(
+    pdInvoke >= 0,
+    'the patrol job must carry an executed push-dispatch-failure-count invocation for its action writes to exist (issue #1604 workflow half)',
+  );
+  const pdSpan = patrolBlock.slice(pdInvoke, patrolBlock.indexOf('Write patrol outcome record', pdInvoke));
+  const actionWrites = pdSpan.match(/echo "action=(none|comment|issue)" >> "\$GITHUB_OUTPUT"/g) || [];
+  assert.ok(
+    actionWrites.length >= 3,
+    `the patrol job's push-dispatch step must write action=none, action=comment and action=issue on their branches (found ${actionWrites.length} action writes in the step's span): a branch that exits without writing leaves the record's action leg unknown for a measured window`,
+  );
+  assert.match(
+    patrolBlock,
+    /PUSH_DISPATCH_ACTION: \$\{\{ steps\.push-dispatch\.outputs\.action \|\|/,
+    'the patrol job\'s summary step must bind PUSH_DISPATCH_ACTION from the push-dispatch step\'s output: without the binding every run reads unknown and the filing is invisible',
+  );
+  assert.match(
+    patrolBlock,
+    /PUSH_DISPATCH_STATUS: \$\{\{ steps\.push-dispatch\.outputs\.status \|\|/,
+    'the patrol job\'s summary step must bind PUSH_DISPATCH_STATUS from the push-dispatch step\'s output: without the binding a measured window reads unknown on every run',
+  );
+  assert.match(
+    patrolBlock,
+    /PUSH_DISPATCH_RUN_COUNT: \$\{\{ steps\.push-dispatch\.outputs\.count \|\|/,
+    'the patrol job\'s summary step must bind PUSH_DISPATCH_RUN_COUNT from the push-dispatch step\'s output: without the binding a measured count reads unknown on every run',
   );
 });
 

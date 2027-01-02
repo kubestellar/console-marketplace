@@ -26,7 +26,7 @@ output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
   "$SCRIPT" patrol-summary 2>&1)
 code=$?
 assert_exit_code "patrol-summary pass exit" 0 "$code"
-assert_contains "patrol-summary pass record" 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"info","status":"pass","run_count":"0","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","unvalidated_status":"unknown","unvalidated_run_count":"unknown","unvalidated_action":"unknown","event_caller_status":"unknown","event_caller_run_count":"unknown","event_caller_action":"unknown","stuck_inprogress_status":"unknown","stuck_inprogress_run_count":"unknown","stuck_inprogress_action":"unknown","flaky_render_smoke_status":"unknown","flaky_render_smoke_streak":"unknown","flaky_render_smoke_action":"unknown","lookback_hours":"26","action":"clean_window","repository":"kubestellar/console-marketplace"}' "$output"
+assert_contains "patrol-summary pass record" 'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"info","status":"pass","run_count":"0","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","unvalidated_status":"unknown","unvalidated_run_count":"unknown","unvalidated_action":"unknown","event_caller_status":"unknown","event_caller_run_count":"unknown","event_caller_action":"unknown","stuck_inprogress_status":"unknown","stuck_inprogress_run_count":"unknown","stuck_inprogress_action":"unknown","flaky_render_smoke_status":"unknown","flaky_render_smoke_streak":"unknown","flaky_render_smoke_action":"unknown","push_dispatch_status":"unknown","push_dispatch_run_count":"unknown","push_dispatch_action":"unknown","lookback_hours":"26","action":"clean_window","repository":"kubestellar/console-marketplace"}' "$output"
 assert_not_contains "patrol-summary pass table not on stdout" "## Startup Failure Patrol" "$output"
 assert_contains "patrol-summary table written to step summary" "## Startup Failure Patrol" "$(cat "$ps_summary_file")"
 assert_contains "patrol-summary table status row" "| Status | pass |" "$(cat "$ps_summary_file")"
@@ -187,7 +187,7 @@ assert_not_contains "patrol-summary absent stuck env never reads clean" '"stuck_
 output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
   RUN_COUNT="0" PATROL_ACTION="clean_window" "$SCRIPT" patrol-summary 2>&1)
 assert_contains "patrol-summary additive record keeps every previous field" \
-  'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"info","status":"pass","run_count":"0","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","unvalidated_status":"unknown","unvalidated_run_count":"unknown","unvalidated_action":"unknown","event_caller_status":"unknown","event_caller_run_count":"unknown","event_caller_action":"unknown","stuck_inprogress_status":"unknown","stuck_inprogress_run_count":"unknown","stuck_inprogress_action":"unknown","flaky_render_smoke_status":"unknown","flaky_render_smoke_streak":"unknown","flaky_render_smoke_action":"unknown","lookback_hours":"26","action":"clean_window","repository":"kubestellar/console-marketplace"}' "$output"
+  'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"info","status":"pass","run_count":"0","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","unvalidated_status":"unknown","unvalidated_run_count":"unknown","unvalidated_action":"unknown","event_caller_status":"unknown","event_caller_run_count":"unknown","event_caller_action":"unknown","stuck_inprogress_status":"unknown","stuck_inprogress_run_count":"unknown","stuck_inprogress_action":"unknown","flaky_render_smoke_status":"unknown","flaky_render_smoke_streak":"unknown","flaky_render_smoke_action":"unknown","push_dispatch_status":"unknown","push_dispatch_run_count":"unknown","push_dispatch_action":"unknown","lookback_hours":"26","action":"clean_window","repository":"kubestellar/console-marketplace"}' "$output"
 
 # A detected stuck window: status stuck is an info-level incident marker
 # that exits 0 - the alarm exit belongs to the stuck step that filed the
@@ -410,7 +410,7 @@ assert_not_contains "patrol-summary absent unvalidated env never reads clean" '"
 output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
   RUN_COUNT="0" PATROL_ACTION="clean_window" "$SCRIPT" patrol-summary 2>&1)
 assert_contains "patrol-summary additive record keeps every previous field" \
-  'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"info","status":"pass","run_count":"0","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","unvalidated_status":"unknown","unvalidated_run_count":"unknown","unvalidated_action":"unknown","event_caller_status":"unknown","event_caller_run_count":"unknown","event_caller_action":"unknown","stuck_inprogress_status":"unknown","stuck_inprogress_run_count":"unknown","stuck_inprogress_action":"unknown","flaky_render_smoke_status":"unknown","flaky_render_smoke_streak":"unknown","flaky_render_smoke_action":"unknown","lookback_hours":"26","action":"clean_window","repository":"kubestellar/console-marketplace"}' "$output"
+  'STARTUP_FAILURE_PATROL_SUMMARY: {"level":"info","status":"pass","run_count":"0","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","unvalidated_status":"unknown","unvalidated_run_count":"unknown","unvalidated_action":"unknown","event_caller_status":"unknown","event_caller_run_count":"unknown","event_caller_action":"unknown","stuck_inprogress_status":"unknown","stuck_inprogress_run_count":"unknown","stuck_inprogress_action":"unknown","flaky_render_smoke_status":"unknown","flaky_render_smoke_streak":"unknown","flaky_render_smoke_action":"unknown","push_dispatch_status":"unknown","push_dispatch_run_count":"unknown","push_dispatch_action":"unknown","lookback_hours":"26","action":"clean_window","repository":"kubestellar/console-marketplace"}' "$output"
 
 # A detected unvalidated window: status detected is an info-level
 # incident marker that exits 0 - the alarm exit belongs to the
@@ -815,6 +815,101 @@ output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
   "$SCRIPT" patrol-summary 2>&1)
 code=$?
 assert_exit_code "patrol-summary unknown flaky-render-smoke status keeps any action exit" 0 "$code"
+
+# --- patrol-summary: the push-dispatch window's legs (issue #1604's
+# workflow half, the #1400 shape on the seventh window): the
+# patrol job measures a SEVENTH window - the push/dispatch
+# startup_failure class - and the record must carry its
+# status/count/action legs with the same vocabulary,
+# absent-measurement and pair-coherence polarity the stuck,
+# unvalidated, event-caller, stuck-inprogress and
+# flaky-render-smoke legs carry. ---
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" PUSH_DISPATCH_STATUS="detected" PUSH_DISPATCH_RUN_COUNT="3" \
+  PUSH_DISPATCH_ACTION="issue" GITHUB_STEP_SUMMARY="$ps_summary_file" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary push-dispatch detected exit" 0 "$code"
+assert_contains "patrol-summary push-dispatch detected record" \
+  '"push_dispatch_status":"detected","push_dispatch_run_count":"3","push_dispatch_action":"issue"' "$output"
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" PUSH_DISPATCH_STATUS="clean" PUSH_DISPATCH_RUN_COUNT="0" \
+  PUSH_DISPATCH_ACTION="none" "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary push-dispatch clean exit" 0 "$code"
+assert_contains "patrol-summary push-dispatch clean record" \
+  '"push_dispatch_status":"clean","push_dispatch_run_count":"0","push_dispatch_action":"none"' "$output"
+# An absent binding reads unknown on all three legs, never
+# clean/0/none (the absent-measurement polarity).
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" "$SCRIPT" patrol-summary 2>&1)
+assert_contains "patrol-summary push-dispatch absent legs read unknown" \
+  '"push_dispatch_status":"unknown","push_dispatch_run_count":"unknown","push_dispatch_action":"unknown"' "$output"
+# An off-vocabulary status reads query_error.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" PUSH_DISPATCH_STATUS="weird" PUSH_DISPATCH_RUN_COUNT="2" \
+  "$SCRIPT" patrol-summary 2>&1)
+assert_contains "patrol-summary invalid push-dispatch status reads as query_error" '"push_dispatch_status":"query_error"' "$output"
+# An off-vocabulary action reads query_error (the vocabulary guard).
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" PUSH_DISPATCH_STATUS="detected" PUSH_DISPATCH_RUN_COUNT="1" \
+  PUSH_DISPATCH_ACTION="filed" "$SCRIPT" patrol-summary 2>&1)
+assert_contains "patrol-summary invalid push-dispatch action reads as query_error" '"push_dispatch_action":"query_error"' "$output"
+# The dead-query arm: status query_error, count never a zero.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" PUSH_DISPATCH_STATUS="query_error" PUSH_DISPATCH_RUN_COUNT="unknown" \
+  PUSH_DISPATCH_ACTION="unknown" "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary push-dispatch query_error exit" 1 "$code"
+assert_contains "patrol-summary push-dispatch query_error record" '"push_dispatch_status":"query_error"' "$output"
+assert_contains "patrol-summary push-dispatch query_error count never a zero" '"push_dispatch_run_count":"unknown"' "$output"
+# push_dispatch_status pins what its arm's action leg may say
+# (the pair-coherence refusals, one per arm shape).
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" PUSH_DISPATCH_STATUS="clean" PUSH_DISPATCH_RUN_COUNT="0" PUSH_DISPATCH_ACTION="comment" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary clean push-dispatch with filing action exit" 1 "$code"
+assert_contains "patrol-summary clean push-dispatch coherence refusal" \
+  "a clean PUSH_DISPATCH_STATUS requires PUSH_DISPATCH_ACTION none or unknown (got 'comment')" "$output"
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" PUSH_DISPATCH_STATUS="detected" PUSH_DISPATCH_RUN_COUNT="2" PUSH_DISPATCH_ACTION="none" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary detected push-dispatch with none action exit" 1 "$code"
+assert_contains "patrol-summary detected push-dispatch coherence refusal" \
+  "a detected PUSH_DISPATCH_STATUS requires a filing PUSH_DISPATCH_ACTION, not none (got 'none')" "$output"
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" PUSH_DISPATCH_STATUS="query_error" PUSH_DISPATCH_RUN_COUNT="unknown" PUSH_DISPATCH_ACTION="comment" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary query_error push-dispatch with measured action exit" 1 "$code"
+assert_contains "patrol-summary query_error push-dispatch coherence refusal" \
+  "a query_error PUSH_DISPATCH_STATUS requires PUSH_DISPATCH_ACTION unknown or query_error, never a measured action (got 'comment')" "$output"
+# The coherent query_error/query_error pair does not fire the refusal.
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" PUSH_DISPATCH_STATUS="query_error" PUSH_DISPATCH_RUN_COUNT="unknown" PUSH_DISPATCH_ACTION="query_error" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary coherent push-dispatch query_error/query_error exit" 1 "$code"
+assert_not_contains "patrol-summary coherent push-dispatch query_error pair does not fire the coherence refusal" \
+  "never a measured action (got 'query_error')" "$output"
+# An unknown status keeps any action (the unbound-measurement case
+# the fallback arms deliver).
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" PUSH_DISPATCH_STATUS="unknown" PUSH_DISPATCH_ACTION="comment" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary unknown push-dispatch status keeps any action exit" 0 "$code"
+# The summary table carries the three legs (the $GITHUB_STEP_SUMMARY
+# half of the record).
+output=$(REPOSITORY="kubestellar/console-marketplace" PATROL_STATUS="pass" \
+  RUN_COUNT="0" PUSH_DISPATCH_STATUS="detected" PUSH_DISPATCH_RUN_COUNT="3" \
+  PUSH_DISPATCH_ACTION="issue" GITHUB_STEP_SUMMARY="$ps_summary_file" \
+  "$SCRIPT" patrol-summary 2>&1)
+assert_contains "patrol-summary table push-dispatch status row" "| Push-dispatch status | detected |" "$(cat "$ps_summary_file")"
+assert_contains "patrol-summary table push-dispatch count row" "| Runs failing at startup (push/dispatch) | 3 |" "$(cat "$ps_summary_file")"
+assert_contains "patrol-summary table push-dispatch action row" "| Push-dispatch arm action | issue |" "$(cat "$ps_summary_file")"
 
 # --- patrol-summary: the record line stays well-formed JSON under a
 # hostile repository string (the JSON half of the #1178 render-escape
